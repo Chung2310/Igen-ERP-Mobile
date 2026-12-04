@@ -1564,11 +1564,6 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
       showsVerticalScrollIndicator={false}
     >
       {/* Ca làm việc — compact horizontal monochrome strip */}
-      <View style={styles.shiftSectionHeader}>
-        <Text style={styles.shiftSectionTitle}>Ca làm việc</Text>
-        <Text style={styles.shiftSectionCount}>{shifts.length}</Text>
-      </View>
-
       {loading ? (
         <View style={styles.shiftStripLoading}>
           <ActivityIndicator size="small" color={colors.primary} />
@@ -1615,12 +1610,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
       )}
 
       {/* Phân ca nhân viên — clean search + plain text actions + minimal list */}
-      <View style={[styles.shiftSectionHeader, { marginTop: 18 }]}>
-        <Text style={styles.shiftSectionTitle}>Nhân sự</Text>
-        <Text style={styles.shiftSectionCount}>{filteredEmployees.length}</Text>
-      </View>
-
-      <View style={styles.shiftSearchWrap}>
+      <View style={[styles.shiftSearchWrap, { marginTop: 14 }]}>
         <Search size={15} color="#94A3B8" />
         <TextInput
           value={empSearch}
