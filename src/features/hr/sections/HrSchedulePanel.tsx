@@ -1832,7 +1832,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
       contentContainerStyle={[
         styles.content,
         {
-          paddingTop: 10,
+          paddingTop: 6,
           paddingBottom: selectedEmpIds.length > 0 ? 116 : Math.max(insets.bottom, 14) + 82,
         },
       ]}
@@ -1885,7 +1885,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
       )}
 
       {/* Phân ca nhân viên — clean search + plain text actions + minimal list */}
-      <View style={[styles.shiftSearchWrap, { marginTop: 10 }]}>
+      <View style={[styles.shiftSearchWrap, { marginTop: 8 }]}>
         <Search size={15} color="#94A3B8" />
         <TextInput
           value={empSearch}
