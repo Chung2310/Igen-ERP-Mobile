@@ -52,6 +52,7 @@ import {
   createHrWorkCalendarDay,
   deleteHrCalendarEvent,
   deleteHrWorkCalendarDay,
+  deleteHrWorkShift,
   listHrCalendarEvents,
   listAttendanceRoster,
   listHrEmployeeWorkHours,
@@ -1525,6 +1526,25 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
     }
   };
 
+  const onDeleteShift = (shift: HrWorkShift) => {
+    showHrConfirm({
+      title: 'Xóa ca làm việc?',
+      message: `Xóa ca "${shift.name}"${shift.code ? ` (${shift.code})` : ''}? Thao tác này không thể hoàn tác.`,
+      confirmLabel: 'Xóa ca',
+      onConfirm: async () => {
+        try {
+          await deleteHrWorkShift(shift._id, branchId);
+          if (assignShiftId === shift._id) setAssignShiftId('');
+          setEditing(null);
+          Alert.alert('Thành công', 'Đã xóa ca làm việc.');
+          void load();
+        } catch (err) {
+          Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể xóa ca làm việc.');
+        }
+      },
+    });
+  };
+
   const onAssign = async () => {
     if (!assignShiftId || !selectedEmpIds.length) {
       Alert.alert('Thiếu thông tin', 'Hãy chọn ca làm việc và ít nhất 1 nhân viên.');
@@ -1750,6 +1770,16 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
             </View>
           </HrFormCustomRow>
           <HrFormSwitchRow label="Đặt làm ca mặc định" value={isDefault} onValueChange={setIsDefault} last />
+          {editing && editing !== 'new' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onDeleteShift(editing)}
+              style={({ pressed }) => [styles.deleteShiftBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Trash2 size={15} color="#DC2626" strokeWidth={1.8} />
+              <Text style={styles.deleteShiftBtnText}>Xóa ca làm việc</Text>
+            </Pressable>
+          ) : null}
         </View>
       </FullScreenFormModal>
 
@@ -3342,6 +3372,17 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   assignSheetSubmitText: { color: colors.white, fontSize: 14.5, fontWeight: '600' },
+  deleteShiftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 20,
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+  },
+  deleteShiftBtnText: { color: '#DC2626', fontSize: 14, fontWeight: '600' },
   holidayYearBar: {
     flexDirection: 'row',
     alignItems: 'center',

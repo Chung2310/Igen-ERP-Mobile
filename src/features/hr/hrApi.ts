@@ -368,6 +368,13 @@ export async function saveHrWorkShift(
   return res.data;
 }
 
+export async function deleteHrWorkShift(shiftId: string, branchId?: string): Promise<void> {
+  await apiRequest(`/timekeeping/shifts/${encodeURIComponent(shiftId)}`, {
+    method: 'DELETE',
+    headers: branchHeaders(branchId),
+  });
+}
+
 export async function listHrShiftAssignments(branchId?: string): Promise<HrShiftAssignmentEmployee[]> {
   const res = await apiRequest<{ data?: HrShiftAssignmentEmployee[] }>(
     '/timekeeping/shift-assignments',
