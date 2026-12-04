@@ -361,16 +361,14 @@ const styles = StyleSheet.create({
   navBtn: {
     width: 30,
     height: 30,
-    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F5F8FD',
   },
   navBtnDisabled: {
     opacity: 0.35,
   },
   navBtnPressed: {
-    backgroundColor: '#E8F0FC',
+    opacity: 0.55,
   },
   center: {
     flex: 1,
