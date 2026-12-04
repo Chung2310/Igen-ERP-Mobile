@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { AlertTriangle, CheckCircle2, ChevronRight, Info, LocateFixed, MapPin, Phone, Plus, Radio } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, ChevronRight, Info, LocateFixed, MapPin, PauseCircle, Phone, Plus, Radio } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
@@ -578,11 +578,6 @@ export function HrBranchesPanel({
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rowTitle}>
                         {branch.name}
                       </Text>
-                      <View style={styles.inlineBadges}>
-                        <Text style={[styles.statusBadge, !active && styles.statusInactive]}>
-                          {active ? 'Hoạt động' : 'Tạm ngưng'}
-                        </Text>
-                      </View>
                     </View>
                   </View>
                   {branch.address ? (
@@ -591,6 +586,19 @@ export function HrBranchesPanel({
                   <View style={styles.metaRow}>
                     <Phone size={13} color={colors.muted} />
                     <Text style={styles.subMeta}>{branch.phone || 'Chưa có SĐT'}{managerName ? ` · QL: ${managerName}` : ''}</Text>
+                  </View>
+                  <View style={styles.metaRow}>
+                    {active ? (
+                      <CheckCircle2 size={13} color="#16885A" />
+                    ) : (
+                      <PauseCircle size={13} color="#64748B" />
+                    )}
+                    <Text style={styles.subMeta}>
+                      Tình trạng:{' '}
+                      <Text style={[styles.statusText, !active && styles.statusTextInactive]}>
+                        {active ? 'Hoạt động' : 'Tạm ngưng'}
+                      </Text>
+                    </Text>
                   </View>
                 </Card>
               );
@@ -902,6 +910,8 @@ const styles = StyleSheet.create({
   mainBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusBadge: { color: '#16885A', backgroundColor: '#E9F8F1', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusInactive: { color: '#64748B', backgroundColor: '#F1F5F9' },
+  statusText: { color: '#16885A', fontWeight: '500' },
+  statusTextInactive: { color: '#64748B' },
   rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600', flex: 1, minWidth: 0 },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400', marginTop: 2 },
