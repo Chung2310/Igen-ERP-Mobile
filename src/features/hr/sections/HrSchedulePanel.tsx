@@ -31,6 +31,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   RefreshCw,
@@ -342,7 +344,9 @@ function AttendanceAndCalendarSection({
   const holidaySyncAttempts = useRef(new Set<string>());
   const [pickedDayKey, setPickedDayKey] = useState(today);
   const [calFilterType, setCalFilterType] = useState<'all' | HrCalendarEventType>('all');
-  const [calListScope, setCalListScope] = useState<'day' | 'month'>('month');
+  const [calListScope, setCalListScope] = useState<'day' | 'month'>('day');
+  const [calExpandedMonth, setCalExpandedMonth] = useState(false);
+  const [calViewMode, setCalViewMode] = useState<'timeline' | 'agenda'>('timeline');
   const [monthPickerTarget, setMonthPickerTarget] = useState<'monthly' | 'calendar' | null>(null);
   const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 
@@ -743,10 +747,56 @@ function AttendanceAndCalendarSection({
     return list.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   }, [canEditAttendance, monthlyEmployees, monthlyLogs, monthlySearch, user]);
 
+  const weekDays = useMemo(() => {
+    const parts = pickedDayKey.slice(0, 10).split('-').map(Number);
+    const base =
+      parts.length === 3 && !parts.some((n) => Number.isNaN(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+    const dow = base.getDay();
+    const mondayOffset = dow === 0 ? -6 : 1 - dow;
+    const monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() + mondayOffset);
+    return Array.from({ length: 7 }, (_, idx) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return {
+        key,
+        day: d.getDate(),
+        month: d.getMonth(),
+        year: d.getFullYear(),
+        isWeekend: idx >= 5,
+      };
+    });
+  }, [pickedDayKey]);
+
+  const navigateCalWeek = useCallback((deltaWeeks: number) => {
+    const parts = pickedDayKey.slice(0, 10).split('-').map(Number);
+    const base =
+      parts.length === 3 && !parts.some((n) => Number.isNaN(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+    const next = new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaWeeks * 7);
+    const nextKey = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+    setPickedDayKey(nextKey);
+    setCalMonthDate(new Date(next.getFullYear(), next.getMonth(), 1));
+  }, [pickedDayKey]);
+
+  const openCreateEventForDay = useCallback((dateKey: string) => {
+    setEvTitle('');
+    setEvType('event');
+    setEvStart(dateKey);
+    setEvEnd(dateKey);
+    setEvDesc('');
+    setEventModalOpen(true);
+  }, []);
+
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
     <ScrollView
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        mode === 'calendar' && { paddingBottom: Math.max(insets.bottom, 20) + 78 },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -776,7 +826,7 @@ function AttendanceAndCalendarSection({
           style={[styles.segmentBtn, mode === 'calendar' && styles.segmentBtnActive]}
         >
           <Text style={[styles.segmentText, mode === 'calendar' && styles.segmentTextActive]}>
-            Lịch tháng
+            Lịch iGen
           </Text>
         </Pressable>
       </View>
@@ -1015,41 +1065,57 @@ function AttendanceAndCalendarSection({
         </>
       ) : (
         <>
-          {/* Centered Month Navigator (tappable title opens month picker) */}
-          <View style={styles.monthPickerCenterRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tháng trước"
-              onPress={() => navigateCalMonth(-1)}
-              hitSlop={10}
-              style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
-            >
-              <ChevronLeft size={19} strokeWidth={1.8} color="#334155" />
-            </Pressable>
+          {/* Floating Pill Header matching native calendar sample */}
+          <View style={styles.igenTopBar}>
+            <View style={styles.igenTopLeft}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={calExpandedMonth ? 'Tháng trước' : 'Tuần trước'}
+                onPress={() => (calExpandedMonth ? navigateCalMonth(-1) : navigateCalWeek(-1))}
+                style={({ pressed }) => [styles.igenCircleBtn, pressed && { opacity: 0.65 }]}
+              >
+                <ChevronLeft size={19} strokeWidth={1.7} color="#0F172A" />
+              </Pressable>
+            </View>
+
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Chọn tháng và năm"
               onPress={() => openMonthPicker('calendar')}
-              hitSlop={6}
-              style={({ pressed }) => [styles.monthPickerTrigger, pressed && { opacity: 0.55 }]}
+              style={({ pressed }) => [styles.igenMonthPill, pressed && { opacity: 0.7 }]}
             >
-              <Text style={styles.monthPickerTriggerText}>
-                Tháng {calMonth + 1}/{calYear}
+              <Text style={styles.igenMonthPillText}>
+                Thg {calMonth + 1} {calYear}
               </Text>
-              <ChevronDown size={15} strokeWidth={1.9} color="#64748B" />
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tháng sau"
-              onPress={() => navigateCalMonth(1)}
-              hitSlop={10}
-              style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
-            >
-              <ChevronRight size={19} strokeWidth={1.8} color="#334155" />
-            </Pressable>
+
+            <View style={styles.igenActionPill}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={calExpandedMonth ? 'Thu gọn về tuần' : 'Mở rộng lịch tháng'}
+                onPress={() => setCalExpandedMonth((prev) => !prev)}
+                hitSlop={6}
+                style={({ pressed }) => [styles.igenActionPillBtn, pressed && { opacity: 0.55 }]}
+              >
+                <LayoutGrid
+                  size={18}
+                  strokeWidth={1.7}
+                  color={calExpandedMonth ? colors.primary : '#334155'}
+                />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tạo sự kiện mới"
+                onPress={() => openCreateEventForDay(pickedDayKey)}
+                hitSlop={6}
+                style={({ pressed }) => [styles.igenActionPillBtn, pressed && { opacity: 0.55 }]}
+              >
+                <Plus size={19} strokeWidth={1.8} color="#334155" />
+              </Pressable>
+            </View>
           </View>
 
-          {/* Borderless 7-column Calendar Grid (clean native calendar style) */}
+          {/* Week Strip (default, exact sample look) OR Expanded Full Month Grid */}
           <View style={styles.calFlatWrap}>
             <View style={styles.calHeaderRow}>
               {DAYS_OF_WEEK.map((d, idx) => (
@@ -1061,160 +1127,298 @@ function AttendanceAndCalendarSection({
                 </Text>
               ))}
             </View>
-            <View style={styles.calGrid}>
-              {calendarDays.map((cell, cellIdx) => {
-                if (!cell.day) return <View key={cell.key} style={styles.calCell} />;
-                const isWeekendCol = cellIdx % 7 >= 5;
-                const isSelected = cell.key === pickedDayKey;
-                const isToday = cell.key === today;
-                const hasHoliday = holidayMap.has(cell.key);
-                const dayEvs = eventsForDay(cell.key);
-                const uniqueTypes = Array.from(new Set(dayEvs.map((ev) => ev.type))).slice(0, 3);
-                return (
-                  <Pressable
-                    key={cell.key}
-                    onPress={() => {
-                      setPickedDayKey(cell.key);
-                      setCalListScope('day');
-                    }}
-                    style={styles.calCell}
-                  >
-                    <View
-                      style={[
-                        styles.calDayPill,
-                        isToday && !isSelected && styles.calDayPillToday,
-                        isSelected && styles.calDayPillSelected,
-                      ]}
+            {calExpandedMonth ? (
+              <View style={styles.calGrid}>
+                {calendarDays.map((cell, cellIdx) => {
+                  if (!cell.day) return <View key={cell.key} style={styles.calCell} />;
+                  const isWeekendCol = cellIdx % 7 >= 5;
+                  const isSelected = cell.key === pickedDayKey;
+                  const isToday = cell.key === today;
+                  const hasHoliday = holidayMap.has(cell.key);
+                  const dayEvs = eventsForDay(cell.key);
+                  const uniqueTypes = Array.from(new Set(dayEvs.map((ev) => ev.type))).slice(0, 3);
+                  return (
+                    <Pressable
+                      key={cell.key}
+                      onPress={() => {
+                        setPickedDayKey(cell.key);
+                        setCalListScope('day');
+                      }}
+                      style={styles.calCell}
                     >
-                      <Text
+                      <View
                         style={[
-                          styles.calDayNum,
-                          isWeekendCol && !isSelected && styles.calDayNumWeekend,
-                          isToday && !isSelected && { color: colors.primary, fontWeight: '600' },
-                          hasHoliday && !isSelected && { color: '#DC2626' },
-                          isSelected && { color: colors.white, fontWeight: '600' },
+                          styles.calDayPill,
+                          isToday && !isSelected && styles.calDayPillToday,
+                          isSelected && styles.calDayPillSelected,
                         ]}
                       >
-                        {cell.day}
-                      </Text>
-                    </View>
-                    <View style={styles.dotRow}>
-                      {hasHoliday ? <View style={[styles.dot, { backgroundColor: '#EF4444' }]} /> : null}
-                      {uniqueTypes.map((type) => (
-                        <View
-                          key={type}
+                        <Text
                           style={[
-                            styles.dot,
-                            { backgroundColor: EVENT_TYPE_COLORS[type]?.dot || colors.primary },
+                            styles.calDayNum,
+                            isWeekendCol && !isSelected && styles.calDayNumWeekend,
+                            isToday && !isSelected && { color: colors.primary, fontWeight: '600' },
+                            hasHoliday && !isSelected && { color: '#DC2626' },
+                            isSelected && { color: colors.white, fontWeight: '600' },
                           ]}
-                        />
-                      ))}
-                      {dayEvs.length > 3 ? (
-                        <Text style={styles.calMoreText}>+</Text>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Clean Date / Scope Bar matching native calendar style */}
-          <View style={styles.calDateBanner}>
-            <Text style={styles.calDateBannerText}>
-              {calListScope === 'day'
-                ? formatViWeekdayDate(pickedDayKey)
-                : `Tháng ${calMonth + 1}/${calYear}`}
-            </Text>
-            <Pressable
-              onPress={() => {
-                if (calListScope === 'day') {
-                  setCalListScope('month');
-                } else {
-                  const now = new Date();
-                  setCalMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
-                  setPickedDayKey(today);
-                  setCalListScope('day');
-                }
-              }}
-              hitSlop={8}
-              style={({ pressed }) => [styles.calDateBannerAction, pressed && { opacity: 0.55 }]}
-            >
-              <Text style={styles.calDateBannerActionText}>
-                {calListScope === 'day' ? 'Cả tháng' : 'Hôm nay'}
-              </Text>
-            </Pressable>
-          </View>
-
-          {(() => {
-            const visibleHolidays = calListScope === 'month' ? monthHolidays : pickedHolidays;
-            const visibleEvents = calListScope === 'month' ? monthFilteredEvents : pickedEvents;
-            if (!visibleHolidays.length && !visibleEvents.length) {
-              return (
-                <View style={styles.calEmptyWrap}>
-                  <IgenHrEmptyState
-                    message={
-                      calListScope === 'month'
-                        ? `Không có lịch trình nào trong tháng ${calMonth + 1}/${calYear}.`
-                        : `Không có lịch trình nào trong ngày ${formatViDate(pickedDayKey)}.`
-                    }
-                  />
-                </View>
-              );
-            }
-            return (
-              <View style={styles.calEventList}>
-                {visibleHolidays.map((hol) => (
-                  <View
-                    key={hol._id || `${hol.date}-${hol.name}`}
-                    style={[styles.calEventRow, !hol.isApplied && { opacity: 0.55 }]}
-                  >
-                    <View style={[styles.calEventBar, { backgroundColor: '#EF4444' }]} />
-                    <View style={styles.calEventBody}>
-                      <Text style={styles.calEventTitle}>{hol.name}</Text>
-                      <Text style={styles.calEventMeta}>
-                        {formatViDate(hol.date)} · {HOLIDAY_TYPE_LABELS[hol.dayType]}
-                        {!hol.isApplied ? ' · Đã tắt' : ''}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-                {visibleEvents.map((ev) => {
-                  const palette = EVENT_TYPE_COLORS[ev.type] || EVENT_TYPE_COLORS.event;
-                  const sKey = normalizeDateKey(ev.startDate);
-                  const eKey = normalizeDateKey(ev.endDate) || sKey;
-                  const sClock = formatEventClock(ev.startDate);
-                  const eClock = formatEventClock(ev.endDate);
-                  const clockText = sClock ? (eClock && eClock !== sClock ? `${sClock} – ${eClock}` : sClock) : '';
-                  const isMergedLeave = ev.id.startsWith('leave_app_');
-                  const metaParts = [
-                    `${formatViDate(sKey)}${eKey && eKey !== sKey ? ` – ${formatViDate(eKey)}` : ''}`,
-                    clockText || null,
-                    ev.employeeName || null,
-                  ].filter(Boolean);
-                  return (
-                    <View key={ev.id} style={styles.calEventRow}>
-                      <View style={[styles.calEventBar, { backgroundColor: palette.dot }]} />
-                      <View style={styles.calEventBody}>
-                        <Text style={styles.calEventTitle}>{ev.title}</Text>
-                        <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
-                        {ev.description ? (
-                          <Text numberOfLines={2} style={styles.calEventDesc}>
-                            {ev.description}
-                          </Text>
-                        ) : null}
+                        >
+                          {cell.day}
+                        </Text>
                       </View>
-                      {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
-                        <Pressable onPress={() => onDeleteEvent(ev)} hitSlop={8} style={{ padding: 4 }}>
-                          <Trash2 size={15} strokeWidth={1.6} color="#94A3B8" />
-                        </Pressable>
-                      ) : null}
-                    </View>
+                      <View style={styles.dotRow}>
+                        {hasHoliday ? <View style={[styles.dot, { backgroundColor: '#EF4444' }]} /> : null}
+                        {uniqueTypes.map((type) => (
+                          <View
+                            key={type}
+                            style={[
+                              styles.dot,
+                              { backgroundColor: EVENT_TYPE_COLORS[type]?.dot || colors.primary },
+                            ]}
+                          />
+                        ))}
+                      </View>
+                    </Pressable>
                   );
                 })}
               </View>
-            );
-          })()}
+            ) : (
+              <View style={styles.calGrid}>
+                {weekDays.map((cell) => {
+                  const isSelected = cell.key === pickedDayKey;
+                  const isToday = cell.key === today;
+                  const hasHoliday = holidayMap.has(cell.key);
+                  const dayEvs = eventsForDay(cell.key);
+                  const uniqueTypes = Array.from(new Set(dayEvs.map((ev) => ev.type))).slice(0, 3);
+                  return (
+                    <Pressable
+                      key={cell.key}
+                      onPress={() => {
+                        setPickedDayKey(cell.key);
+                        setCalListScope('day');
+                        if (cell.month !== calMonth || cell.year !== calYear) {
+                          setCalMonthDate(new Date(cell.year, cell.month, 1));
+                        }
+                      }}
+                      style={styles.calWeekCell}
+                    >
+                      <View
+                        style={[
+                          styles.calDayPill,
+                          isToday && !isSelected && styles.calDayPillToday,
+                          isSelected && styles.calDayPillSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.calWeekDayNum,
+                            cell.isWeekend && !isSelected && styles.calDayNumWeekend,
+                            isToday && !isSelected && { color: colors.primary, fontWeight: '600' },
+                            hasHoliday && !isSelected && { color: '#DC2626' },
+                            isSelected && { color: colors.white, fontWeight: '600' },
+                          ]}
+                        >
+                          {cell.day}
+                        </Text>
+                      </View>
+                      <View style={styles.dotRow}>
+                        {hasHoliday ? <View style={[styles.dot, { backgroundColor: '#EF4444' }]} /> : null}
+                        {uniqueTypes.map((type) => (
+                          <View
+                            key={type}
+                            style={[
+                              styles.dot,
+                              { backgroundColor: EVENT_TYPE_COLORS[type]?.dot || colors.primary },
+                            ]}
+                          />
+                        ))}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+
+          {/* Centered Weekday - Date Banner (exact sample look) */}
+          <View style={styles.calDateBanner}>
+            <Text style={styles.calDateBannerText}>
+              {calViewMode === 'agenda'
+                ? `Lịch tháng ${calMonth + 1}/${calYear}`
+                : formatViWeekdayDate(pickedDayKey)}
+            </Text>
+          </View>
+
+          {calViewMode === 'timeline' ? (
+            (() => {
+              const timedEvents = new Map<number, HrCalendarEvent[]>();
+              const allDayEvents: HrCalendarEvent[] = [];
+              for (const ev of pickedEvents) {
+                const clock = formatEventClock(ev.startDate);
+                const hour = clock ? Number(clock.split(':')[0]) : NaN;
+                if (!Number.isNaN(hour) && hour >= 6 && hour <= 23) {
+                  const arr = timedEvents.get(hour) ?? [];
+                  arr.push(ev);
+                  timedEvents.set(hour, arr);
+                } else {
+                  allDayEvents.push(ev);
+                }
+              }
+              const hours = Array.from({ length: 18 }, (_, i) => i + 6); // 06:00 -> 23:00
+              return (
+                <View style={styles.timelineWrap}>
+                  {pickedHolidays.length > 0 || allDayEvents.length > 0 ? (
+                    <View style={styles.timelineAllDaySection}>
+                      {pickedHolidays.map((hol) => (
+                        <View
+                          key={hol._id || `${hol.date}-${hol.name}`}
+                          style={[styles.calEventRow, !hol.isApplied && { opacity: 0.55 }]}
+                        >
+                          <View style={[styles.calEventBar, { backgroundColor: '#EF4444' }]} />
+                          <View style={styles.calEventBody}>
+                            <Text style={styles.calEventTitle}>{hol.name}</Text>
+                            <Text style={styles.calEventMeta}>
+                              Cả ngày · {HOLIDAY_TYPE_LABELS[hol.dayType]}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                      {allDayEvents.map((ev) => {
+                        const palette = EVENT_TYPE_COLORS[ev.type] || EVENT_TYPE_COLORS.event;
+                        const isMergedLeave = ev.id.startsWith('leave_app_');
+                        return (
+                          <View key={ev.id} style={styles.calEventRow}>
+                            <View style={[styles.calEventBar, { backgroundColor: palette.dot }]} />
+                            <View style={styles.calEventBody}>
+                              <Text style={styles.calEventTitle}>{ev.title}</Text>
+                              {ev.employeeName ? (
+                                <Text style={styles.calEventMeta}>{ev.employeeName}</Text>
+                              ) : null}
+                            </View>
+                            {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
+                              <Pressable onPress={() => onDeleteEvent(ev)} hitSlop={8} style={{ padding: 4 }}>
+                                <Trash2 size={15} strokeWidth={1.6} color="#94A3B8" />
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+
+                  {hours.map((hour) => {
+                    const slotEvents = timedEvents.get(hour) ?? [];
+                    const label = `${String(hour).padStart(2, '0')}:00`;
+                    return (
+                      <View key={hour} style={styles.timelineRow}>
+                        <Text style={styles.timelineHourLabel}>{label}</Text>
+                        <Pressable
+                          onPress={() => openCreateEventForDay(pickedDayKey)}
+                          style={styles.timelineSlot}
+                        >
+                          {slotEvents.map((ev) => {
+                            const palette = EVENT_TYPE_COLORS[ev.type] || EVENT_TYPE_COLORS.event;
+                            const sClock = formatEventClock(ev.startDate);
+                            const eClock = formatEventClock(ev.endDate);
+                            const clockText = sClock ? (eClock && eClock !== sClock ? `${sClock} – ${eClock}` : sClock) : '';
+                            const isMergedLeave = ev.id.startsWith('leave_app_');
+                            return (
+                              <View
+                                key={ev.id}
+                                style={[
+                                  styles.timelineEventBlock,
+                                  { backgroundColor: palette.bg, borderLeftColor: palette.dot },
+                                ]}
+                              >
+                                <View style={{ flex: 1, gap: 2 }}>
+                                  <Text numberOfLines={1} style={styles.timelineEventTitle}>
+                                    {ev.title}
+                                  </Text>
+                                  {clockText || ev.employeeName ? (
+                                    <Text numberOfLines={1} style={styles.timelineEventMeta}>
+                                      {[clockText, ev.employeeName].filter(Boolean).join(' · ')}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
+                                  <Pressable onPress={() => onDeleteEvent(ev)} hitSlop={8} style={{ padding: 2 }}>
+                                    <Trash2 size={14} strokeWidth={1.6} color="#64748B" />
+                                  </Pressable>
+                                ) : null}
+                              </View>
+                            );
+                          })}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              );
+            })()
+          ) : (
+            (() => {
+              if (!monthHolidays.length && !monthFilteredEvents.length) {
+                return (
+                  <View style={styles.calEmptyWrap}>
+                    <IgenHrEmptyState
+                      message={`Không có lịch trình nào trong tháng ${calMonth + 1}/${calYear}.`}
+                    />
+                  </View>
+                );
+              }
+              return (
+                <View style={styles.calEventList}>
+                  {monthHolidays.map((hol) => (
+                    <View
+                      key={hol._id || `${hol.date}-${hol.name}`}
+                      style={[styles.calEventRow, !hol.isApplied && { opacity: 0.55 }]}
+                    >
+                      <View style={[styles.calEventBar, { backgroundColor: '#EF4444' }]} />
+                      <View style={styles.calEventBody}>
+                        <Text style={styles.calEventTitle}>{hol.name}</Text>
+                        <Text style={styles.calEventMeta}>
+                          {formatViDate(hol.date)} · {HOLIDAY_TYPE_LABELS[hol.dayType]}
+                          {!hol.isApplied ? ' · Đã tắt' : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                  {monthFilteredEvents.map((ev) => {
+                    const palette = EVENT_TYPE_COLORS[ev.type] || EVENT_TYPE_COLORS.event;
+                    const sKey = normalizeDateKey(ev.startDate);
+                    const eKey = normalizeDateKey(ev.endDate) || sKey;
+                    const sClock = formatEventClock(ev.startDate);
+                    const eClock = formatEventClock(ev.endDate);
+                    const clockText = sClock ? (eClock && eClock !== sClock ? `${sClock} – ${eClock}` : sClock) : '';
+                    const isMergedLeave = ev.id.startsWith('leave_app_');
+                    const metaParts = [
+                      `${formatViDate(sKey)}${eKey && eKey !== sKey ? ` – ${formatViDate(eKey)}` : ''}`,
+                      clockText || null,
+                      ev.employeeName || null,
+                    ].filter(Boolean);
+                    return (
+                      <View key={ev.id} style={styles.calEventRow}>
+                        <View style={[styles.calEventBar, { backgroundColor: palette.dot }]} />
+                        <View style={styles.calEventBody}>
+                          <Text style={styles.calEventTitle}>{ev.title}</Text>
+                          <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
+                          {ev.description ? (
+                            <Text numberOfLines={2} style={styles.calEventDesc}>
+                              {ev.description}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
+                          <Pressable onPress={() => onDeleteEvent(ev)} hitSlop={8} style={{ padding: 4 }}>
+                            <Trash2 size={15} strokeWidth={1.6} color="#94A3B8" />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              );
+            })()
+          )}
         </>
       )}
 
@@ -1269,6 +1473,58 @@ function AttendanceAndCalendarSection({
       </FullScreenFormModal>
 
     </ScrollView>
+
+    {/* Floating bottom pills for Lịch iGen (matching sample: "Hôm nay" left + view toggle right) */}
+    {mode === 'calendar' ? (
+      <View
+        pointerEvents="box-none"
+        style={[styles.igenBottomBar, { bottom: Math.max(insets.bottom, 12) + 6 }]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Về hôm nay"
+          onPress={() => {
+            const now = new Date();
+            setCalMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+            setPickedDayKey(today);
+            setCalListScope('day');
+            setCalViewMode('timeline');
+          }}
+          style={({ pressed }) => [styles.igenTodayPill, pressed && { opacity: 0.75 }]}
+        >
+          <Text style={styles.igenTodayPillText}>Hôm nay</Text>
+        </Pressable>
+
+        <View style={styles.igenActionPill}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Xem lịch theo giờ"
+            onPress={() => setCalViewMode('timeline')}
+            hitSlop={6}
+            style={({ pressed }) => [styles.igenActionPillBtn, pressed && { opacity: 0.55 }]}
+          >
+            <CalendarDays
+              size={18}
+              strokeWidth={1.7}
+              color={calViewMode === 'timeline' ? colors.primary : '#334155'}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Xem danh sách lịch tháng"
+            onPress={() => setCalViewMode('agenda')}
+            hitSlop={6}
+            style={({ pressed }) => [styles.igenActionPillBtn, pressed && { opacity: 0.55 }]}
+          >
+            <List
+              size={18}
+              strokeWidth={1.8}
+              color={calViewMode === 'agenda' ? colors.primary : '#334155'}
+            />
+          </Pressable>
+        </View>
+      </View>
+    ) : null}
 
     {/* Month / Year Picker Bottom Sheet */}
     <Modal
@@ -1352,7 +1608,7 @@ function AttendanceAndCalendarSection({
         </View>
       </View>
     </Modal>
-    </>
+    </View>
   );
 }
 
@@ -2695,6 +2951,155 @@ const styles = StyleSheet.create({
   kpiVal: { color: '#111827', fontSize: 16, fontWeight: '600' },
   kpiLabel: { color: colors.muted, fontSize: 10.5, fontWeight: '400', marginTop: 2 },
 
+  igenTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingTop: 2,
+  },
+  igenTopLeft: {
+    width: 84,
+    alignItems: 'flex-start',
+  },
+  igenCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  igenMonthPill: {
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  igenMonthPillText: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  igenActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 40,
+    paddingHorizontal: 6,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    gap: 4,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  igenActionPillBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calWeekCell: { width: '14.285%', height: 50, alignItems: 'center', justifyContent: 'center' },
+  calWeekDayNum: { color: '#0F172A', fontSize: 16.5, fontWeight: '400' },
+  timelineWrap: {
+    marginHorizontal: -14,
+    paddingTop: 4,
+    backgroundColor: colors.white,
+  },
+  timelineAllDaySection: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+    marginBottom: 4,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    minHeight: 54,
+    paddingLeft: 14,
+    paddingRight: 14,
+  },
+  timelineHourLabel: {
+    width: 48,
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '400',
+    marginTop: -7,
+  },
+  timelineSlot: {
+    flex: 1,
+    minHeight: 54,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#F1F5F9',
+    paddingVertical: 4,
+    gap: 4,
+  },
+  timelineEventBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderLeftWidth: 3,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  timelineEventTitle: {
+    color: '#0F172A',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  timelineEventMeta: {
+    color: '#64748B',
+    fontSize: 11.5,
+  },
+  igenBottomBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  igenTodayPill: {
+    height: 42,
+    paddingHorizontal: 20,
+    borderRadius: 21,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  igenTodayPillText: {
+    color: '#0F172A',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
   calFlatWrap: {
     marginHorizontal: -6,
     paddingTop: 4,
