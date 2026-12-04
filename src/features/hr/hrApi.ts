@@ -317,6 +317,7 @@ export async function createHrCalendarEvent(
     type: HrCalendarEvent['type'];
     title: string;
     description?: string;
+    location?: string;
     startDate: string;
     endDate: string;
     employeeId?: string;
@@ -366,6 +367,13 @@ export async function saveHrWorkShift(
     headers: branchHeaders(branchId),
   });
   return res.data;
+}
+
+export async function deleteHrWorkShift(shiftId: string, branchId?: string): Promise<void> {
+  await apiRequest(`/timekeeping/shifts/${encodeURIComponent(shiftId)}`, {
+    method: 'DELETE',
+    headers: branchHeaders(branchId),
+  });
 }
 
 export async function listHrShiftAssignments(branchId?: string): Promise<HrShiftAssignmentEmployee[]> {

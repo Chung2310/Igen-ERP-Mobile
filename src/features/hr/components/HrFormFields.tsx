@@ -4,13 +4,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, ChevronDown } from 'lucide-react-native';
+import { AppSwitch } from '@/components/AppSwitch';
 import { colors } from '@/theme/colors';
 
 export type HrSelectOption = {
@@ -174,10 +174,9 @@ export function HrFormSwitchRow({
         <Text style={styles.switchLabel}>{label}</Text>
         {subtitle ? <Text style={styles.label}>{subtitle}</Text> : null}
       </View>
-      <Switch
+      <AppSwitch
         value={value}
         onValueChange={onValueChange}
-        trackColor={{ true: colors.primary, false: '#CBD5E1' }}
       />
     </View>
   );

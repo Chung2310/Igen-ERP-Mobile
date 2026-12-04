@@ -13,11 +13,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Building2, Check, ChevronDown, ChevronRight, Crown, FileText, Pencil, Phone, Plus, Search } from 'lucide-react-native';
+import { Building2, Check, ChevronDown, ChevronRight, Crown, FileText, Phone, Plus, Search } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrEditIcon, HrLeaderCrownIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -224,6 +225,7 @@ export function OrgChartPanel({
   const [selectedNode, setSelectedNode] = useState<OrgNode | null>(null);
   const [leaveBalance, setLeaveBalance] = useState<HrLeaveBalance | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [detailPageDirection, setDetailPageDirection] = useState<'forward' | 'back'>('forward');
   const [savingEdit, setSavingEdit] = useState(false);
   const [savingLeader, setSavingLeader] = useState(false);
 
@@ -451,12 +453,14 @@ export function OrgChartPanel({
   );
 
   const openDetail = useCallback((node: OrgNode) => {
+    setDetailPageDirection('forward');
     setSelectedNode(node);
     setIsEditing(false);
   }, []);
 
   const startEdit = useCallback(() => {
     if (!selectedNode) return;
+    setDetailPageDirection('forward');
     setEditName(selectedNode.displayName || '');
     setEditJobTitle(selectedNode.jobTitle || selectedNode.position || '');
     setEditDivision(selectedNode.division || 'Khối Vận Hành - Sản Xuất');
@@ -514,6 +518,7 @@ export function OrgChartPanel({
       };
       await updateHrEmployee(selectedNode.nodeId, payload, branchId);
       Alert.alert('Đã lưu', 'Cập nhật thông tin nhân sự thành công.');
+      setDetailPageDirection('back');
       setIsEditing(false);
       await loadData(true);
       setSelectedNode((prev) =>
@@ -776,7 +781,7 @@ export function OrgChartPanel({
             .map((node) => {
               const roleLabel =
                 node.jobTitle || node.position || ROLE_LABELS[node.role || 'user'] || 'Nhân viên';
-              const deptLabel = node.department || node.division || 'Chưa phân phòng ban';
+              const deptLabel = node.department?.trim() || '';
               const cleanPhone = node.phone?.replace(/\s+/g, '') || '';
               return (
                 <Pressable
@@ -802,9 +807,11 @@ export function OrgChartPanel({
                     <Text numberOfLines={1} style={styles.directorySub}>
                       {roleLabel}
                     </Text>
-                    <Text numberOfLines={1} style={styles.directoryDept}>
-                      {deptLabel}
-                    </Text>
+                    {deptLabel ? (
+                      <Text numberOfLines={1} style={styles.directoryDept}>
+                        {deptLabel}
+                      </Text>
+                    ) : null}
                   </View>
 
                   <Pressable
@@ -879,26 +886,58 @@ export function OrgChartPanel({
       <FullScreenFormModal
         visible={Boolean(selectedNode)}
         title={isEditing ? 'Chỉnh sửa hồ sơ' : selectedNode?.displayName || 'Hồ sơ nhân sự'}
+        pageKey={`${selectedNode?.nodeId ?? ''}:${isEditing ? 'edit' : 'view'}`}
+        pageDirection={detailPageDirection}
         cancelLabel={isEditing ? 'Hủy' : undefined}
         onSave={isEditing ? () => void onSaveEdit() : undefined}
         saving={savingEdit}
         onClose={() => {
           setFormPicker(null);
-          if (isEditing) setIsEditing(false);
-          else setSelectedNode(null);
+          if (isEditing) {
+            setDetailPageDirection('back');
+            setIsEditing(false);
+          } else {
+            setSelectedNode(null);
+          }
         }}
-        rightAction={
-          selectedNode && !isEditing && canEdit(selectedNode) ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Chỉnh sửa hồ sơ"
-              onPress={startEdit}
-              hitSlop={10}
-              style={({ pressed }) => [{ padding: 6 }, pressed && { opacity: 0.55 }]}
-            >
-              <Pencil size={19} strokeWidth={1.7} color="#374151" />
-            </Pressable>
-          ) : undefined
+        menuItems={
+          selectedNode && !isEditing && (canEdit(selectedNode) || canDelete(selectedNode))
+            ? [
+                ...(canEdit(selectedNode)
+                  ? [
+                      {
+                        key: 'edit',
+                        label: 'Chỉnh sửa hồ sơ',
+                        icon: <HrEditIcon size={20} />,
+                        onPress: startEdit,
+                      },
+                      {
+                        key: 'toggle-leader',
+                        label: savingLeader
+                          ? 'Đang cập nhật...'
+                          : selectedNode.isLeader
+                            ? 'Hủy chức Trưởng nhóm'
+                            : 'Đặt làm Trưởng nhóm',
+                        icon: <HrLeaderCrownIcon size={20} />,
+                        onPress: () => {
+                          if (!savingLeader) void onToggleLeader();
+                        },
+                      },
+                    ]
+                  : []),
+                ...(canDelete(selectedNode)
+                  ? [
+                      {
+                        key: 'delete',
+                        label: 'Xóa nhân sự',
+                        icon: <HrTrashIcon size={20} />,
+                        destructive: true,
+                        onPress: () => onDeleteNode(selectedNode),
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
         }
       >
         {selectedNode ? (
@@ -1232,33 +1271,6 @@ export function OrgChartPanel({
                     ))}
                   </View>
                 </View>
-              ) : null}
-
-              {canEdit(selectedNode) ? (
-                <View style={styles.detailActions}>
-                  <Pressable
-                    disabled={savingLeader}
-                    onPress={() => void onToggleLeader()}
-                    style={styles.leaderBtn}
-                  >
-                    <View style={styles.iconButtonContent}>
-                      {!savingLeader && !selectedNode.isLeader ? <Crown size={14} color="#B45309" /> : null}
-                      <Text style={styles.leaderBtnText}>
-                        {savingLeader
-                          ? 'Đang cập nhật...'
-                          : selectedNode.isLeader
-                            ? 'Hủy chức Trưởng nhóm'
-                            : 'Đặt làm Trưởng nhóm'}
-                      </Text>
-                    </View>
-                  </Pressable>
-                </View>
-              ) : null}
-
-              {canDelete(selectedNode) ? (
-                <Pressable onPress={() => onDeleteNode(selectedNode)} style={styles.deleteBtn}>
-                  <Text style={styles.deleteBtnText}>Xóa nhân sự khỏi danh sách</Text>
-                </Pressable>
               ) : null}
             </View>
           )

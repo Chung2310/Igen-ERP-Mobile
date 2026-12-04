@@ -12,13 +12,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { ChevronLeft, Download, FilePlus2, Mic, Plus, Presentation, Search, Sparkles, TrendingUp, X } from 'lucide-react-native';
+import { AppSwitch } from '@/components/AppSwitch';
 import { Card } from '@/components/Card';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import {
@@ -435,22 +435,20 @@ export function WorkflowsPanel() {
                     {wf.description}
                   </Text>
                 </View>
-                <Switch
+                <AppSwitch
                   disabled={busyId === wf.actionId}
                   value={wf.enabled}
                   onValueChange={(enabled) => void onUpdate(wf, { enabled })}
-                  trackColor={{ true: colors.primary, false: '#CBD5E1' }}
                 />
               </View>
               <View style={styles.wfRow}>
                 <Text style={styles.wfSubLabel}>Yêu cầu xác nhận trước khi thực hiện</Text>
-                <Switch
+                <AppSwitch
                   disabled={busyId === wf.actionId || wf.confirmationLocked}
                   value={wf.requireConfirmation}
                   onValueChange={(requireConfirmation) =>
                     void onUpdate(wf, { requireConfirmation })
                   }
-                  trackColor={{ true: colors.primary, false: '#CBD5E1' }}
                 />
               </View>
               <View style={styles.workflowActions}>
@@ -475,11 +473,10 @@ export function WorkflowsPanel() {
                   {wf.fields.map((field) => (
                     <View key={field.key} style={styles.wfRow}>
                       <Text style={styles.wfSubLabel}>{field.label}</Text>
-                      <Switch
+                      <AppSwitch
                         value={Boolean(field.required)}
                         disabled={busyId === wf.actionId}
                         onValueChange={(required) => void onUpdate(wf, { fields: wf.fields.map((item) => item.key === field.key ? { ...item, required } : item) })}
-                        trackColor={{ true: colors.primary, false: '#CBD5E1' }}
                       />
                     </View>
                   ))}
@@ -940,11 +937,11 @@ export function SettingsPanel({ onSettingsSaved }: { onSettingsSaved?: (settings
         </View>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Nhấn Enter để gửi tin nhắn</Text>
-          <Switch value={settings.enterToSend} onValueChange={(enterToSend) => setSettings({ ...settings, enterToSend })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={settings.enterToSend} onValueChange={(enterToSend) => setSettings({ ...settings, enterToSend })} />
         </View>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Hiển thị gợi ý câu hỏi</Text>
-          <Switch value={settings.showSuggestions} onValueChange={(showSuggestions) => setSettings({ ...settings, showSuggestions })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={settings.showSuggestions} onValueChange={(showSuggestions) => setSettings({ ...settings, showSuggestions })} />
         </View>
       </Card>
 
@@ -952,19 +949,18 @@ export function SettingsPanel({ onSettingsSaved }: { onSettingsSaved?: (settings
         <Text style={styles.settingsGroupTitle}>Trả lời và xác nhận</Text>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Luôn xác nhận trước khi thực hiện thao tác</Text>
-          <Switch
+          <AppSwitch
             value={settings.alwaysConfirm}
             onValueChange={(alwaysConfirm) => setSettings({ ...settings, alwaysConfirm })}
-            trackColor={{ true: colors.primary, false: '#CBD5E1' }}
           />
         </View>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Đọc câu trả lời thành tiếng</Text>
-          <Switch value={settings.speakReplies} onValueChange={(speakReplies) => setSettings({ ...settings, speakReplies })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={settings.speakReplies} onValueChange={(speakReplies) => setSettings({ ...settings, speakReplies })} />
         </View>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Nhận lệnh đánh thức trợ lý</Text>
-          <Switch value={settings.wakeWordEnabled} onValueChange={(wakeWordEnabled) => setSettings({ ...settings, wakeWordEnabled })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={settings.wakeWordEnabled} onValueChange={(wakeWordEnabled) => setSettings({ ...settings, wakeWordEnabled })} />
         </View>
         <Text style={styles.fieldLabel}>Giọng đọc</Text>
         <Text style={styles.mutedText}>Chọn giọng dùng khi đọc câu trả lời.</Text>
@@ -984,11 +980,11 @@ export function SettingsPanel({ onSettingsSaved }: { onSettingsSaved?: (settings
         <Text style={styles.settingsGroupTitle}>Bộ nhớ</Text>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Bật bộ nhớ dài hạn</Text>
-          <Switch value={settings.memoryEnabled} onValueChange={(memoryEnabled) => setSettings({ ...settings, memoryEnabled })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={settings.memoryEnabled} onValueChange={(memoryEnabled) => setSettings({ ...settings, memoryEnabled })} />
         </View>
         <View style={styles.wfRow}>
           <Text style={styles.wfSubLabel}>Tự động ghi nhớ ngữ cảnh</Text>
-          <Switch value={settings.autoMemoryEnabled} onValueChange={(autoMemoryEnabled) => setSettings({ ...settings, autoMemoryEnabled })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={settings.autoMemoryEnabled} onValueChange={(autoMemoryEnabled) => setSettings({ ...settings, autoMemoryEnabled })} />
         </View>
       </Card>
 

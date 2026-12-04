@@ -15,10 +15,11 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { AlertTriangle, CheckCircle2, ChevronRight, Info, LocateFixed, MapPin, Phone, Plus, Radio } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, ChevronRight, Info, LocateFixed, MapPin, PauseCircle, Phone, Plus, Radio } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrEditIcon, HrUserPlusIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormInputRow,
   HrFormSectionTitle,
@@ -140,9 +141,6 @@ export function HrBranchesPanel({
   onBranchesChanged?: () => void;
 }) {
   const [branches, setBranches] = useState<HrBranch[]>([]);
-  const detailSlideX = useRef(new Animated.Value(0)).current;
-  const detailOpacity = useRef(new Animated.Value(1)).current;
-  const prevEditingRef = useRef(false);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -452,34 +450,6 @@ export function HrBranchesPanel({
     }
   }, [load, ownerEmail, ownerName, ownerPassword, ownerPhone, savingOwner, selectedBranch, showNotice]);
 
-  useEffect(() => {
-    if (!selectedBranch) {
-      prevEditingRef.current = false;
-      detailSlideX.setValue(0);
-      detailOpacity.setValue(1);
-      return;
-    }
-    if (prevEditingRef.current === isEditing) return;
-    const direction = isEditing ? 1 : -1;
-    prevEditingRef.current = isEditing;
-    detailSlideX.setValue(direction * 36);
-    detailOpacity.setValue(0.2);
-    Animated.parallel([
-      Animated.timing(detailSlideX, {
-        toValue: 0,
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(detailOpacity, {
-        toValue: 1,
-        duration: 200,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [detailOpacity, detailSlideX, isEditing, selectedBranch]);
-
   const renderLocationConfigEditor = () => (
     <View style={styles.locationBox}>
       <View style={styles.locationHeader}>
@@ -608,11 +578,6 @@ export function HrBranchesPanel({
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rowTitle}>
                         {branch.name}
                       </Text>
-                      <View style={styles.inlineBadges}>
-                        <Text style={[styles.statusBadge, !active && styles.statusInactive]}>
-                          {active ? 'Hoạt động' : 'Tạm ngưng'}
-                        </Text>
-                      </View>
                     </View>
                   </View>
                   {branch.address ? (
@@ -622,6 +587,19 @@ export function HrBranchesPanel({
                     <Phone size={13} color={colors.muted} />
                     <Text style={styles.subMeta}>{branch.phone || 'Chưa có SĐT'}{managerName ? ` · QL: ${managerName}` : ''}</Text>
                   </View>
+                  <View style={styles.metaRow}>
+                    {active ? (
+                      <CheckCircle2 size={13} color="#16885A" />
+                    ) : (
+                      <PauseCircle size={13} color="#64748B" />
+                    )}
+                    <Text style={styles.subMeta}>
+                      Tình trạng:{' '}
+                      <Text style={[styles.statusText, !active && styles.statusTextInactive]}>
+                        {active ? 'Hoạt động' : 'Tạm ngưng'}
+                      </Text>
+                    </Text>
+                  </View>
                 </Card>
               );
             })}
@@ -630,8 +608,10 @@ export function HrBranchesPanel({
 
         {/* Detail & Edit Branch Full-Screen Page */}
         <FullScreenFormModal
-          visible={Boolean(selectedBranch)}
+          visible={Boolean(selectedBranch) && !ownerModalOpen}
           title={isEditing ? 'Chỉnh sửa chi nhánh' : selectedBranch?.name || 'Chi tiết chi nhánh'}
+          pageKey={`${selectedBranch?._id ?? ''}:${isEditing ? 'edit' : 'view'}`}
+          pageDirection={isEditing ? 'forward' : 'back'}
           cancelLabel={isEditing ? 'Hủy' : undefined}
           onSave={isEditing ? () => void onSaveEdit() : undefined}
           saving={saving}
@@ -639,14 +619,27 @@ export function HrBranchesPanel({
             if (isEditing) setIsEditing(false);
             else setSelectedBranch(null);
           }}
+          menuItems={
+            selectedBranch && !isEditing && canManage
+              ? [
+                  {
+                    key: 'edit',
+                    label: 'Chỉnh sửa chi nhánh',
+                    icon: <HrEditIcon size={20} />,
+                    onPress: startEdit,
+                  },
+                  {
+                    key: 'create-owner',
+                    label: 'Tạo tài khoản Quản lý',
+                    icon: <HrUserPlusIcon size={20} />,
+                    onPress: () => setOwnerModalOpen(true),
+                  },
+                ]
+              : undefined
+          }
         >
           {selectedBranch ? (
-            <Animated.View
-              style={{
-                opacity: detailOpacity,
-                transform: [{ translateX: detailSlideX }],
-              }}
-            >
+            <View>
             {isEditing ? (
               <View>
                 <HrFormSectionTitle title="Thông tin chi nhánh" />
@@ -744,23 +737,9 @@ export function HrBranchesPanel({
                     </Text>
                   )}
                 </View>
-
-                {canManage ? (
-                  <View style={{ gap: 8, marginTop: 8 }}>
-                    <Pressable onPress={startEdit} style={styles.submitBtn}>
-                      <Text style={styles.submitBtnText}>Chỉnh sửa chi nhánh</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setOwnerModalOpen(true)}
-                      style={styles.secondaryBtn}
-                    >
-                      <View style={styles.iconButtonContent}><Plus size={13} color={colors.primary} /><Text style={styles.secondaryBtnText}>Tạo tài khoản Quản lý chi nhánh</Text></View>
-                    </Pressable>
-                  </View>
-                ) : null}
               </View>
             )}
-            </Animated.View>
+            </View>
           ) : null}
         </FullScreenFormModal>
 
@@ -892,8 +871,8 @@ const HAIRLINE_CARD = {
 } as const;
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  content: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 28, backgroundColor: colors.white },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
   primaryBtn: { backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 13, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
@@ -931,6 +910,8 @@ const styles = StyleSheet.create({
   mainBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusBadge: { color: '#16885A', backgroundColor: '#E9F8F1', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusInactive: { color: '#64748B', backgroundColor: '#F1F5F9' },
+  statusText: { color: '#16885A', fontWeight: '500' },
+  statusTextInactive: { color: '#64748B' },
   rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600', flex: 1, minWidth: 0 },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400', marginTop: 2 },

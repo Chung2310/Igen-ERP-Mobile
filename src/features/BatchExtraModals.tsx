@@ -1,5 +1,6 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
-import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { FullScreenFormModal, type FullScreenHeaderMenuItem } from '@/components/FullScreenFormModal';
+import { HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -131,27 +132,57 @@ export function BatchDetailModal({
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const maxCap = batch.quota ?? batch.maxLearners;
 
+  const menuItems: FullScreenHeaderMenuItem[] = [];
+  if (canManage && onEdit) {
+    menuItems.push({
+      key: 'edit',
+      label: 'Sửa lớp',
+      icon: <Pencil size={17} color={colors.primary} />,
+      onPress: () => {
+        onClose();
+        onEdit(batch);
+      },
+    });
+  }
+  if (canManage && onDelete) {
+    menuItems.push({
+      key: 'delete',
+      label: 'Xóa lớp',
+      icon: <Trash2 size={17} color="#DC2626" />,
+      destructive: true,
+      onPress: () => {
+        onClose();
+        onDelete(batch);
+      },
+    });
+  }
+
   return (
-    <FullScreenFormModal visible title={`Chi tiết lớp · ${batch.code}`} onClose={onClose}>
-      <View style={{ gap: 10 }}>
-        <View style={styles.infoCard}>
+    <FullScreenFormModal
+      visible
+      title={`Chi tiết lớp · ${batch.code}`}
+      onClose={onClose}
+      menuItems={menuItems.length ? menuItems : undefined}
+    >
+      <View style={{ paddingBottom: 20 }}>
+        <View style={styles.batchHead}>
           <Text style={styles.title}>{batch.code}{batch.name ? ` · ${batch.name}` : ''}</Text>
           <Text style={styles.meta}>{batch.courseCode ? `${batch.courseCode} · ` : ''}{batch.courseTitle || 'Chưa gắn khóa học'}</Text>
           {roadmapName ? <Text style={styles.roadmapTag}>Lộ trình: {roadmapName}</Text> : null}
         </View>
 
-        <View style={styles.grid}>
-          <View style={styles.cell}><Text style={styles.cellLabel}>Trạng thái</Text><Text style={styles.cellValue}>{batch.status || 'Sắp khai giảng'}</Text></View>
-          <View style={styles.cell}><Text style={styles.cellLabel}>Sĩ số</Text><Text style={styles.cellValue}>{batch.learnerIds?.length || 0}{maxCap ? `/${maxCap}` : ''} học viên</Text></View>
-          <View style={styles.cell}><Text style={styles.cellLabel}>Giảng viên</Text><Text style={styles.cellValue}>{batch.instructorName || 'Chưa phân công'}</Text></View>
-          <View style={styles.cell}><Text style={styles.cellLabel}>Địa điểm</Text><Text style={styles.cellValue}>{batch.location || 'Chưa cập nhật'}</Text></View>
-          <View style={styles.cell}><Text style={styles.cellLabel}>Lịch học</Text><Text style={styles.cellValue}>{formatDays(batch.daysOfWeek)} · {batch.startTime || '--:--'}–{batch.endTime || '--:--'}</Text></View>
-          <View style={styles.cell}><Text style={styles.cellLabel}>Thời gian</Text><Text style={styles.cellValue}>{formatViDate(batch.startDate)} → {formatViDate(batch.endDate)}</Text></View>
-        </View>
+        <HrFormSectionTitle title="Thông tin lớp học" />
+        <View style={styles.detailRow}><Text style={styles.detailLabel}>Trạng thái</Text><Text style={styles.detailValue}>{batch.status || 'Sắp khai giảng'}</Text></View>
+        <View style={styles.detailRow}><Text style={styles.detailLabel}>Sĩ số</Text><Text style={styles.detailValue}>{batch.learnerIds?.length || 0}{maxCap ? `/${maxCap}` : ''} học viên</Text></View>
+        <View style={styles.detailRow}><Text style={styles.detailLabel}>Giảng viên</Text><Text style={styles.detailValue}>{batch.instructorName || 'Chưa phân công'}</Text></View>
+        <View style={styles.detailRow}><Text style={styles.detailLabel}>Địa điểm</Text><Text style={styles.detailValue}>{batch.location || 'Chưa cập nhật'}</Text></View>
+        <View style={styles.detailRow}><Text style={styles.detailLabel}>Lịch học</Text><Text style={styles.detailValue}>{formatDays(batch.daysOfWeek)} · {batch.startTime || '--:--'}–{batch.endTime || '--:--'}</Text></View>
+        <View style={styles.detailRow}><Text style={styles.detailLabel}>Thời gian</Text><Text style={styles.detailValue}>{formatViDate(batch.startDate)} → {formatViDate(batch.endDate)}</Text></View>
 
-        <View style={styles.infoCard}>
+        <HrFormSectionTitle title="Tiến độ buổi học" style={{ marginTop: 18 }} />
+        <View style={styles.progressBlock}>
           <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Tiến độ buổi học</Text>
+            <Text style={styles.meta}>Đã hoàn thành</Text>
             <Text style={styles.progressCount}>{done}/{total} buổi ({pct}%)</Text>
           </View>
           <View style={styles.progressTrack}>
@@ -162,6 +193,7 @@ export function BatchDetailModal({
           ) : null}
         </View>
 
+        <HrFormSectionTitle title="Tác vụ lớp học" style={{ marginTop: 18 }} />
         <View style={styles.quickGrid}>
           <Pressable onPress={() => { onClose(); onOpenLearners(batch); }} style={styles.quickBtn}>
             <UsersRound size={15} color={colors.primary} />
@@ -185,18 +217,6 @@ export function BatchDetailModal({
             <Pressable onPress={() => { onClose(); onOpenProgression(batch); }} style={styles.quickBtn}>
               <Route size={15} color={colors.primary} />
               <Text style={styles.quickBtnText}>Mở lớp lộ trình</Text>
-            </Pressable>
-          ) : null}
-          {canManage && onEdit ? (
-            <Pressable onPress={() => { onClose(); onEdit(batch); }} style={styles.quickBtn}>
-              <Pencil size={15} color={colors.primary} />
-              <Text style={styles.quickBtnText}>Sửa lớp</Text>
-            </Pressable>
-          ) : null}
-          {canManage && onDelete ? (
-            <Pressable onPress={() => { onClose(); onDelete(batch); }} style={[styles.quickBtn, styles.quickBtnDanger]}>
-              <Trash2 size={15} color="#B42318" />
-              <Text style={[styles.quickBtnText, { color: '#B42318' }]}>Xóa lớp</Text>
             </Pressable>
           ) : null}
         </View>
@@ -684,23 +704,28 @@ const styles = StyleSheet.create({
   closeButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#F3F6FA' },
   content: { padding: 14, gap: 10, paddingBottom: 24 },
   infoCard: { ...HAIRLINE_CARD, padding: 14, gap: 6 },
-  title: { color: '#111827', fontSize: 15, fontWeight: '600' },
-  meta: { color: '#6B7280', fontSize: 12.5, lineHeight: 18 },
-  roadmapTag: { color: colors.primary, fontSize: 12, fontWeight: '600' },
+  batchHead: { paddingBottom: 14, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', gap: 3 },
+  detailRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  detailLabel: { color: '#64748B', fontSize: 13, fontWeight: '400', flexShrink: 0 },
+  detailValue: { color: '#0F172A', fontSize: 13.5, fontWeight: '500', textAlign: 'right', flex: 1 },
+  progressBlock: { paddingVertical: 8, gap: 8 },
+  title: { color: '#0F172A', fontSize: 16, fontWeight: '600' },
+  meta: { color: '#64748B', fontSize: 12.5, lineHeight: 18 },
+  roadmapTag: { color: colors.primary, fontSize: 12.5, fontWeight: '500', marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cell: { width: '48%', padding: 11, borderRadius: 10, backgroundColor: '#F6F8FC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2' },
-  cellLabel: { color: '#6B7280', fontSize: 11, fontWeight: '400' },
-  cellValue: { color: '#111827', fontSize: 13, fontWeight: '600', marginTop: 4 },
+  cell: { width: '48%', padding: 11, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2' },
+  cellLabel: { color: '#64748B', fontSize: 11, fontWeight: '400' },
+  cellValue: { color: '#0F172A', fontSize: 13, fontWeight: '600', marginTop: 4 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  sectionTitle: { color: '#111827', fontSize: 13.5, fontWeight: '600', marginTop: 4 },
+  sectionTitle: { color: '#0F172A', fontSize: 13.5, fontWeight: '600', marginTop: 4 },
   progressCount: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
   progressTrack: { height: 7, borderRadius: 999, backgroundColor: '#E9EEF6', overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 999, backgroundColor: colors.primary },
-  warnText: { color: '#B45309', fontSize: 12, fontWeight: '500' },
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
-  quickBtn: { width: '48%', minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, backgroundColor: '#EAF2FF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#CFE0FF' },
-  quickBtnDanger: { backgroundColor: '#FFF1F0', borderColor: '#F4C9C5' },
-  quickBtnText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
+  warnText: { color: '#D97706', fontSize: 12, fontWeight: '500' },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  quickBtn: { width: '48%', minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 11, backgroundColor: '#F5F9FF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DBEAFE' },
+  quickBtnDanger: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  quickBtnText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   statRow: { flexDirection: 'row', gap: 8 },
   statBox: { flex: 1, padding: 12, borderRadius: 10, alignItems: 'center' },
   statVal: { fontSize: 16, fontWeight: '700' },

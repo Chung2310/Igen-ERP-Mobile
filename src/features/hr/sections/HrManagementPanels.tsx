@@ -16,6 +16,7 @@ import { ChevronRight, Plus } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormInputRow,
   HrFormSectionTitle,
@@ -324,7 +325,6 @@ export function DepartmentsPanel({
                   {dept.name}
                   {dept.code ? ` (${dept.code})` : ''}
                 </Text>
-                <View style={styles.departmentCount}><Text style={styles.badge}>{dept.employeeCount ?? 0} nhân sự</Text></View>
               </View>
               <Text style={styles.muted}>
                 {dept.managerName ? `Trưởng phòng: ${dept.managerName}` : 'Chưa có trưởng phòng'}
@@ -343,6 +343,8 @@ export function DepartmentsPanel({
       <FullScreenFormModal
         visible={Boolean(selectedDept)}
         title={isEditing ? 'Chỉnh sửa phòng ban' : selectedDept?.name || 'Chi tiết phòng ban'}
+        pageKey={`${selectedDept?._id ?? ''}:${isEditing ? 'edit' : 'view'}`}
+        pageDirection={isEditing ? 'forward' : 'back'}
         cancelLabel={isEditing ? 'Hủy' : undefined}
         onSave={isEditing ? () => void onSaveEdit() : undefined}
         saving={saving}
@@ -350,6 +352,25 @@ export function DepartmentsPanel({
           if (isEditing) setIsEditing(false);
           else setSelectedDept(null);
         }}
+        menuItems={
+          selectedDept && !isEditing && canManage
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa phòng ban',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: startEdit,
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa phòng ban',
+                  icon: <HrTrashIcon size={20} />,
+                  destructive: true,
+                  onPress: () => onDelete(selectedDept),
+                },
+              ]
+            : undefined
+        }
       >
         {selectedDept ? (
           isEditing ? (
@@ -422,20 +443,6 @@ export function DepartmentsPanel({
                   <IgenHrEmptyState compact message="Chưa có nhân sự nào thuộc phòng ban này." />
                 )}
               </View>
-
-              {canManage ? (
-                <View style={{ gap: 8, marginTop: 8 }}>
-                  <Pressable onPress={startEdit} style={styles.submitBtn}>
-                    <Text style={styles.submitBtnText}>Chỉnh sửa phòng ban</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => onDelete(selectedDept)}
-                    style={styles.deleteBtn}
-                  >
-                    <Text style={styles.deleteBtnText}>Xóa phòng ban</Text>
-                  </Pressable>
-                </View>
-              ) : null}
             </View>
           )
         ) : null}
@@ -824,7 +831,7 @@ const HAIRLINE_CARD = {
 } as const;
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
+  content: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 28, backgroundColor: colors.white },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 6 },
   title: { color: '#111827', fontSize: 15, fontWeight: '700', marginBottom: 10 },
   list: {
@@ -869,7 +876,7 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.white, borderRadius: 20, overflow: 'hidden', padding: 18, gap: 10, maxHeight: '86%' },
   sheetTitle: { color: '#111827', fontSize: 16, fontWeight: '600' },
   closeText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
   label: { color: '#374151', fontSize: 12.5, fontWeight: '500', marginTop: 4 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },

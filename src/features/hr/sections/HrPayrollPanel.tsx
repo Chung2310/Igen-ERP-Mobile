@@ -25,6 +25,7 @@ import { Card } from '@/components/Card';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrApproveIcon, HrRejectIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormInputRow,
   HrFormSectionTitle,
@@ -906,6 +907,39 @@ export function HrPayrollPanel({
         visible={Boolean(selectedAdj)}
         title="Chi tiết điều chỉnh lương"
         onClose={() => setSelectedAdj(null)}
+        menuItems={
+          selectedAdj && canManage && selectedAdj.status === 'pending'
+            ? [
+                {
+                  key: 'approve',
+                  label: 'Phê duyệt',
+                  icon: <HrApproveIcon size={20} />,
+                  onPress: () => {
+                    const id = selectedAdj._id;
+                    setSelectedAdj(null);
+                    void runAction(
+                      () => approvePayrollAdjustment(period, id, branchId),
+                      'Đã phê duyệt điều chỉnh lương.',
+                    );
+                  },
+                },
+                {
+                  key: 'reject',
+                  label: 'Từ chối',
+                  icon: <HrRejectIcon size={20} />,
+                  destructive: true,
+                  onPress: () => {
+                    const id = selectedAdj._id;
+                    setSelectedAdj(null);
+                    void runAction(
+                      () => rejectPayrollAdjustment(period, id, branchId),
+                      'Đã từ chối điều chỉnh lương.',
+                    );
+                  },
+                },
+              ]
+            : undefined
+        }
       >
         {selectedAdj ? (
           <View style={{ gap: 8, paddingBottom: 12 }}>
@@ -938,38 +972,6 @@ export function HrPayrollPanel({
                 <Text style={styles.label}>Lý do</Text>
                 <Text style={styles.muted}>{selectedAdj.reason}</Text>
               </>
-            ) : null}
-            {canManage && selectedAdj.status === 'pending' ? (
-              <View style={styles.decideRow}>
-                <Pressable
-                  onPress={() => {
-                    const id = selectedAdj._id;
-                    setSelectedAdj(null);
-                    void runAction(
-                      () => approvePayrollAdjustment(period, id, branchId),
-                      'Đã phê duyệt điều chỉnh lương.',
-                    );
-                  }}
-                  style={styles.approveBtn}
-                >
-                  <Check size={13} color={colors.white} />
-                  <Text style={styles.decideText}>Duyệt</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const id = selectedAdj._id;
-                    setSelectedAdj(null);
-                    void runAction(
-                      () => rejectPayrollAdjustment(period, id, branchId),
-                      'Đã từ chối điều chỉnh lương.',
-                    );
-                  }}
-                  style={styles.rejectBtn}
-                >
-                  <XCircle size={13} color={colors.white} />
-                  <Text style={styles.decideText}>Từ chối</Text>
-                </Pressable>
-              </View>
             ) : null}
           </View>
         ) : null}
