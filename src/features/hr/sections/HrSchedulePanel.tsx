@@ -308,7 +308,6 @@ function AttendanceAndCalendarSection({
   const [monthlyEmployees, setMonthlyEmployees] = useState<HrAttendanceRosterEntry[]>([]);
   const [monthlyDate, setMonthlyDate] = useState(() => new Date());
   const [monthlySearch, setMonthlySearch] = useState('');
-  const [cellMode, setCellMode] = useState<'coeff' | 'hours'>('coeff');
   const [events, setEvents] = useState<HrCalendarEvent[]>([]);
   const [holidays, setHolidays] = useState<HrWorkCalendarDay[]>([]);
   const [loading, setLoading] = useState(true);
@@ -745,45 +744,25 @@ function AttendanceAndCalendarSection({
 
       {mode === 'monthly' ? (
         <>
-          {/* Month Navigator + Coeff/Hours toggle */}
+          {/* Month Navigator */}
           <View style={styles.toolbarRow}>
-            <View style={styles.monthNavInline}>
-              <Pressable
-                onPress={() => setMonthlyDate(new Date(histYear, histMonth - 2, 1))}
-                hitSlop={8}
-                style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
-              >
-                <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
-              </Pressable>
-              <Text style={styles.monthNavTitle}>
-                Tháng {histMonth}/{histYear}
-              </Text>
-              <Pressable
-                onPress={() => setMonthlyDate(new Date(histYear, histMonth, 1))}
-                hitSlop={8}
-                style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
-              >
-                <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
-              </Pressable>
-            </View>
-            <View style={styles.modeToggle}>
-              <Pressable
-                onPress={() => setCellMode('coeff')}
-                style={[styles.modeToggleBtn, cellMode === 'coeff' && styles.modeToggleActive]}
-              >
-                <Text style={[styles.modeToggleText, cellMode === 'coeff' && styles.modeToggleTextActive]}>
-                  Công
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setCellMode('hours')}
-                style={[styles.modeToggleBtn, cellMode === 'hours' && styles.modeToggleActive]}
-              >
-                <Text style={[styles.modeToggleText, cellMode === 'hours' && styles.modeToggleTextActive]}>
-                  Giờ
-                </Text>
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={() => setMonthlyDate(new Date(histYear, histMonth - 2, 1))}
+              hitSlop={8}
+              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+            >
+              <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
+            </Pressable>
+            <Text style={styles.monthNavTitle}>
+              Tháng {histMonth}/{histYear}
+            </Text>
+            <Pressable
+              onPress={() => setMonthlyDate(new Date(histYear, histMonth, 1))}
+              hitSlop={8}
+              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+            >
+              <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
+            </Pressable>
           </View>
 
           {canEditAttendance ? (
@@ -823,9 +802,7 @@ function AttendanceAndCalendarSection({
                     Họ và Tên
                   </Text>
                   <View style={styles.thTotalCol}>
-                    <Text style={styles.thText}>
-                      {cellMode === 'coeff' ? 'Công' : 'Giờ'}
-                    </Text>
+                    <Text style={styles.thText}>Công</Text>
                   </View>
                 </View>
 
@@ -843,10 +820,10 @@ function AttendanceAndCalendarSection({
                       <Text
                         style={[
                           styles.tdTotalVal,
-                          (cellMode === 'coeff' ? row.totalCoeff : row.totalHours) === 0 && styles.tdTotalValZero,
+                          row.totalCoeff === 0 && styles.tdTotalValZero,
                         ]}
                       >
-                        {cellMode === 'coeff' ? row.totalCoeff : `${row.totalHours}h`}
+                        {row.totalCoeff}
                       </Text>
                     </View>
                   </View>
@@ -967,17 +944,7 @@ function AttendanceAndCalendarSection({
                               style={[styles.dayCell, isToday && styles.dayCellToday]}
                             >
                               <Text style={[styles.dayCellVal, { color: cellColor }, isAbsent && styles.dayCellValAbsent]}>
-                                {cellMode === 'coeff'
-                                  ? coeff === 1
-                                    ? '1'
-                                    : coeff === 0
-                                      ? '0'
-                                      : String(coeff)
-                                  : log?.workHours && log.workHours > 0
-                                    ? `${log.workHours}h`
-                                    : isFull
-                                      ? '8h'
-                                      : '0h'}
+                                {coeff === 1 ? '1' : coeff === 0 ? '0' : String(coeff)}
                               </Text>
                               {statusTxt ? (
                                 <Text numberOfLines={1} style={[styles.dayCellStatus, { color: cellColor }]}>
@@ -2538,11 +2505,6 @@ const styles = StyleSheet.create({
   badgeNeutral: { color: '#64748B', backgroundColor: '#F1F5F9', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
   timeBadge: { color: '#111827', backgroundColor: '#F6F8FC', borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, fontSize: 11, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 },
-  modeToggle: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 10, padding: 2.5 },
-  modeToggleBtn: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 7.5 },
-  modeToggleActive: { backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E2E8F0' },
-  modeToggleText: { color: '#64748B', fontSize: 11.5, fontWeight: '500' },
-  modeToggleTextActive: { color: '#0F172A', fontWeight: '600' },
   tableWrap: {
     backgroundColor: colors.white,
     borderRadius: 14,
