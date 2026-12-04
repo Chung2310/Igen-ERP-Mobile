@@ -555,7 +555,6 @@ export function HrWorkflowsPanel({
               label="Danh mục"
               value={wfCategory}
               onChangeText={setWfCategory}
-              placeholder="VD: Nhân sự / Vận hành"
             />
           )}
           <HrFormInputRow
@@ -1155,7 +1154,6 @@ export function HrWorkflowsPanel({
                   <TextInput
                     value={categoryNameDraft}
                     onChangeText={setCategoryNameDraft}
-                    placeholder="Ví dụ: Nhân sự / Vận hành"
                     placeholderTextColor={colors.muted}
                     style={styles.field}
                     autoFocus
