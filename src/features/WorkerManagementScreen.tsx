@@ -29,7 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
 import QRCode from 'react-native-qrcode-svg';
-import { Bell, Briefcase, Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, MoreHorizontal, Pencil, QrCode, RefreshCw, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react-native';
+import { Bell, Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, MoreHorizontal, Pencil, QrCode, RefreshCw, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { getErpWebUrl } from '@/core/network/erpWebLinks';
 import { colors } from '@/theme/colors';
@@ -996,9 +996,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                     onPress={() => setProjectDetail(project)}
                     style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}
                   >
-                    <View style={styles.avatarCircle}>
-                      <Briefcase size={17} strokeWidth={1.7} color={colors.primary} />
-                    </View>
                     <View style={styles.cleanRowBody}>
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
                         <Text style={styles.rowTitle}>{project.name}</Text>
