@@ -1,3 +1,12 @@
+export const assistantChatModels = [
+  ['openai/gpt-6-sol', 'GPT 6 SOL'],
+  ['openai/gpt-6-luna', 'GPT 6 Luna'],
+  ['google/gemini-3.8-flash', 'Gemini 3.8 Flash'],
+  ['deepseek/deepseek-v4.1-flash-1017', 'DeepSeek V4 Flash'],
+  ['deepseek/deepseek-v4-pro-0813', 'DeepSeek V4 Pro'],
+] as const;
+type ChatModelId = typeof assistantChatModels[number][0];
+
 export type AssistantMode = 'work' | 'qa';
 
 export type AssistantModuleTab =
@@ -47,7 +56,23 @@ export type AssistantPendingAction = {
   values: Array<{ label: string; value: AssistantValue; defaulted?: boolean }>;
 };
 
+export type AssistantInputForm = {
+  id: string;
+  fields: { key: string; label: string; type: 'text' | 'email' | 'phone' | 'date' | 'datetime' | 'number' | 'boolean'; required: boolean; value?: AssistantValue; error?: string; min?: number; max?: number; integer?: boolean }[];
+};
+export type TrainingContent = {
+  lessons: { title: string; type: 'youtube' | 'document' | 'other' | 'text' | 'video'; url?: string; content?: string; uploadToken?: string; fileName?: string }[];
+  quizzes: { question: string; options: string[]; correctOptionIndex: number }[];
+};
+export type AcceptanceForm = {
+  contractNumber: string;
+  lines: { lineIndex: number; name: string; unit: string; contractQuantity: number; acceptedQuantity?: number; acceptedDetails?: string }[];
+};
 export type AssistantReply = {
+  workflowSelection?: { id: string; options: { value: string; label: string }[] };
+  inputForm?: AssistantInputForm;
+  trainingContentForm?: TrainingContent;
+  quotationAcceptanceForm?: AcceptanceForm;
   reply: string;
   status:
     | 'collecting'
@@ -96,6 +121,14 @@ export type AssistantConversationState = {
 };
 
 export type AssistantTurnInput = {
+  workflowSelection?: { id: string; value: string };
+  formValues?: { id: string; values: Record<string, AssistantValue>; referenceSelections?: Record<string, string[]>; skipReferenceKeys?: string[] };
+  skipReferenceKeys?: string[];
+  trainingContent?: TrainingContent;
+  acceptanceLines?: { lines: { lineIndex: number; acceptedQuantity: number; acceptedDetails?: string }[] };
+  research?: boolean;
+  chatModel?: ChatModelId;
+  files?: import('expo-document-picker').DocumentPickerAsset[];
   conversationId: string;
   requestId: string;
   projectId?: string;
@@ -195,6 +228,7 @@ export type AssistantWorkflow = {
 
 // --- Settings (/chatbot/assistant/settings) ---
 export type AssistantSettings = {
+  chatModel?: ChatModelId;
   version: number;
   windowMode: 'window' | 'fullscreen';
   enterToSend: boolean;

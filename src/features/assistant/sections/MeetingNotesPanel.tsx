@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, Download, FileAudio, FilePlus2, Mic, Sparkles } from 'lucide-react-native';
+import { ArrowLeft, Download, FileAudio, FilePlus2, Mic, Search, Sparkles } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { chatWithAssistantAgent, generateUuidV4, listStudioAssets, transcribeStudioAudio } from '@/features/assistant/assistantApi';
@@ -17,6 +17,8 @@ export function MeetingNotesPanel() {
   const [summary, setSummary] = useState('');
   const [loading, setLoading] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
+  const visibleHistory = useMemo(() => history.filter((item) => item.fileName.toLocaleLowerCase('vi').includes(historySearch.trim().toLocaleLowerCase('vi'))), [history, historySearch]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -118,13 +120,15 @@ export function MeetingNotesPanel() {
         <Text style={styles.primaryButtonText}>{loading ? 'Đang xử lý…' : 'Tải bản ghi âm'}</Text>
       </Pressable>
       <View style={styles.historyHeader}><Mic size={16} color={colors.primary} /><Text style={styles.sectionTitle}>Lịch sử ghi chép ({history.length})</Text></View>
-      {history.map((item) => (
+      {history.length > 0 ? <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={historySearch} onChangeText={setHistorySearch} placeholder="Tìm bản ghi" placeholderTextColor={colors.muted} style={styles.searchInput} /></View> : null}
+      {visibleHistory.map((item) => (
         <Card key={item.id} onPress={() => { setSelected(item); setMeetingTitle(item.fileName.replace(/\.[^.]+$/, '')); setSummary(''); setNotes(''); }} style={styles.historyCard}>
           <FileAudio size={19} color={colors.primary} />
           <View style={styles.historyCopy}><Text numberOfLines={1} style={styles.cardTitle}>{item.fileName}</Text><Text style={styles.muted}>{new Date(item.createdAt).toLocaleString('vi-VN')}</Text></View>
         </Card>
       ))}
       {!loading && !history.length ? <Card style={styles.empty}><Text style={styles.muted}>Chưa có bản ghi âm nào.</Text></Card> : null}
+      {!loading && history.length > 0 && !visibleHistory.length ? <Card style={styles.empty}><Text style={styles.muted}>Không tìm thấy bản ghi phù hợp.</Text></Card> : null}
     </ScrollView>
   );
 }
@@ -136,6 +140,8 @@ const styles = StyleSheet.create({
   primaryButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 10, marginTop: 8 },
   primaryButtonText: { color: colors.white, fontSize: 11, fontWeight: '700' },
   historyHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, backgroundColor: colors.white, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, paddingHorizontal: 13 },
+  searchInput: { flex: 1, color: colors.ink, fontSize: 12, paddingVertical: 0 },
   historyCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   historyCopy: { flex: 1, gap: 3 },
   cardTitle: { color: colors.ink, fontSize: 12, fontWeight: '700' },

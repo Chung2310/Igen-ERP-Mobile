@@ -21,6 +21,22 @@ type AssistantScope = {
   signal?: AbortSignal;
 };
 
+export type AssistantSpeechVoiceOption = {
+  id: string;
+  name: string;
+  gender?: string;
+  portraitIndex?: number;
+  demoUrl?: string;
+  provider?: 'vbee' | 'openrouter';
+};
+
+const fallbackAssistantSpeechVoices: AssistantSpeechVoiceOption[] = [
+  { id: 'sarah', name: 'Thu Hà', gender: 'Nữ', provider: 'openrouter' },
+  { id: 'george', name: 'Tuấn Tài', gender: 'Nam', provider: 'openrouter' },
+  { id: 'adam', name: 'Adam', gender: 'Nam', provider: 'openrouter' },
+  { id: 'alice', name: 'Minh Anh', gender: 'Nữ', provider: 'openrouter' },
+];
+
 function scopeHeaders(branchId?: string): Record<string, string> | undefined {
   return branchId ? { 'x-branch-id': branchId } : undefined;
 }
@@ -44,9 +60,9 @@ export function generateUuidV4(): string {
 // --- Core Chat Turns & Conversations ---
 export async function listAssistantConversations(
   search?: string,
-  options: AssistantScope = {},
+  options: AssistantScope & { cursor?: AssistantConversationPage['nextCursor'] } = {},
 ): Promise<AssistantConversationPage> {
-  const qs = new URLSearchParams({ limit: '30' });
+  const qs = new URLSearchParams({ limit: '30', ...options.cursor });
   if (search?.trim()) qs.set('search', search.trim());
   const res = await apiRequest<{ success?: boolean; data?: AssistantConversationPage }>(
     `/chatbot/assistant/conversations?${qs.toString()}`,
@@ -81,11 +97,20 @@ export async function sendAssistantTurn(
   input: AssistantTurnInput,
   options: AssistantScope = {},
 ): Promise<AssistantReply> {
+  const { files = [], ...payload } = input;
+  let body: FormData | typeof payload = payload;
+  if (files.length) {
+    body = new FormData();
+    body.append('payload', JSON.stringify(payload));
+    for (const asset of files) {
+      body.append(files.length > 1 ? 'images' : 'file', asset.file ?? { uri: asset.uri, name: asset.name, type: asset.mimeType || 'application/octet-stream' } as unknown as Blob);
+    }
+  }
   const res = await apiRequest<{ success?: boolean; data?: AssistantReply; message?: string }>(
-    '/chatbot/assistant/turns',
+    files.length > 1 ? '/chatbot/assistant/turns/images' : '/chatbot/assistant/turns',
     {
       method: 'POST',
-      body: input,
+      body,
       headers: scopeHeaders(options.branchId),
       signal: options.signal,
     },
@@ -123,9 +148,9 @@ export async function updateAssistantAgent(
   return res.data;
 }
 
-export async function extractAssistantAgentLink(url: string): Promise<{ title: string; text: string }> {
+export async function extractAssistantAgentLink(url: string, notebook = false): Promise<{ title: string; text: string }> {
   const res = await apiRequest<{ data?: { title?: string; text?: string } }>(
-    '/chatbot/agents/extract-link',
+    notebook ? '/chatbot/agents/notebook/extract-link' : '/chatbot/agents/extract-link',
     { method: 'POST', body: { url } },
   );
   return { title: res?.data?.title || url, text: res?.data?.text || '' };
@@ -135,15 +160,16 @@ export async function extractAssistantAgentFile(asset: {
   uri: string;
   name: string;
   mimeType?: string | null;
-}): Promise<{ fileName: string; text: string }> {
+  file?: Blob;
+}, notebook = false): Promise<{ fileName: string; text: string }> {
   const form = new FormData();
-  form.append('file', {
+  form.append('file', asset.file ?? {
     uri: asset.uri,
     name: asset.name,
     type: asset.mimeType || 'application/octet-stream',
   } as unknown as Blob);
   const res = await apiRequest<{ data?: { fileName?: string; text?: string } }>(
-    '/chatbot/agents/extract',
+    notebook ? '/chatbot/agents/notebook/extract' : '/chatbot/agents/extract',
     { method: 'POST', body: form },
   );
   return { fileName: res?.data?.fileName || asset.name, text: res?.data?.text || '' };
@@ -167,8 +193,9 @@ export async function deleteAssistantAgent(agentId: string): Promise<void> {
 export async function chatWithAssistantAgent(
   agent: UserAssistantAgent,
   messages: AgentChatMessage[],
+  notebook = false,
 ): Promise<string> {
-  const res = await apiRequest<{ data?: { reply?: string } }>('/chatbot/agents/chat', {
+  const res = await apiRequest<{ data?: { reply?: string } }>(notebook ? '/chatbot/agents/notebook/chat' : '/chatbot/agents/chat', {
     method: 'POST',
     body: {
       instructions: agent.instructions,
@@ -179,7 +206,7 @@ export async function chatWithAssistantAgent(
         kind,
         content,
       })),
-      messages: messages.slice(-20),
+      messages: notebook ? messages : messages.slice(-20),
     },
   });
   return res?.data?.reply || 'Trợ lý chưa có phản hồi.';
@@ -300,6 +327,29 @@ export async function deleteAssistantMemory(id: string): Promise<void> {
   await apiRequest(`/chatbot/assistant/memory/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+export type AssistantSessionMemory = { summary: string; version: number; messageCount?: number; summaryMessageCount?: number };
+
+export async function getAssistantSessionMemory(conversationId: string, options: AssistantScope = {}): Promise<AssistantSessionMemory> {
+  const res = await apiRequest<{ data: AssistantSessionMemory }>(`/chatbot/assistant/conversations/${encodeURIComponent(conversationId)}/memory`, {
+    headers: scopeHeaders(options.branchId), signal: options.signal,
+  });
+  return res.data;
+}
+
+export async function saveAssistantSessionMemory(conversationId: string, summary: string, version: number, branchId?: string): Promise<AssistantSessionMemory> {
+  const res = await apiRequest<{ data: AssistantSessionMemory }>(`/chatbot/assistant/conversations/${encodeURIComponent(conversationId)}/memory`, {
+    method: 'PATCH', headers: scopeHeaders(branchId), body: { summary, version },
+  });
+  return res.data;
+}
+
+export async function clearAssistantSessionMemory(conversationId: string, branchId?: string): Promise<AssistantSessionMemory> {
+  const res = await apiRequest<{ data: AssistantSessionMemory }>(`/chatbot/assistant/conversations/${encodeURIComponent(conversationId)}/memory`, {
+    method: 'DELETE', headers: scopeHeaders(branchId),
+  });
+  return res.data;
+}
+
 // --- Workflows (/chatbot/assistant/workflows) ---
 export async function listAssistantWorkflows(signal?: AbortSignal): Promise<AssistantWorkflow[]> {
   const res = await apiRequest<{ data?: AssistantWorkflow[] }>('/chatbot/assistant/workflows', {
@@ -367,6 +417,18 @@ export async function saveAssistantSettings(
     body: settings,
   });
   return res.data;
+}
+
+export async function listAssistantSpeechVoices(): Promise<{ provider: 'vbee' | 'openrouter'; voices: AssistantSpeechVoiceOption[] }> {
+  try {
+    const res = await apiRequest<{ data?: { provider?: 'vbee' | 'openrouter'; voices?: AssistantSpeechVoiceOption[] } }>('/chatbot/assistant/speech/voices');
+    if (Array.isArray(res?.data?.voices) && res.data.voices.length) {
+      return { provider: res.data.provider === 'vbee' ? 'vbee' : 'openrouter', voices: res.data.voices };
+    }
+  } catch {
+    // Keep built-in voices available when the optional voice catalog is unavailable.
+  }
+  return { provider: 'openrouter', voices: fallbackAssistantSpeechVoices };
 }
 
 // --- Studio (/chatbot/assistant/studio/*) ---

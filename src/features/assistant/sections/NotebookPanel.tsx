@@ -114,10 +114,10 @@ export function NotebookPanel() {
     setBusy(true);
     try {
       const content = sourceKind === 'link'
-        ? (await extractAssistantAgentLink(sourceContent.trim())).text
+        ? (await extractAssistantAgentLink(sourceContent.trim(), true)).text
         : sourceContent.trim();
       if (!content.trim()) throw new Error('Không tìm thấy nội dung để thêm vào Notebook.');
-      addSource({ title: sourceTitle.trim(), kind: sourceKind, content: content.slice(0, 10000) });
+      addSource({ title: sourceTitle.trim().slice(0, 300), kind: sourceKind, content });
     } catch (cause) {
       Alert.alert('Không thêm được nguồn', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
     } finally {
@@ -127,12 +127,12 @@ export function NotebookPanel() {
 
   const onAddFile = useCallback(async () => {
     try {
-      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'text/plain', 'text/markdown', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], copyToCacheDirectory: true }));
+      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'text/plain', 'text/csv', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], copyToCacheDirectory: true }));
       if (picked.canceled || !picked.assets[0]) return;
       setBusy(true);
-      const result = await extractAssistantAgentFile(picked.assets[0]);
+      const result = await extractAssistantAgentFile(picked.assets[0], true);
       if (!result.text.trim()) throw new Error('Tệp không có nội dung để phân tích.');
-      addSource({ title: result.fileName, kind: 'file', content: result.text.slice(0, 10000) });
+      addSource({ title: result.fileName, kind: 'file', content: result.text });
     } catch (cause) {
       Alert.alert('Không đọc được tệp', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
     } finally {
@@ -168,7 +168,7 @@ export function NotebookPanel() {
         openingQuestions: [],
         knowledge: sources.map(({ id, title, kind, content, createdAt }) => ({ id, title, kind, content, createdAt })),
       };
-      const reply = await chatWithAssistantAgent(agent, nextMessages);
+      const reply = await chatWithAssistantAgent(agent, nextMessages, true);
       updateNotebook(activeNotebook.id, { messages: [...nextMessages, { role: 'assistant', content: reply }] });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Notebook chưa thể trả lời.');
