@@ -1831,7 +1831,10 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
     <ScrollView
       contentContainerStyle={[
         styles.content,
-        { paddingBottom: selectedEmpIds.length > 0 ? Math.max(insets.bottom, 14) + 84 : Math.max(insets.bottom, 14) + 82 },
+        {
+          paddingTop: 10,
+          paddingBottom: selectedEmpIds.length > 0 ? 116 : Math.max(insets.bottom, 14) + 82,
+        },
       ]}
       showsVerticalScrollIndicator={false}
     >
@@ -2192,8 +2195,8 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
     </Modal>
 
     {selectedEmpIds.length > 0 ? (
-      <View style={[styles.dockedAssignBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Text style={styles.dockedAssignCount} numberOfLines={1}>
+      <View style={styles.stickyAssignBar}>
+        <Text style={styles.stickyAssignCount} numberOfLines={1}>
           Đã chọn {selectedEmpIds.length} nhân viên
         </Text>
         <Pressable
@@ -2702,7 +2705,7 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingTop: 10 }]}
+      contentContainerStyle={[styles.content, { paddingTop: 12 }]}
       showsVerticalScrollIndicator={false}
     >
       <TextInput
@@ -2710,7 +2713,7 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
         onChangeText={setSearch}
         placeholder="Tìm nhân viên theo tên hoặc email..."
         placeholderTextColor="#94A3B8"
-        style={[styles.searchField, { marginBottom: 12 }]}
+        style={[styles.searchField, { marginBottom: 10 }]}
       />
 
       {loading ? (
@@ -3538,32 +3541,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iosCheckboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
-  dockedAssignBar: {
+  stickyAssignBar: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    left: 14,
+    right: 14,
+    bottom: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
     backgroundColor: colors.white,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E2E8F0',
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#DCE5F2',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
-  dockedAssignCount: { color: '#0F172A', fontSize: 14, fontWeight: '600', flex: 1 },
+  stickyAssignCount: { color: '#0F172A', fontSize: 13.5, fontWeight: '600', flex: 1 },
   stickyAssignBtn: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     minHeight: 40,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stickyAssignBtnDisabled: { backgroundColor: '#E2E8F0' },
-  stickyAssignBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
+  stickyAssignBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
   stickyAssignBtnTextDisabled: { color: '#64748B' },
   assignSheetBackdrop: {
     flex: 1,
