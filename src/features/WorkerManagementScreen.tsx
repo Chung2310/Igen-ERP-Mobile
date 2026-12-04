@@ -1091,9 +1091,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                     onPress={() => setContractDetail(contract)}
                     style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}
                   >
-                    <View style={[styles.avatarCircle, { backgroundColor: '#F3EEFF' }]}>
-                      <FileText size={16} strokeWidth={1.7} color="#6C42EE" />
-                    </View>
                     <View style={styles.cleanRowBody}>
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
                         <Text style={styles.rowTitle}>{workerName}</Text>
