@@ -26,6 +26,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import {
   CalendarCheck,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -330,6 +331,31 @@ function AttendanceAndCalendarSection({
   const [pickedDayKey, setPickedDayKey] = useState(today);
   const [calFilterType, setCalFilterType] = useState<'all' | HrCalendarEventType>('all');
   const [calListScope, setCalListScope] = useState<'day' | 'month'>('month');
+  const [monthPickerTarget, setMonthPickerTarget] = useState<'monthly' | 'calendar' | null>(null);
+  const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
+
+  const openMonthPicker = useCallback(
+    (target: 'monthly' | 'calendar') => {
+      setPickerYear(target === 'monthly' ? histYear : calYear);
+      setMonthPickerTarget(target);
+    },
+    [calYear, histYear],
+  );
+
+  const selectPickedMonth = useCallback(
+    (year: number, monthIndex: number) => {
+      const next = new Date(year, monthIndex, 1);
+      if (monthPickerTarget === 'monthly') {
+        setMonthlyDate(next);
+      } else if (monthPickerTarget === 'calendar') {
+        setCalMonthDate(next);
+        const nextYm = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+        setPickedDayKey(today.startsWith(nextYm) ? today : `${nextYm}-01`);
+      }
+      setMonthPickerTarget(null);
+    },
+    [monthPickerTarget, today],
+  );
 
   const navigateCalMonth = useCallback(
     (delta: number) => {
@@ -706,6 +732,7 @@ function AttendanceAndCalendarSection({
   }, [canEditAttendance, monthlyEmployees, monthlyLogs, monthlySearch, user]);
 
   return (
+    <>
     <ScrollView
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
@@ -744,24 +771,19 @@ function AttendanceAndCalendarSection({
 
       {mode === 'monthly' ? (
         <>
-          {/* Month Navigator */}
-          <View style={styles.toolbarRow}>
+          {/* Centered Month Picker Trigger */}
+          <View style={styles.monthPickerCenterRow}>
             <Pressable
-              onPress={() => setMonthlyDate(new Date(histYear, histMonth - 2, 1))}
-              hitSlop={8}
-              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Chọn tháng và năm"
+              onPress={() => openMonthPicker('monthly')}
+              style={({ pressed }) => [styles.monthPickerTrigger, pressed && { opacity: 0.65 }]}
             >
-              <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
-            </Pressable>
-            <Text style={styles.monthNavTitle}>
-              Tháng {histMonth}/{histYear}
-            </Text>
-            <Pressable
-              onPress={() => setMonthlyDate(new Date(histYear, histMonth, 1))}
-              hitSlop={8}
-              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
-            >
-              <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
+              <CalendarDays size={15} strokeWidth={1.8} color={colors.primary} />
+              <Text style={styles.monthPickerTriggerText}>
+                Tháng {histMonth}/{histYear}
+              </Text>
+              <ChevronDown size={15} strokeWidth={1.9} color="#64748B" />
             </Pressable>
           </View>
 
@@ -963,24 +985,19 @@ function AttendanceAndCalendarSection({
         </>
       ) : (
         <>
-          {/* Month Navigator */}
-          <View style={styles.calToolbarRow}>
+          {/* Centered Month Picker Trigger */}
+          <View style={styles.monthPickerCenterRow}>
             <Pressable
-              onPress={() => navigateCalMonth(-1)}
-              hitSlop={8}
-              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Chọn tháng và năm"
+              onPress={() => openMonthPicker('calendar')}
+              style={({ pressed }) => [styles.monthPickerTrigger, pressed && { opacity: 0.65 }]}
             >
-              <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
-            </Pressable>
-            <Text style={styles.monthNavTitle}>
-              Tháng {calMonth + 1}/{calYear}
-            </Text>
-            <Pressable
-              onPress={() => navigateCalMonth(1)}
-              hitSlop={8}
-              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
-            >
-              <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
+              <CalendarDays size={15} strokeWidth={1.8} color={colors.primary} />
+              <Text style={styles.monthPickerTriggerText}>
+                Tháng {calMonth + 1}/{calYear}
+              </Text>
+              <ChevronDown size={15} strokeWidth={1.9} color="#64748B" />
             </Pressable>
           </View>
 
@@ -1221,6 +1238,90 @@ function AttendanceAndCalendarSection({
       </FullScreenFormModal>
 
     </ScrollView>
+
+    {/* Month / Year Picker Bottom Sheet */}
+    <Modal
+      visible={Boolean(monthPickerTarget)}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => setMonthPickerTarget(null)}
+    >
+      <View style={styles.monthSheetBackdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setMonthPickerTarget(null)}
+        />
+        <View style={styles.monthSheet}>
+          <View style={styles.monthSheetHandle} />
+          <View style={styles.monthSheetHeader}>
+            <View style={styles.monthSheetYearRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Năm trước"
+                onPress={() => setPickerYear((y) => y - 1)}
+                hitSlop={8}
+                style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+              >
+                <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
+              </Pressable>
+              <Text style={styles.monthSheetYearText}>{pickerYear}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Năm sau"
+                onPress={() => setPickerYear((y) => y + 1)}
+                hitSlop={8}
+                style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+              >
+                <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={() => {
+                const now = new Date();
+                selectPickedMonth(now.getFullYear(), now.getMonth());
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.monthTodayBtn, pressed && { opacity: 0.65 }]}
+            >
+              <Text style={styles.monthTodayBtnText}>Tháng này</Text>
+            </Pressable>
+          </View>
+          <View style={styles.monthGrid}>
+            {Array.from({ length: 12 }, (_, idx) => {
+              const activeYear = monthPickerTarget === 'calendar' ? calYear : histYear;
+              const activeMonthIdx = monthPickerTarget === 'calendar' ? calMonth : histMonth - 1;
+              const now = new Date();
+              const isSelected = pickerYear === activeYear && idx === activeMonthIdx;
+              const isCurrent = pickerYear === now.getFullYear() && idx === now.getMonth();
+              return (
+                <Pressable
+                  key={idx}
+                  onPress={() => selectPickedMonth(pickerYear, idx)}
+                  style={({ pressed }) => [
+                    styles.monthGridCell,
+                    isCurrent && !isSelected && styles.monthGridCellCurrent,
+                    isSelected && styles.monthGridCellSelected,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.monthGridCellText,
+                      isCurrent && !isSelected && styles.monthGridCellTextCurrent,
+                      isSelected && styles.monthGridCellTextSelected,
+                    ]}
+                  >
+                    Thg {idx + 1}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -2387,6 +2488,114 @@ const styles = StyleSheet.create({
   segmentText: { color: '#64748B', fontSize: 12.5, fontWeight: '500' },
   segmentTextActive: { color: '#0F172A', fontWeight: '600' },
 
+  monthPickerCenterRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  monthPickerTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    height: 36,
+  },
+  monthPickerTriggerText: {
+    color: '#0F172A',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  monthSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  monthSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 28,
+  },
+  monthSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  monthSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  monthSheetYearRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  monthSheetYearText: {
+    color: '#0F172A',
+    fontSize: 16,
+    fontWeight: '700',
+    minWidth: 52,
+    textAlign: 'center',
+  },
+  monthTodayBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: '#EFF6FF',
+  },
+  monthTodayBtnText: {
+    color: colors.primary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  monthGridCell: {
+    width: '23%',
+    flexGrow: 1,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: '#F8FAFC',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthGridCellCurrent: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  monthGridCellSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  monthGridCellText: {
+    color: '#334155',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  monthGridCellTextCurrent: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  monthGridCellTextSelected: {
+    color: colors.white,
+    fontWeight: '600',
+  },
   toolbarRow: {
     flexDirection: 'row',
     alignItems: 'center',
