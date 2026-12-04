@@ -878,7 +878,7 @@ export function HrTrainingPanel({
                     <CourseRequirementIcon
                       size={14}
                       variant={isCourseDone ? 'done' : selectedCourse.isRequired ? 'required' : 'optional'}
-                      color={isCourseDone ? '#16885A' : selectedCourse.isRequired ? '#B45309' : colors.muted}
+                      color={isCourseDone ? '#16885A' : selectedCourse.isRequired ? '#EF4444' : colors.muted}
                     />
                     <Text style={styles.subMeta}>
                       {isCourseDone ? (
@@ -1560,7 +1560,7 @@ export function HrTrainingPanel({
                   <CourseRequirementIcon
                     size={14}
                     variant={isDone ? 'done' : course.isRequired ? 'required' : 'optional'}
-                    color={isDone ? '#16885A' : course.isRequired ? '#B45309' : colors.muted}
+                    color={isDone ? '#16885A' : course.isRequired ? '#EF4444' : colors.muted}
                   />
                   <Text style={styles.subMeta}>
                     {isDone ? (
@@ -1708,7 +1708,7 @@ const styles = StyleSheet.create({
   requiredBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   doneBadge: { color: '#16885A', backgroundColor: '#E9F8F1', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusDoneText: { color: '#16885A', fontWeight: '500' },
-  statusRequiredText: { color: '#B45309', fontWeight: '500' },
+  statusRequiredText: { color: '#EF4444', fontWeight: '500' },
   codeBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },

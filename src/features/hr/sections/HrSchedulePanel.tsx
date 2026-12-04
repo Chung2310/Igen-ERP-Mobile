@@ -82,7 +82,7 @@ import type {
 import { getTodayKey } from '@/features/overview/overviewPeriod';
 import { colors } from '@/theme/colors';
 
-type ScheduleSubTab = 'attendance' | 'shifts' | 'holidays' | 'hours';
+type ScheduleSubTab = 'attendance' | 'calendar' | 'shifts' | 'holidays' | 'hours';
 
 const DAYS_OF_WEEK = [
   { v: 1, l: 'T2' },
@@ -224,7 +224,8 @@ export function HrSchedulePanel({
   const tabs = useMemo(
     () =>
       [
-        { key: 'attendance' as const, label: 'Chấm công & Lịch', Icon: CalendarCheck, visible: true },
+        { key: 'attendance' as const, label: 'Chấm công', Icon: CalendarCheck, visible: true },
+        { key: 'calendar' as const, label: 'Lịch', Icon: CalendarDays, visible: true },
         { key: 'shifts' as const, label: 'Ca làm việc', Icon: Clock3, visible: canManageTimekeeping },
         { key: 'holidays' as const, label: 'Lịch nghỉ lễ', Icon: CalendarDays, visible: canManageCalendar },
         { key: 'hours' as const, label: 'Giờ làm việc riêng', Icon: Users, visible: canManageTimekeeping },
@@ -246,8 +247,9 @@ export function HrSchedulePanel({
       />
 
       <AnimatedFilterContent transitionKey={subTab} style={{ flex: 1 }}>
-      {subTab === 'attendance' ? (
+      {subTab === 'attendance' || subTab === 'calendar' ? (
         <AttendanceAndCalendarSection
+          mode={subTab === 'calendar' ? 'calendar' : 'monthly'}
           companyCode={companyCode}
           branchId={branchId}
           canEditAttendance={canEditAttendance}
@@ -305,18 +307,19 @@ const DOW_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
 // 1. CHẤM CÔNG & LỊCH LÀM VIỆC
 // =========================================================================
 function AttendanceAndCalendarSection({
+  mode,
   companyCode,
   branchId,
   canEditAttendance,
   canManageCalendar,
 }: {
+  mode: 'monthly' | 'calendar';
   companyCode?: string;
   branchId?: string;
   canEditAttendance: boolean;
   canManageCalendar: boolean;
 }) {
   const { user } = useAuth();
-  const [mode, setMode] = useState<'monthly' | 'calendar'>('monthly');
   const insets = useSafeAreaInsets();
   const today = useMemo(() => getTodayKey(), []);
   const [monthlyLogs, setMonthlyLogs] = useState<HrAttendanceRecord[]>([]);
@@ -811,26 +814,6 @@ function AttendanceAndCalendarSection({
         />
       }
     >
-      {/* Toggle between Lịch sử tháng (Bảng công) & Lịch tháng */}
-      <View style={styles.segmentRow}>
-        <Pressable
-          onPress={() => setMode('monthly')}
-          style={[styles.segmentBtn, mode === 'monthly' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, mode === 'monthly' && styles.segmentTextActive]}>
-            Lịch sử chấm công
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setMode('calendar')}
-          style={[styles.segmentBtn, mode === 'calendar' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, mode === 'calendar' && styles.segmentTextActive]}>
-            Lịch iGen
-          </Text>
-        </Pressable>
-      </View>
-
       {mode === 'monthly' ? (
         <>
           {/* Centered Month Navigator (tappable title opens month picker) */}
