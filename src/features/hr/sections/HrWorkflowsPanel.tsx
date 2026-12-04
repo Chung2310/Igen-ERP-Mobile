@@ -1083,7 +1083,7 @@ export function HrWorkflowsPanel({
         style={
           categoryManagerMode === 'list'
             ? styles.catSheetBackdrop
-            : [styles.catFormBackdrop, { paddingTop: Math.max(insets.top, 24) + 96 }]
+            : styles.catFormBackdrop
         }
       >
         <Pressable
@@ -1246,7 +1246,7 @@ const styles = StyleSheet.create({
   catSheetAddRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
   catSheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
   catSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 26 },
-  catFormBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-start', paddingHorizontal: 18 },
+  catFormBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'center', paddingHorizontal: 18 },
   catFormDialog: { backgroundColor: colors.white, borderRadius: 20, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 18 },
   catSheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
   catSheetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, borderRadius: 12, marginBottom: 4 },
