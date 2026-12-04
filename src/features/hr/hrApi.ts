@@ -317,6 +317,7 @@ export async function createHrCalendarEvent(
     type: HrCalendarEvent['type'];
     title: string;
     description?: string;
+    location?: string;
     startDate: string;
     endDate: string;
     employeeId?: string;

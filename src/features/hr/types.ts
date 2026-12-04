@@ -101,6 +101,7 @@ export type HrCalendarEvent = {
   type: HrCalendarEventType;
   title: string;
   description?: string;
+  location?: string;
   startDate: string;
   endDate: string;
   employeeId?: string;

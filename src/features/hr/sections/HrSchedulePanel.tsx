@@ -32,6 +32,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  MapPin,
   Pencil,
   Plus,
   RefreshCw,
@@ -100,8 +101,15 @@ const EVENT_TYPE_LABELS: Record<HrCalendarEventType, string> = {
   leave: 'Nghỉ phép',
   wfh: 'WFH',
   exception: 'Ngoại lệ',
-  reminder: 'Nhắc nhở',
+  reminder: 'Nhắc hẹn',
 };
+
+type CreateCalendarEventKind = 'event' | 'reminder';
+
+const CREATE_EVENT_TYPES: Array<{ value: CreateCalendarEventKind; label: string }> = [
+  { value: 'event', label: 'Sự kiện' },
+  { value: 'reminder', label: 'Nhắc hẹn' },
+];
 
 const EVENT_TYPE_COLORS: Record<HrCalendarEventType, { dot: string; bg: string; fg: string }> = {
   event: { dot: '#2563EB', bg: '#EFF6FF', fg: '#1D4ED8' },
@@ -406,11 +414,94 @@ function AttendanceAndCalendarSection({
   // Create calendar event modal
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [evTitle, setEvTitle] = useState('');
-  const [evType, setEvType] = useState<HrCalendarEventType>('event');
+  const [evType, setEvType] = useState<CreateCalendarEventKind>('event');
   const [evStart, setEvStart] = useState(today);
   const [evEnd, setEvEnd] = useState(today);
+  const [evIsAllDay, setEvIsAllDay] = useState(false);
+  const [evStartTime, setEvStartTime] = useState('09:00');
+  const [evEndTime, setEvEndTime] = useState('10:00');
+  const [evLocation, setEvLocation] = useState('');
   const [evDesc, setEvDesc] = useState('');
   const [savingEv, setSavingEv] = useState(false);
+  const [activeEventPicker, setActiveEventPicker] = useState<{
+    target: 'startDate' | 'endDate' | 'startTime' | 'endTime';
+    value: Date;
+  } | null>(null);
+
+  const openCreateEventModal = useCallback(
+    (initialDateKey?: string) => {
+      const baseDate = initialDateKey || pickedDayKey || today;
+      setEvTitle('');
+      setEvType('event');
+      setEvStart(baseDate);
+      setEvEnd(baseDate);
+      setEvIsAllDay(false);
+      setEvStartTime('09:00');
+      setEvEndTime('10:00');
+      setEvLocation('');
+      setEvDesc('');
+      setActiveEventPicker(null);
+      setEventModalOpen(true);
+    },
+    [pickedDayKey, today],
+  );
+
+  const applyEventPickerValue = useCallback(
+    (target: 'startDate' | 'endDate' | 'startTime' | 'endTime', selected: Date) => {
+      if (target === 'startDate' || target === 'endDate') {
+        const nextKey = toDateKey(selected);
+        if (target === 'startDate') {
+          setEvStart(nextKey);
+          setEvEnd((prev) => (prev && prev < nextKey ? nextKey : prev || nextKey));
+        } else {
+          setEvEnd(nextKey);
+        }
+        return;
+      }
+      const hhmm = `${String(selected.getHours()).padStart(2, '0')}:${String(selected.getMinutes()).padStart(2, '0')}`;
+      if (target === 'startTime') setEvStartTime(hhmm);
+      else setEvEndTime(hhmm);
+    },
+    [],
+  );
+
+  const openEventPicker = useCallback(
+    (target: 'startDate' | 'endDate' | 'startTime' | 'endTime') => {
+      const isDate = target === 'startDate' || target === 'endDate';
+      let value = new Date();
+      if (isDate) {
+        const raw = target === 'startDate' ? evStart : evEnd;
+        const [y, m, d] = raw.split('-').map(Number);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) value = new Date(y, m - 1, d, 12);
+      } else {
+        const raw = target === 'startTime' ? evStartTime : evEndTime;
+        const [hh, mm] = raw.split(':').map(Number);
+        value.setHours(Number.isFinite(hh) ? hh : 9, Number.isFinite(mm) ? mm : 0, 0, 0);
+      }
+
+      if (Platform.OS !== 'android') {
+        setActiveEventPicker({ target, value });
+        return;
+      }
+
+      DateTimePickerAndroid.open({
+        value,
+        mode: isDate ? 'date' : 'time',
+        display: isDate ? 'calendar' : 'clock',
+        is24Hour: true,
+        onChange: (event, selected) => {
+          if (event.type === 'set' && selected) applyEventPickerValue(target, selected);
+        },
+      });
+    },
+    [applyEventPickerValue, evEnd, evEndTime, evStart, evStartTime],
+  );
+
+  const savePickedEventValue = useCallback(() => {
+    if (!activeEventPicker) return;
+    applyEventPickerValue(activeEventPicker.target, activeEventPicker.value);
+    setActiveEventPicker(null);
+  }, [activeEventPicker, applyEventPickerValue]);
 
   // Edit attendance modal
   const [editingRec, setEditingRec] = useState<HrAttendanceRecord | null>(null);
@@ -561,31 +652,74 @@ function AttendanceAndCalendarSection({
   }, [branchId, editIn, editNote, editOut, editingRec?._id, loadMonthly, savingRec]);
 
   const onCreateEvent = useCallback(async () => {
-    if (!evTitle.trim() || !companyCode || savingEv) {
-      if (!evTitle.trim()) Alert.alert('Thiếu tiêu đề', 'Hãy nhập tiêu đề sự kiện / lịch.');
+    if (!companyCode || savingEv) return;
+    const trimmedTitle = evTitle.trim();
+    if (!trimmedTitle) {
+      Alert.alert('Thiếu tên sự kiện', 'Vui lòng nhập tên sự kiện.');
       return;
     }
+    if (!evStart || !evEnd) {
+      Alert.alert('Thiếu ngày', 'Vui lòng chọn ngày bắt đầu và ngày kết thúc.');
+      return;
+    }
+    if (evEnd < evStart) {
+      Alert.alert('Ngày không hợp lệ', 'Ngày kết thúc không được nhỏ hơn ngày bắt đầu.');
+      return;
+    }
+    if (!evIsAllDay && evStart === evEnd && evStartTime >= evEndTime) {
+      Alert.alert('Giờ không hợp lệ', 'Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+      return;
+    }
+
+    const startIso = new Date(
+      evIsAllDay ? `${evStart}T00:00:00` : `${evStart}T${evStartTime}:00`,
+    ).toISOString();
+    const endIso = new Date(
+      evIsAllDay ? `${evEnd}T23:59:59` : `${evEnd}T${evEndTime}:00`,
+    ).toISOString();
+
     setSavingEv(true);
     try {
-      const created = await createHrCalendarEvent({
-        companyCode,
-        type: evType,
-        title: evTitle.trim(),
-        description: evDesc.trim() || undefined,
-        startDate: evStart || today,
-        endDate: evEnd || evStart || today,
-        creatorId: user?._id || user?.id,
-      }, branchId);
+      const created = await createHrCalendarEvent(
+        {
+          companyCode,
+          type: evType,
+          title: trimmedTitle,
+          description: evDesc.trim() || undefined,
+          location: evLocation.trim() || undefined,
+          startDate: startIso,
+          endDate: endIso,
+          creatorId: user?._id || user?.id || '',
+          employeeName: user?.displayName || user?.email || '',
+        },
+        branchId,
+      );
       setEvents((prev) => [created, ...prev]);
       setEventModalOpen(false);
-      setEvTitle('');
-      setEvDesc('');
+      Alert.alert('Thành công', evType === 'reminder' ? 'Đã tạo nhắc hẹn.' : 'Đã tạo sự kiện.');
     } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể tạo lịch.');
+      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể tạo sự kiện.');
     } finally {
       setSavingEv(false);
     }
-  }, [companyCode, evDesc, evEnd, evStart, evTitle, evType, savingEv, today, user?._id, user?.id]);
+  }, [
+    branchId,
+    companyCode,
+    evDesc,
+    evEnd,
+    evEndTime,
+    evIsAllDay,
+    evLocation,
+    evStart,
+    evStartTime,
+    evTitle,
+    evType,
+    savingEv,
+    user?._id,
+    user?.displayName,
+    user?.email,
+    user?.id,
+  ]);
 
   const onDeleteEvent = useCallback((ev: HrCalendarEvent) => {
     showHrConfirm({
@@ -770,7 +904,10 @@ function AttendanceAndCalendarSection({
   return (
     <View style={{ flex: 1, backgroundColor: colors.white }}>
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom, 16) + (mode === 'calendar' ? 88 : 24) },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -1187,6 +1324,12 @@ function AttendanceAndCalendarSection({
                         {metaParts.length ? (
                           <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
                         ) : null}
+                        {ev.location ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                            <MapPin size={12} strokeWidth={1.8} color="#94A3B8" />
+                            <Text style={styles.calEventMeta}>{ev.location}</Text>
+                          </View>
+                        ) : null}
                         {descLines.length ? (
                           <View style={{ gap: 2, marginTop: 2 }}>
                             {descLines.map((line, idx) => (
@@ -1236,32 +1379,148 @@ function AttendanceAndCalendarSection({
       {/* Create Calendar Event full-screen page */}
       <FullScreenFormModal
         visible={eventModalOpen}
-        title="Thêm lịch làm việc"
+        title="Tạo sự kiện"
         cancelLabel="Hủy"
+        saveLabel="Tạo sự kiện"
         onSave={() => void onCreateEvent()}
         saving={savingEv}
         onClose={() => setEventModalOpen(false)}
       >
         <View>
-          <HrFormSectionTitle title="Thông tin lịch làm việc" />
-          <HrFormSelectRow
-            label="Loại lịch"
-            sheetTitle="Chọn loại lịch"
-            value={evType}
-            options={(Object.keys(EVENT_TYPE_LABELS) as HrCalendarEventType[]).map((t) => ({
-              value: t,
-              label: EVENT_TYPE_LABELS[t],
-            }))}
-            onSelect={(val) => setEvType(val as HrCalendarEventType)}
+          <HrFormSectionTitle title="Thông tin sự kiện" />
+          <HrFormInputRow
+            label="Tên sự kiện *"
+            value={evTitle}
+            onChangeText={setEvTitle}
+            placeholder="Ví dụ: Họp toàn công ty, Đào tạo nội bộ..."
           />
-          <HrFormInputRow label="Tiêu đề *" value={evTitle} onChangeText={setEvTitle} placeholder="VD: Họp giao ban đầu tuần" />
-          <HrFormInputRow label="Từ ngày (YYYY-MM-DD)" value={evStart} onChangeText={setEvStart} placeholder="YYYY-MM-DD" />
-          <HrFormInputRow label="Đến ngày (YYYY-MM-DD)" value={evEnd} onChangeText={setEvEnd} placeholder="YYYY-MM-DD" />
-          <HrFormInputRow label="Mô tả" value={evDesc} onChangeText={setEvDesc} multiline placeholder="Ghi chú chi tiết..." last />
+          <HrFormSelectRow
+            label="Danh mục"
+            sheetTitle="Chọn danh mục sự kiện"
+            value={evType}
+            options={CREATE_EVENT_TYPES}
+            onSelect={(val) => setEvType(val as CreateCalendarEventKind)}
+          />
+          <HrFormCustomRow label="Từ ngày">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openEventPicker('startDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>
+                {formatViDate(evStart)}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Đến ngày">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openEventPicker('endDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>
+                {formatViDate(evEnd)}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormSwitchRow label="Cả ngày" value={evIsAllDay} onValueChange={setEvIsAllDay} />
+          {!evIsAllDay ? (
+            <>
+              <HrFormCustomRow label="Giờ bắt đầu">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openEventPicker('startTime')}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                >
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{evStartTime}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+              <HrFormCustomRow label="Giờ kết thúc">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openEventPicker('endTime')}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                >
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{evEndTime}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+            </>
+          ) : null}
+          <HrFormInputRow
+            label="Địa điểm"
+            value={evLocation}
+            onChangeText={setEvLocation}
+            placeholder="Phòng họp, văn phòng hoặc link trực tuyến..."
+          />
+          <HrFormInputRow
+            label="Mô tả"
+            value={evDesc}
+            onChangeText={setEvDesc}
+            multiline
+            placeholder="Nội dung hoặc ghi chú cho sự kiện..."
+            last
+          />
         </View>
       </FullScreenFormModal>
 
+      {Platform.OS !== 'android' && activeEventPicker ? (
+        <Modal
+          visible
+          transparent
+          animationType="fade"
+          onRequestClose={() => setActiveEventPicker(null)}
+        >
+          <Pressable style={styles.backdrop} onPress={() => setActiveEventPicker(null)}>
+            <Pressable style={[styles.sheet, styles.timePickerSheet]} onPress={() => {}}>
+              <Text style={styles.sheetTitle}>
+                {activeEventPicker.target === 'startDate'
+                  ? 'Chọn ngày bắt đầu'
+                  : activeEventPicker.target === 'endDate'
+                    ? 'Chọn ngày kết thúc'
+                    : activeEventPicker.target === 'startTime'
+                      ? 'Chọn giờ bắt đầu'
+                      : 'Chọn giờ kết thúc'}
+              </Text>
+              <DateTimePicker
+                value={activeEventPicker.value}
+                mode={
+                  activeEventPicker.target === 'startDate' || activeEventPicker.target === 'endDate'
+                    ? 'date'
+                    : 'time'
+                }
+                display="spinner"
+                locale="vi-VN"
+                is24Hour
+                onChange={(_event, selected) => {
+                  if (selected) {
+                    setActiveEventPicker((current) =>
+                      current ? { ...current, value: selected } : current,
+                    );
+                  }
+                }}
+              />
+              <View style={styles.timePickerActions}>
+                <Pressable onPress={() => setActiveEventPicker(null)} style={styles.outlineBtn}>
+                  <Text style={styles.outlineBtnText}>Hủy</Text>
+                </Pressable>
+                <Pressable onPress={savePickedEventValue} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Xác nhận</Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : null}
+
     </ScrollView>
+
+    {mode === 'calendar' ? (
+      <HrFab label="Tạo sự kiện" onPress={() => openCreateEventModal(pickedDayKey)} />
+    ) : null}
 
     {/* Month / Year Picker Bottom Sheet */}
     <Modal

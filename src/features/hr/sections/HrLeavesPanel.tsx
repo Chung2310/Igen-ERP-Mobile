@@ -68,14 +68,14 @@ import type {
 import { getTodayKey } from '@/features/overview/overviewPeriod';
 import { colors } from '@/theme/colors';
 
-const REQUEST_KINDS: Array<{ value: HrRequestKind; label: string }> = [
+const REQUEST_KINDS: Array<{ value: Exclude<HrRequestKind, 'event'>; label: string }> = [
   { value: 'leave', label: 'Nghỉ phép' },
   { value: 'wfh', label: 'Làm tại nhà' },
-  { value: 'event', label: 'Tạo sự kiện' },
   { value: 'exception', label: 'Ngoại lệ' },
 ];
 
 function getKindLabel(kind?: string): string {
+  if (kind === 'event') return 'Sự kiện';
   return REQUEST_KINDS.find((k) => k.value === kind)?.label || 'Nghỉ phép';
 }
 
@@ -339,7 +339,9 @@ export function HrLeavesPanel({
     const firstTpl = templates[0];
     setAppEmployeeId(currentUid);
     setAppType(firstTpl ? firstTpl.name : 'other');
-    setAppRequestKind(firstTpl?.requestKind || 'leave');
+    setAppRequestKind(
+      firstTpl?.requestKind && firstTpl.requestKind !== 'event' ? firstTpl.requestKind : 'leave',
+    );
     const today = getTodayKey();
     setStartDate(today);
     setEndDate(today);
@@ -823,7 +825,9 @@ export function HrLeavesPanel({
             onSelect={(val) => {
               setAppType(val);
               const tpl = templates.find((t) => t.name === val);
-              if (tpl?.requestKind) setAppRequestKind(tpl.requestKind);
+              if (tpl?.requestKind && tpl.requestKind !== 'event') {
+                setAppRequestKind(tpl.requestKind);
+              }
             }}
           />
 
