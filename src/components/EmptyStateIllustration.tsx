@@ -15,8 +15,8 @@ export function IgenEmptyState({
   message = 'Chưa có dữ liệu',
   compact = false,
 }: IgenEmptyStateProps) {
-  const width = compact ? 92 : 112;
-  const height = compact ? 68 : 82;
+  const width = compact ? 114 : 140;
+  const height = compact ? 84 : 103;
 
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
@@ -109,8 +109,8 @@ export function IgenEmptyState({
  * cho màn hình Thông báo / Hộp thư.
  */
 export function IgenInboxEmptyIllustration({
-  width = 136,
-  height = 100,
+  width = 176,
+  height = 130,
 }: {
   width?: number;
   height?: number;
@@ -276,8 +276,8 @@ export function IgenInboxEmptyIllustration({
  * dành riêng cho trạng thái trống / không tìm thấy dữ liệu ở phân hệ Học viên & Đào tạo.
  */
 export function IgenStudentEmptyIllustration({
-  width = 140,
-  height = 104,
+  width = 176,
+  height = 130,
 }: {
   width?: number;
   height?: number;
@@ -422,8 +422,8 @@ export function IgenStudentEmptyState({
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <IgenStudentEmptyIllustration
-        width={compact ? 116 : 140}
-        height={compact ? 86 : 104}
+        width={compact ? 144 : 176}
+        height={compact ? 106 : 130}
       />
       <Text style={styles.message}>{message}</Text>
     </View>
@@ -435,8 +435,8 @@ export function IgenStudentEmptyState({
  * dành riêng cho trạng thái trống / không tìm thấy dữ liệu ở phân hệ Lao động.
  */
 export function IgenWorkerEmptyIllustration({
-  width = 140,
-  height = 104,
+  width = 176,
+  height = 130,
 }: {
   width?: number;
   height?: number;
@@ -596,8 +596,8 @@ export function IgenWorkerEmptyState({
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <IgenWorkerEmptyIllustration
-        width={compact ? 116 : 140}
-        height={compact ? 86 : 104}
+        width={compact ? 144 : 176}
+        height={compact ? 106 : 130}
       />
       <Text style={styles.message}>{message}</Text>
       {detail ? <Text style={styles.detail}>{detail}</Text> : null}
@@ -610,8 +610,8 @@ export function IgenWorkerEmptyState({
  * dành riêng cho trạng thái trống / không tìm thấy dữ liệu ở phân hệ Nhân sự.
  */
 export function IgenHrEmptyIllustration({
-  width = 140,
-  height = 104,
+  width = 176,
+  height = 130,
 }: {
   width?: number;
   height?: number;
@@ -741,8 +741,8 @@ export function IgenHrEmptyState({
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <IgenHrEmptyIllustration
-        width={compact ? 116 : 140}
-        height={compact ? 86 : 104}
+        width={compact ? 144 : 176}
+        height={compact ? 106 : 130}
       />
       <Text style={styles.message}>{message}</Text>
     </View>
