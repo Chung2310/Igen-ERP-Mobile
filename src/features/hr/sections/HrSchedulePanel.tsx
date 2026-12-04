@@ -345,7 +345,7 @@ function AttendanceAndCalendarSection({
   const holidaySyncAttempts = useRef(new Set<string>());
   const [pickedDayKey, setPickedDayKey] = useState(today);
   const [calFilterType, setCalFilterType] = useState<'all' | HrCalendarEventType>('all');
-  const [calListScope, setCalListScope] = useState<'day' | 'month'>('month');
+  const [calListScope, setCalListScope] = useState<'day' | 'month'>('day');
   const [monthPickerTarget, setMonthPickerTarget] = useState<'monthly' | 'calendar' | null>(null);
   const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 
@@ -1102,85 +1102,69 @@ function AttendanceAndCalendarSection({
             </View>
           </View>
 
-          {/* Clean Date / Scope Banner */}
+          {/* Clean Selected Day Banner */}
           <View style={styles.calDateBanner}>
             <Text style={styles.calDateBannerText}>
-              {calListScope === 'day'
-                ? formatViWeekdayDate(pickedDayKey)
-                : `Tháng ${calMonth + 1}/${calYear}`}
+              {formatViWeekdayDate(pickedDayKey)}
             </Text>
-            <Pressable
-              onPress={() => {
-                if (calListScope === 'day') {
-                  setCalListScope('month');
-                } else {
+            {pickedDayKey !== today ? (
+              <Pressable
+                onPress={() => {
                   const now = new Date();
                   setCalMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
                   setPickedDayKey(today);
                   setCalListScope('day');
-                }
-              }}
-              hitSlop={8}
-              style={({ pressed }) => [styles.calDateBannerAction, pressed && { opacity: 0.55 }]}
-            >
-              <Text style={styles.calDateBannerActionText}>
-                {calListScope === 'day' ? 'Cả tháng' : 'Hôm nay'}
-              </Text>
-            </Pressable>
+                }}
+                hitSlop={8}
+                style={({ pressed }) => [styles.calDateBannerAction, pressed && { opacity: 0.55 }]}
+              >
+                <Text style={styles.calDateBannerActionText}>Hôm nay</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           {(() => {
-            const visibleHolidays = calListScope === 'month' ? monthHolidays : pickedHolidays;
-            const visibleEvents = calListScope === 'month' ? monthFilteredEvents : pickedEvents;
-            if (!visibleHolidays.length && !visibleEvents.length) {
+            if (!pickedHolidays.length && !pickedEvents.length) {
               return (
                 <View style={styles.calEmptyWrap}>
                   <IgenHrEmptyState
-                    message={
-                      calListScope === 'month'
-                        ? `Không có lịch trình nào trong tháng ${calMonth + 1}/${calYear}.`
-                        : `Không có lịch trình nào trong ngày ${formatViDate(pickedDayKey)}.`
-                    }
+                    message={`Không có lịch trình nào trong ngày ${formatViDate(pickedDayKey)}.`}
                   />
                 </View>
               );
             }
             return (
               <View style={styles.calEventList}>
-                {visibleHolidays.map((hol) => (
+                {pickedHolidays.map((hol) => (
                   <View
                     key={hol._id || `${hol.date}-${hol.name}`}
                     style={[styles.calEventRow, !hol.isApplied && { opacity: 0.55 }]}
                   >
-                    <View style={[styles.calEventBar, { backgroundColor: '#EF4444' }]} />
                     <View style={styles.calEventBody}>
                       <Text style={styles.calEventTitle}>{hol.name}</Text>
                       <Text style={styles.calEventMeta}>
-                        {formatViDate(hol.date)} · {HOLIDAY_TYPE_LABELS[hol.dayType]}
+                        {HOLIDAY_TYPE_LABELS[hol.dayType]}
                         {!hol.isApplied ? ' · Đã tắt' : ''}
                       </Text>
                     </View>
                   </View>
                 ))}
-                {visibleEvents.map((ev) => {
-                  const palette = EVENT_TYPE_COLORS[ev.type] || EVENT_TYPE_COLORS.event;
-                  const sKey = normalizeDateKey(ev.startDate);
-                  const eKey = normalizeDateKey(ev.endDate) || sKey;
+                {pickedEvents.map((ev) => {
                   const sClock = formatEventClock(ev.startDate);
                   const eClock = formatEventClock(ev.endDate);
                   const clockText = sClock ? (eClock && eClock !== sClock ? `${sClock} – ${eClock}` : sClock) : '';
                   const isMergedLeave = ev.id.startsWith('leave_app_');
                   const metaParts = [
-                    `${formatViDate(sKey)}${eKey && eKey !== sKey ? ` – ${formatViDate(eKey)}` : ''}`,
-                    clockText || null,
+                    clockText || EVENT_TYPE_LABELS[ev.type] || null,
                     ev.employeeName || null,
                   ].filter(Boolean);
                   return (
                     <View key={ev.id} style={styles.calEventRow}>
-                      <View style={[styles.calEventBar, { backgroundColor: palette.dot }]} />
                       <View style={styles.calEventBody}>
                         <Text style={styles.calEventTitle}>{ev.title}</Text>
-                        <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
+                        {metaParts.length ? (
+                          <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
+                        ) : null}
                         {ev.description ? (
                           <Text numberOfLines={2} style={styles.calEventDesc}>
                             {ev.description}
@@ -2885,11 +2869,11 @@ const styles = StyleSheet.create({
   calEventRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#EEF2F7',
     backgroundColor: colors.white,
   },
   calEventBar: {
