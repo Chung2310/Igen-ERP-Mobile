@@ -1149,7 +1149,8 @@ export function HrWorkflowsPanel({
               ) : (
                 <View style={{ gap: 10 }}>
                   <Text style={styles.label}>
-                    {categoryManagerMode === 'rename' ? 'Đổi tên phân loại *' : 'Tên phân loại quy trình *'}
+                    {categoryManagerMode === 'rename' ? 'Đổi tên phân loại' : 'Tên phân loại quy trình'}{' '}
+                    <Text style={styles.requiredMark}>*</Text>
                   </Text>
                   <TextInput
                     value={categoryNameDraft}
@@ -1165,13 +1166,6 @@ export function HrWorkflowsPanel({
                     </Text>
                   ) : null}
                   <View style={styles.categoryFormActions}>
-                    <Pressable
-                      disabled={savingCategory}
-                      onPress={() => setCategoryManagerMode('list')}
-                      style={[styles.categoryCancelBtn, savingCategory && styles.disabled]}
-                    >
-                      <Text style={styles.categoryActionText}>Hủy</Text>
-                    </Pressable>
                     <Pressable
                       disabled={savingCategory}
                       onPress={() => void onSaveCategory()}
@@ -1411,9 +1405,8 @@ const styles = StyleSheet.create({
   categoryDeleteBtn: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: '#FCEBEC' },
   categoryDeleteText: { color: '#C74848', fontSize: 11, fontWeight: '600' },
   categoryEmpty: { color: '#6B7280', fontSize: 12.5, lineHeight: 18, paddingVertical: 12 },
-  categoryFormActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  categoryCancelBtn: { minHeight: 44, paddingHorizontal: 18, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
-  categorySaveBtn: { flex: 1 },
+  categoryFormActions: { flexDirection: 'row', marginTop: 8 },
+  categorySaveBtn: { flex: 1, minHeight: 38 },
   stepEyebrow: { color: colors.primary, fontSize: 11, fontWeight: '600', letterSpacing: 0.5 },
   sheetTitle: { color: '#111827', fontSize: 16, fontWeight: '600', marginTop: 2 },
   closeText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
@@ -1440,6 +1433,7 @@ const styles = StyleSheet.create({
   attachmentRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: '#F6F8FC' },
   attachmentName: { flex: 1, color: '#111827', fontSize: 12 },
   label: { color: '#374151', fontSize: 12.5, fontWeight: '500', marginTop: 4 },
+  requiredMark: { color: '#DC2626' },
   field: { backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13.5, color: '#111827' },
   submitBtn: { backgroundColor: colors.primary, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
