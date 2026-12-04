@@ -1,6 +1,6 @@
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { PopupError } from '@/components/PopupError';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { ArrowLeft, FilePlus2, Link2, Pencil, Plus, Send, Sparkles, Star, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, FilePlus2, LayoutTemplate, Link2, Pencil, Plus, Search, Send, Sparkles, Star, Trash2 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import {
@@ -31,6 +31,15 @@ import type { AgentChatMessage, AgentKnowledge, UserAssistantAgent } from '@/fea
 import { colors } from '@/theme/colors';
 
 const TONE_OPTIONS = ['Tự động', 'Chuyên nghiệp', 'Thân thiện', 'Ngắn gọn', 'Phân tích'];
+const AGENT_TEMPLATE_CATEGORIES = ['Tất cả', 'Kinh doanh', 'Marketing', 'Tài chính', 'Nhân sự', 'Hành chính công', 'CNTT'];
+const AGENT_TEMPLATES = [
+  { name: 'Trợ lý Kinh doanh', category: 'Kinh doanh', description: 'Lập kế hoạch bán hàng, chuẩn bị trao đổi và theo dõi cơ hội.', instructions: 'Bạn là trợ lý kinh doanh. Giúp xác định mục tiêu, khách hàng, nhu cầu, lợi ích sản phẩm và bước tiếp theo. Khi soạn nội dung bán hàng, dùng thông tin người dùng cung cấp và giữ lời hứa thực tế.', tone: 'Chuyên nghiệp', avatar: 0, openingQuestions: ['Giúp tôi lập kế hoạch bán hàng tuần này', 'Soạn email giới thiệu sản phẩm'] },
+  { name: 'Trợ lý Chăm sóc khách hàng', category: 'Kinh doanh', description: 'Soạn phản hồi lịch sự và đề xuất cách xử lý yêu cầu khách hàng.', instructions: 'Bạn là trợ lý chăm sóc khách hàng. Lắng nghe vấn đề, xác nhận thông tin đã biết, đề xuất bước xử lý cụ thể và giữ giọng điệu đồng cảm. Không hứa thời hạn hoặc chính sách chưa được cung cấp.', tone: 'Thân thiện', avatar: 1, openingQuestions: ['Soạn phản hồi cho khách hàng này', 'Tóm tắt các vấn đề cần xử lý'] },
+  { name: 'Trợ lý Marketing & SEO', category: 'Marketing', description: 'Phác thảo nội dung, thông điệp và kế hoạch chiến dịch.', instructions: 'Bạn là trợ lý marketing. Đề xuất nội dung phù hợp mục tiêu, đối tượng và kênh. Nêu giả định khi brief thiếu dữ liệu, tránh khẳng định hiệu quả chắc chắn và ưu tiên ý tưởng có thể triển khai.', tone: 'Chuyên nghiệp', avatar: 2, openingQuestions: ['Lên ý tưởng chiến dịch cho sản phẩm này', 'Viết dàn ý bài SEO'] },
+  { name: 'Trợ lý Phân tích Tài chính', category: 'Tài chính', description: 'Tóm tắt báo cáo, ngân sách và chênh lệch dựa trên số liệu.', instructions: 'Bạn là trợ lý phân tích tài chính. Trình bày rõ kỳ báo cáo, đơn vị, công thức và số liệu đầu vào. Phân biệt dữ kiện với nhận định, kiểm tra tổng và nêu các điểm cần xác minh.', tone: 'Phân tích', avatar: 3, openingQuestions: ['Tóm tắt ngân sách này', 'So sánh các khoản thu chi'] },
+  { name: 'Trợ lý Nhân sự', category: 'Nhân sự', description: 'Hỗ trợ JD, thông báo nội bộ và nội dung tuyển dụng.', instructions: 'Bạn là trợ lý nhân sự. Soạn nội dung rõ ràng, công bằng và dễ thực hiện. Không tự tạo chính sách, quyền lợi hoặc yêu cầu pháp lý; đánh dấu thông tin cần người phụ trách xác nhận.', tone: 'Chuyên nghiệp', avatar: 4, openingQuestions: ['Soạn mô tả công việc cho vị trí này', 'Viết thông báo nội bộ'] },
+  { name: 'Trợ lý Lập trình', category: 'CNTT', description: 'Phân tích yêu cầu và hỗ trợ viết, giải thích mã nguồn.', instructions: 'Bạn là trợ lý lập trình. Làm rõ ngôn ngữ, framework và kết quả mong muốn khi cần. Đề xuất giải pháp theo từng bước, viết mã dễ bảo trì, nêu giả định và cách kiểm tra phù hợp.', tone: 'Phân tích', avatar: 5, openingQuestions: ['Giải thích đoạn mã này', 'Đề xuất cách triển khai chức năng'] },
+];
 
 export function AgentsPanel() {
   const [agents, setAgents] = useState<UserAssistantAgent[]>([]);
@@ -45,12 +54,18 @@ export function AgentsPanel() {
 
   // Agent editor
   const [createOpen, setCreateOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [templateSearch, setTemplateSearch] = useState('');
+  const [templateCategory, setTemplateCategory] = useState('Tất cả');
+  const [agentSearch, setAgentSearch] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [editingAgent, setEditingAgent] = useState<UserAssistantAgent | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
   const [avoid, setAvoid] = useState('');
   const [tone, setTone] = useState('Chuyên nghiệp');
+  const [avatar, setAvatar] = useState(0);
   const [openingQuestions, setOpeningQuestions] = useState('');
   const [knowledge, setKnowledge] = useState<UserAssistantAgent['knowledge']>([]);
   const [knowledgeTitle, setKnowledgeTitle] = useState('');
@@ -83,6 +98,7 @@ export function AgentsPanel() {
     setInstructions(agent?.instructions ?? '');
     setAvoid(agent?.avoid ?? '');
     setTone(agent?.tone || 'Chuyên nghiệp');
+    setAvatar(agent?.avatar ?? 0);
     setOpeningQuestions(agent?.openingQuestions?.join('\n') ?? '');
     setKnowledge(agent?.knowledge ?? []);
     setKnowledgeTitle('');
@@ -104,7 +120,7 @@ export function AgentsPanel() {
         instructions: instructions.trim(),
         avoid: avoid.trim(),
         tone,
-        avatar: editingAgent?.avatar ?? Math.floor(Math.random() * 6),
+        avatar: editingAgent?.avatar ?? avatar,
         favorite: editingAgent?.favorite ?? false,
         openingQuestions: openingQuestions.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 4),
         knowledge,
@@ -122,7 +138,31 @@ export function AgentsPanel() {
     } finally {
       setSaving(false);
     }
-  }, [activeAgent?.id, avoid, description, editingAgent, instructions, knowledge, name, openingQuestions, tone]);
+  }, [activeAgent?.id, avatar, avoid, description, editingAgent, instructions, knowledge, name, openingQuestions, tone]);
+
+  const useTemplate = useCallback((template: typeof AGENT_TEMPLATES[number]) => {
+    setEditingAgent(null);
+    setName(template.name);
+    setDescription(template.description);
+    setInstructions(template.instructions);
+    setAvoid('');
+    setTone(template.tone);
+    setAvatar(template.avatar);
+    setOpeningQuestions(template.openingQuestions.join('\n'));
+    setKnowledge([]);
+    setTemplateOpen(false);
+    setCreateOpen(true);
+  }, []);
+
+  const visibleAgents = useMemo(() => agents.filter((agent) =>
+    (!favoritesOnly || agent.favorite)
+    && `${agent.name} ${agent.description} ${agent.tone} ${(agent.knowledge ?? []).map((item) => item.title).join(' ')}`.toLocaleLowerCase('vi').includes(agentSearch.trim().toLocaleLowerCase('vi')),
+  ), [agentSearch, agents, favoritesOnly]);
+
+  const visibleTemplates = useMemo(() => AGENT_TEMPLATES.filter((template) =>
+    (templateCategory === 'Tất cả' || template.category === templateCategory)
+    && `${template.name} ${template.description} ${template.category}`.toLocaleLowerCase('vi').includes(templateSearch.trim().toLocaleLowerCase('vi')),
+  ), [templateCategory, templateSearch]);
 
   const addKnowledge = useCallback((item: AgentKnowledge) => {
     setKnowledge((prev) => [...prev, { ...item, id: generateUuidV4(), createdAt: new Date().toISOString() }]);
@@ -293,10 +333,23 @@ export function AgentsPanel() {
           <Text style={styles.sectionTitle}>Trợ lý AI tùy chỉnh</Text>
           <Text style={styles.mutedText}>Tạo trợ lý theo vai trò và tri thức riêng.</Text>
         </View>
-        <Pressable onPress={() => openEditor()} style={styles.primaryBtn}>
-          <View style={styles.iconButtonContent}><Plus size={14} color={colors.white} /><Text style={styles.primaryBtnText}>Tạo mới</Text></View>
-        </Pressable>
+        <View style={styles.headActions}>
+          <Pressable onPress={() => { setTemplateSearch(''); setTemplateCategory('Tất cả'); setTemplateOpen(true); }} style={styles.outlineHeadBtn}>
+            <View style={styles.iconButtonContent}><LayoutTemplate size={14} color={colors.primary} /><Text style={styles.outlineHeadText}>Mẫu</Text></View>
+          </Pressable>
+          <Pressable onPress={() => openEditor()} style={styles.primaryBtn}>
+            <View style={styles.iconButtonContent}><Plus size={14} color={colors.white} /><Text style={styles.primaryBtnText}>Tạo mới</Text></View>
+          </Pressable>
+        </View>
       </View>
+
+      {agents.length > 0 ? <>
+        <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={agentSearch} onChangeText={setAgentSearch} placeholder="Tìm trợ lý hoặc kiến thức" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
+        <View style={styles.filterRow}>
+          {[{ label: 'Tất cả', value: false }, { label: 'Yêu thích', value: true }].map((item) => <Pressable key={item.label} onPress={() => setFavoritesOnly(item.value)} style={[styles.filterChip, favoritesOnly === item.value && styles.filterChipActive]}><Text style={[styles.filterChipText, favoritesOnly === item.value && styles.filterChipTextActive]}>{item.label}</Text></Pressable>)}
+          <Text style={styles.resultCount}>{visibleAgents.length} / {agents.length}</Text>
+        </View>
+      </> : null}
 
       {loading ? (
         <Card style={styles.stateCard}>
@@ -313,12 +366,15 @@ export function AgentsPanel() {
       ) : !agents.length ? (
         <Card style={styles.stateCard}>
           <Text style={styles.mutedText}>
-            Chưa có trợ lý tùy chỉnh nào. Bấm "Tạo mới" để tạo trợ lý đầu tiên.
+            Chưa có trợ lý tùy chỉnh nào. Tạo trợ lý từ đầu hoặc chọn một mẫu để bắt đầu nhanh.
           </Text>
+          <Pressable onPress={() => { setTemplateSearch(''); setTemplateCategory('Tất cả'); setTemplateOpen(true); }} style={styles.secondaryBtn}>
+            <View style={styles.iconButtonContent}><LayoutTemplate size={14} color={colors.primary} /><Text style={styles.secondaryBtnText}>Khám phá mẫu trợ lý</Text></View>
+          </Pressable>
         </Card>
       ) : (
         <View style={styles.list}>
-          {agents.map((agent) => (
+          {visibleAgents.map((agent) => (
             <Card
               key={agent.id}
               onPress={() => {
@@ -354,6 +410,7 @@ export function AgentsPanel() {
               </View>
             </Card>
           ))}
+          {!visibleAgents.length ? <Card style={styles.stateCard}><Text style={styles.mutedText}>{favoritesOnly ? 'Chưa có trợ lý yêu thích.' : 'Không tìm thấy trợ lý phù hợp.'}</Text></Card> : null}
         </View>
       )}
 
@@ -454,6 +511,33 @@ export function AgentsPanel() {
           ))}
         </View>
       </FullScreenFormModal>
+
+      <FullScreenFormModal
+        visible={templateOpen}
+        title="Khám phá mẫu trợ lý"
+        onClose={() => setTemplateOpen(false)}
+      >
+        <View style={styles.templateContent}>
+          <Text style={styles.mutedText}>Chọn vai trò phù hợp, sau đó chỉnh sửa chỉ dẫn và câu hỏi mở đầu trước khi lưu.</Text>
+          <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={templateSearch} onChangeText={setTemplateSearch} placeholder="Tìm mẫu trợ lý" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templateCategories}>
+            {AGENT_TEMPLATE_CATEGORIES.map((item) => <Pressable key={item} onPress={() => setTemplateCategory(item)} style={[styles.filterChip, templateCategory === item && styles.filterChipActive]}><Text style={[styles.filterChipText, templateCategory === item && styles.filterChipTextActive]}>{item}</Text></Pressable>)}
+          </ScrollView>
+          <Text style={styles.resultCount}>{visibleTemplates.length} mẫu</Text>
+          {visibleTemplates.map((template) => (
+            <Card key={template.name} style={styles.templateCard}>
+              <View style={styles.agentIcon}><Sparkles size={18} color={colors.primary} /></View>
+              <View style={styles.cardCopy}>
+                <Text style={styles.cardMeta}>{template.category}</Text>
+                <Text style={styles.cardTitle}>{template.name}</Text>
+                <Text style={styles.cardDesc}>{template.description}</Text>
+                <Pressable onPress={() => useTemplate(template)} style={styles.templateUseBtn}><Text style={styles.templateUseText}>Dùng mẫu này</Text></Pressable>
+              </View>
+            </Card>
+          ))}
+          {!visibleTemplates.length ? <Card style={styles.stateCard}><Text style={styles.mutedText}>Không tìm thấy mẫu phù hợp.</Text></Card> : null}
+        </View>
+      </FullScreenFormModal>
     </ScrollView>
   );
 }
@@ -461,12 +545,23 @@ export function AgentsPanel() {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 18, paddingBottom: 24 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 10 },
+  headActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headCopy: { flex: 1 },
   sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   mutedText: { color: colors.muted, fontSize: 11, marginTop: 2 },
   primaryBtn: { backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   iconButtonContent: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   primaryBtnText: { color: colors.white, fontSize: 11, fontWeight: '700' },
+  outlineHeadBtn: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
+  outlineHeadText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, backgroundColor: colors.white, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, paddingHorizontal: 14, marginBottom: 8 },
+  searchInput: { flex: 1, color: colors.ink, fontSize: 13, paddingVertical: 0 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 10 },
+  filterChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 99, paddingHorizontal: 11, paddingVertical: 7 },
+  filterChipActive: { backgroundColor: '#EAF2FF', borderColor: colors.primary },
+  filterChipText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  filterChipTextActive: { color: colors.primary },
+  resultCount: { color: colors.muted, fontSize: 10, marginLeft: 'auto' },
   stateCard: { padding: 20, alignItems: 'center', gap: 10 },
   errorText: { color: '#B91C1C', fontSize: 12, textAlign: 'center' },
   list: { gap: 10 },
@@ -501,6 +596,11 @@ const styles = StyleSheet.create({
   sendBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.45 },
   editorFields: { gap: 10, paddingBottom: 8 },
+  templateContent: { gap: 10, paddingBottom: 20 },
+  templateCategories: { gap: 6, paddingVertical: 2 },
+  templateCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12 },
+  templateUseBtn: { alignSelf: 'flex-start', marginTop: 7, borderRadius: 9, backgroundColor: '#EAF2FF', paddingHorizontal: 10, paddingVertical: 7 },
+  templateUseText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
   fieldLabel: { color: colors.ink, fontSize: 11, fontWeight: '700', marginTop: 3 },
   field: { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, fontSize: 12, color: colors.ink },
   fieldMulti: { minHeight: 86, textAlignVertical: 'top' },

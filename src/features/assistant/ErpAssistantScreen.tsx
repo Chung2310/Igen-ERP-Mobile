@@ -1,3 +1,9 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { apiRequest } from '@/core/network/apiClient';
+import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { ErpTurnForms } from './sections/ErpTurnForms';
+import { ConversationDetails } from './sections/ConversationDetails';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +15,7 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -37,6 +44,7 @@ import {
   Mic,
   NotebookPen,
   PackagePlus,
+  Paperclip,
   Palette,
   PenLine,
   Plus,
@@ -282,6 +290,11 @@ export function ErpAssistantScreen({
   const [mode, setMode] = useState<AssistantMode>('qa');
   const [messages, setMessages] = useState<AssistantChatMessage[]>([]);
   const [lastReply, setLastReply] = useState<AssistantReply | null>(null);
+  const [attachments, setAttachments] = useState<DocumentPicker.DocumentPickerAsset[]>([]);
+  const [detail, setDetail] = useState<{ kind: 'memory' } | { kind: 'feedback'; answerAt: string } | null>(null);
+  const historySequence = useRef(0);
+  const [historyCursor, setHistoryCursor] = useState<{ before: string; beforeId: string } | null>(null);
+  const [historyQuery, setHistoryQuery] = useState('');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [loadingConversation, setLoadingConversation] = useState(false);
@@ -330,6 +343,8 @@ export function ErpAssistantScreen({
     return () => controller.abort();
   }, []);
 
+  useEffect(() => () => activeTurnAbortRef.current?.abort(), [branchId]);
+
   const scrollToBottom = useCallback(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
   }, []);
@@ -341,6 +356,8 @@ export function ErpAssistantScreen({
     setErrorBanner(null);
     setSelectedRefs({});
     setConfirmPassword('');
+    setAttachments([]);
+    setDetail(null);
     setDraft('');
   }, []);
 
@@ -357,18 +374,23 @@ export function ErpAssistantScreen({
   }, [mode, sending, startNewConversation]);
 
   const loadHistory = useCallback(
-    async (query?: string, filterMode: AssistantMode = mode) => {
+    async (query?: string, filterMode: AssistantMode = mode, cursor?: typeof historyCursor) => {
+      const sequence = ++historySequence.current;
+      if (!cursor) { setHistoryQuery(query ?? ''); setHistoryCursor(null); setConversations([]); }
       setHistoryLoading(true);
       try {
-        const page = await listAssistantConversations(query, { branchId });
-        setConversations(page.items.filter((item) => (item.mode ?? 'work') === filterMode));
+        const page = await listAssistantConversations(query, { branchId, cursor });
+        if (sequence !== historySequence.current) return;
+        setHistoryCursor(page.nextCursor);
+        const items = page.items.filter(item => (item.mode ?? 'work') === filterMode);
+        setConversations(prev => cursor ? [...prev, ...items.filter(item => !prev.some(old => old.conversationId === item.conversationId))] : items);
       } catch (err) {
         Alert.alert(
           'Không tải được lịch sử',
           err instanceof Error ? err.message : 'Vui lòng thử lại.',
         );
       } finally {
-        setHistoryLoading(false);
+        if (sequence === historySequence.current) setHistoryLoading(false);
       }
     },
     [branchId, mode],
@@ -384,8 +406,11 @@ export function ErpAssistantScreen({
   const selectConversation = useCallback(
     async (item: AssistantConversationSummary) => {
       setHistoryOpen(false);
+      setDetail(null);
+      setAttachments([]);
       setConversationId(item.conversationId);
       setMode(historyMode);
+      setActiveTab(historyMode === 'work' ? 'erp' : 'chat');
       setLoadingConversation(true);
       setErrorBanner(null);
       setSelectedRefs({});
@@ -432,7 +457,7 @@ export function ErpAssistantScreen({
 
   const executeTurn = useCallback(
     async (payload: Omit<AssistantTurnInput, 'conversationId' | 'requestId' | 'mode'>, optimisticUserText?: string) => {
-      if (sending) return;
+      if (sending || activeTurnAbortRef.current) return;
       const controller = new AbortController();
       activeTurnAbortRef.current = controller;
       setSending(true);
@@ -449,16 +474,22 @@ export function ErpAssistantScreen({
       }
 
       try {
-        const reply = await sendAssistantTurn(
-          {
+        const turn: AssistantTurnInput = {
             conversationId,
             requestId: generateUuidV4(),
+            chatModel: assistantSettings?.chatModel,
+            ...(mode === 'qa' && payload.text ? { research: true } : {}),
             mode,
             ...(activeProject ? { projectId: activeProject.id } : {}),
             ...payload,
-          },
-          { branchId, signal: controller.signal },
-        );
+        };
+        const scope = { branchId, signal: controller.signal };
+        let reply = await sendAssistantTurn(turn, scope);
+        while (reply.status === 'processing' && !controller.signal.aborted) {
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          if (controller.signal.aborted) return;
+          reply = await sendAssistantTurn(turn, scope);
+        }
 
         if (controller.signal.aborted) return;
 
@@ -488,17 +519,18 @@ export function ErpAssistantScreen({
         }
       }
     },
-    [activeProject, branchId, conversationId, mode, scrollToBottom, sending],
+    [activeProject, assistantSettings?.chatModel, branchId, conversationId, mode, scrollToBottom, sending],
   );
 
   const onSendText = useCallback(
     (overrideText?: string) => {
       const content = (overrideText ?? draft).trim();
-      if (!content || sending) return;
+      if ((!content && !attachments.length) || sending) return;
       if (!overrideText) setDraft('');
-      void executeTurn({ text: content }, content);
+      void executeTurn({ text: content || 'Phân tích nội dung tệp đính kèm.', files: attachments }, [content, ...attachments.map(file => file.name)].filter(Boolean).join('\n'));
+      setAttachments([]);
     },
-    [draft, executeTurn, sending],
+    [attachments, draft, executeTurn, sending],
   );
 
   const onConfirmDecision = useCallback(
@@ -555,7 +587,7 @@ export function ErpAssistantScreen({
       })
       .join(', ');
     void executeTurn(
-      { referenceSelections: selectedRefs },
+      { referenceSelections: Object.fromEntries(Object.entries(selectedRefs).filter(([, ids]) => ids.length)), skipReferenceKeys: lastReply.referenceSelections.filter(group => !group.required && !selectedRefs[group.key]?.length).map(group => group.key) },
       summaryLabels ? `Đã chọn: ${summaryLabels}` : 'Gửi lựa chọn',
     );
   }, [executeTurn, lastReply, selectedRefs, sending]);
@@ -697,7 +729,7 @@ export function ErpAssistantScreen({
           setActiveTab('chat');
         }} />
       ) : !chatOnly && activeTab === 'memory' ? (
-        <MemoryPanel />
+        <MemoryPanel conversationId={conversationId} branchId={branchId} />
       ) : !chatOnly && activeTab === 'workflows' ? (
         <WorkflowsPanel />
       ) : !chatOnly && activeTab === 'settings' ? (
@@ -786,18 +818,27 @@ export function ErpAssistantScreen({
                     {item.content}
                   </Text>
 
+                  {!isUser && mode === 'work' && item.createdAt ? <Text style={styles.metaLink} onPress={() => setDetail({ kind: 'feedback', answerAt: item.createdAt! })}>Đánh giá câu trả lời</Text> : null}
                   {item.files?.length ? (
                     <View style={styles.metaBox}>
                       {item.files.map((file) => (
-                        <View key={file.id} style={styles.metaRow}><FileText size={13} color={colors.primary} /><Text numberOfLines={1} style={styles.metaLink}>{file.fileName}</Text></View>
+                        <Pressable accessibilityRole="button" key={file.id} style={styles.metaRow} onPress={async () => {
+                          try {
+                            const blob = await apiRequest<Blob>(`/chatbot/assistant/conversations/${encodeURIComponent(file.conversationId)}/files/${encodeURIComponent(file.id)}`, { responseType: 'blob', headers: branchId ? { 'x-branch-id': branchId } : undefined });
+                            if (blob.type && file.mimeType && blob.type.split(';')[0] !== file.mimeType.split(';')[0]) throw new Error('Máy chủ trả về tệp sai định dạng.');
+                            await saveAndShareExport(blob, file.fileName, file.mimeType);
+                          } catch (err) { Alert.alert('Không tải được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.'); }
+                        }}><FileText size={13} color={colors.primary} /><Text numberOfLines={1} style={styles.metaLink}>{file.fileName}</Text></Pressable>
                       ))}
                     </View>
                   ) : null}
 
                   {item.sources?.length ? (
                     <View style={styles.metaBox}>
-                      {item.sources.slice(0, 3).map((src, idx) => (
-                        <View key={`${src.url}-${idx}`} style={styles.metaRow}><ExternalLink size={13} color={colors.primary} /><Text numberOfLines={1} style={styles.metaSource}>{src.title || src.url}</Text></View>
+                      {item.sources.map((src, idx) => (
+                        <Pressable key={`${src.url}-${idx}`} accessibilityRole="link" style={styles.metaRow} onPress={() => {
+                          if (/^https?:\/\//i.test(src.url)) void Linking.openURL(src.url).catch(() => Alert.alert('Không mở được liên kết'));
+                        }}><ExternalLink size={13} color={colors.primary} /><Text numberOfLines={1} style={styles.metaSource}>{src.title || src.url}</Text></Pressable>
                       ))}
                     </View>
                   ) : null}
@@ -882,11 +923,15 @@ export function ErpAssistantScreen({
                       </View>
                     </View>
                   ))}
-                  <Pressable onPress={onSubmitReferences} style={styles.confirmActionBtn}>
+                  {!lastReply.inputForm && <Pressable onPress={onSubmitReferences} style={styles.confirmActionBtn}>
                     <Text style={styles.confirmActionText}>Gửi lựa chọn</Text>
-                  </Pressable>
+                  </Pressable>}
                 </Card>
               ) : null}
+              {activeTab === 'erp' && lastReply && <View pointerEvents={sending ? 'none' : 'auto'}>
+                <ErpTurnForms key={conversationId + '-' + messages.filter(item => item.role === 'assistant').length}
+                  reply={lastReply} selected={selectedRefs} submit={executeTurn} />
+              </View>}
             </View>
           }
         />
@@ -942,6 +987,13 @@ export function ErpAssistantScreen({
           </View>
         ) : null}
 
+        {detail && <ConversationDetails key={conversationId} detail={detail} id={conversationId} branchId={branchId} close={() => setDetail(null)} />}
+        {messages.length > 0 && <Text style={styles.metaLink} onPress={() => setDetail({ kind: 'memory' })}>Bộ nhớ hội thoại</Text>}
+        {!!attachments.length && <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+          {attachments.map((asset, index) => <Pressable accessibilityLabel={'Bỏ tệp ' + asset.name} key={asset.uri + index} onPress={() => setAttachments(prev => prev.filter((_, i) => i !== index))} style={{ padding: 8 }}>
+            <Text numberOfLines={1}>{asset.name} ×</Text>
+          </Pressable>)}
+        </ScrollView>}
         {/* Floating white pill composer */}
         <View style={styles.geminiComposerPill}>
           <Pressable
@@ -954,7 +1006,20 @@ export function ErpAssistantScreen({
           >
             <Plus size={21} strokeWidth={1.7} color="#334155" />
           </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Đính kèm tệp" disabled={sending} style={styles.geminiPlusBtn} onPress={async () => {
+            try {
+              const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true }));
+              if (result.canceled) return;
+              const files = result.assets;
+              if (files.length > 1 && (files.length > 10 || files.some(f => !/\.(png|jpe?g|webp)$/i.test(f.name) || (f.size ?? 0) > 10 * 1024 ** 2) || files.reduce((bytes, f) => bytes + (f.size ?? 0), 0) > 50 * 1024 ** 2)) {
+                Alert.alert('Chọn một tài liệu hoặc tối đa 10 ảnh PNG, JPEG, WebP', 'Mỗi ảnh tối đa 10 MB, tổng tối đa 50 MB.');
+                return;
+              }
+              setAttachments(files);
+            } catch (err) { Alert.alert('Không chọn được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.'); }
+          }}><Paperclip size={19} color={colors.primary} /></Pressable>
           <TextInput
+            maxLength={6000}
             value={draft}
             onChangeText={setDraft}
             placeholder={activeTab === 'erp' ? 'Yêu cầu thao tác ERP...' : 'Hỏi iGen AI'}
@@ -981,17 +1046,17 @@ export function ErpAssistantScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Gửi tin nhắn"
-              disabled={!draft.trim()}
+              disabled={!draft.trim() && !attachments.length}
               onPress={() => onSendText()}
               style={[
                 styles.geminiSendBtn,
-                draft.trim() ? styles.geminiSendBtnReady : styles.geminiSendBtnIdle,
+                draft.trim() || attachments.length ? styles.geminiSendBtnReady : styles.geminiSendBtnIdle,
               ]}
             >
               <ArrowUp
                 size={19}
                 strokeWidth={2}
-                color={draft.trim() ? colors.white : colors.primary}
+                color={draft.trim() || attachments.length ? colors.white : colors.primary}
               />
             </Pressable>
           )}
@@ -1168,7 +1233,8 @@ export function ErpAssistantScreen({
                       </Pressable>
                     );
                   })}
-                  {!conversations.length ? (
+                  {historyCursor && <Text style={styles.metaLink} onPress={() => void loadHistory(historyQuery, historyMode, historyCursor)}>Tải thêm hội thoại</Text>}
+                  {!conversations.length && !historyCursor ? (
                     <Text style={styles.emptyHistoryText}>
                       {historyMode === 'qa'
                         ? 'Chưa có lịch sử trò chuyện nào.'
