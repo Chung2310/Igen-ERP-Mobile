@@ -1921,31 +1921,16 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
 // 3. LỊCH NGHỈ LỄ & NGÀY LÀM BÙ
 // =========================================================================
 function WorkHolidaysSection({ branchId }: { branchId?: string }) {
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [yearInput, setYearInput] = useState(String(new Date().getFullYear()));
+  const insets = useSafeAreaInsets();
+  const currentYear = new Date().getFullYear();
+  const [year, setYear] = useState(currentYear);
+  const [yearSheetOpen, setYearSheetOpen] = useState(false);
   const [days, setDays] = useState<HrWorkCalendarDay[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const commitYear = useCallback(
-    (raw: string) => {
-      const parsed = Number.parseInt(raw.replace(/\D/g, ''), 10);
-      if (Number.isFinite(parsed) && parsed >= 1900 && parsed <= 2100) {
-        setYear(parsed);
-        setYearInput(String(parsed));
-      } else {
-        setYearInput(String(year));
-      }
-    },
-    [year],
+  const yearOptions = useMemo(
+    () => Array.from({ length: 16 }, (_, idx) => currentYear + 5 - idx),
+    [currentYear],
   );
-
-  const stepYear = useCallback((delta: number) => {
-    setYear((prev) => {
-      const next = Math.min(2100, Math.max(1900, prev + delta));
-      setYearInput(String(next));
-      return next;
-    });
-  }, []);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -2070,42 +2055,12 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
       <View style={styles.holidayYearBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Năm trước"
-          onPress={() => stepYear(-1)}
-          hitSlop={10}
-          style={({ pressed }) => [styles.holidayYearArrowBtn, pressed && { opacity: 0.5 }]}
+          accessibilityLabel="Chọn năm"
+          onPress={() => setYearSheetOpen(true)}
+          style={({ pressed }) => [styles.holidayYearPill, pressed && { opacity: 0.7 }]}
         >
-          <ChevronLeft size={20} strokeWidth={1.8} color="#111827" />
-        </Pressable>
-
-        <TextInput
-          value={yearInput}
-          onChangeText={(text) => {
-            const digits = text.replace(/\D/g, '').slice(0, 4);
-            setYearInput(digits);
-            if (digits.length === 4) {
-              const parsed = Number.parseInt(digits, 10);
-              if (parsed >= 1900 && parsed <= 2100) setYear(parsed);
-            }
-          }}
-          onBlur={() => commitYear(yearInput)}
-          onSubmitEditing={() => commitYear(yearInput)}
-          keyboardType="number-pad"
-          returnKeyType="done"
-          maxLength={4}
-          selectTextOnFocus
-          accessibilityLabel="Nhập năm cần xem"
-          style={styles.holidayYearInput}
-        />
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Năm sau"
-          onPress={() => stepYear(1)}
-          hitSlop={10}
-          style={({ pressed }) => [styles.holidayYearArrowBtn, pressed && { opacity: 0.5 }]}
-        >
-          <ChevronRight size={20} strokeWidth={1.8} color="#111827" />
+          <Text style={styles.holidayYearPillText}>Năm {year}</Text>
+          <ChevronDown size={14} strokeWidth={1.8} color="#475569" />
         </Pressable>
       </View>
 
@@ -2156,6 +2111,45 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
           ))}
         </View>
       )}
+
+      {/* Year selector bottom sheet */}
+      <Modal
+        visible={yearSheetOpen}
+        transparent
+        statusBarTranslucent
+        animationType="slide"
+        onRequestClose={() => setYearSheetOpen(false)}
+      >
+        <View style={styles.yearSheetBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setYearSheetOpen(false)}
+          />
+          <View style={[styles.yearSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
+            <View style={styles.yearSheetHandle} />
+            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+              {yearOptions.map((y) => {
+                const active = y === year;
+                return (
+                  <Pressable
+                    key={y}
+                    onPress={() => {
+                      setYear(y);
+                      setYearSheetOpen(false);
+                    }}
+                    style={[styles.yearSheetRow, active && styles.yearSheetRowActive]}
+                  >
+                    <Text style={[styles.yearSheetRowText, active && styles.yearSheetRowTextActive]}>
+                      Năm {y}
+                    </Text>
+                    {active ? <Check size={16} color={colors.primary} /> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Create / Edit Holiday Modal */}
       <FullScreenFormModal
@@ -3282,26 +3276,55 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 18,
     marginBottom: 12,
     paddingVertical: 2,
   },
-  holidayYearArrowBtn: {
-    width: 32,
-    height: 32,
+  holidayYearPill: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 99,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
   },
-  holidayYearInput: {
-    minWidth: 68,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    textAlign: 'center',
-    fontSize: 16,
+  holidayYearPillText: {
+    fontSize: 13.5,
     fontWeight: '600',
     color: '#111827',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#CBD5E1',
   },
+  yearSheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  yearSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  yearSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  yearSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  yearSheetRowActive: { backgroundColor: '#F0F6FF' },
+  yearSheetRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
+  yearSheetRowTextActive: { color: colors.primary, fontWeight: '500' },
 });
 
