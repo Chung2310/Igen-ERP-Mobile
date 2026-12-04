@@ -1011,14 +1011,10 @@ export function HrWorkflowsPanel({
               onPress={() => setSelectedWorkflow(wf)}
               style={styles.wfCard}
             >
-              <View style={styles.wfCardContentRow}>
-                <Text numberOfLines={2} style={[styles.rowTitle, { flex: 1, marginTop: 0 }]}>
-                  {wf.name || wf.title || 'Quy trình'}
-                </Text>
-                <View style={styles.stepCountRow}>
-                  <Text style={styles.stepCountBadge}>{wf.steps?.length ?? 0} bước</Text>
-                </View>
-              </View>
+              <Text numberOfLines={2} style={[styles.rowTitle, { marginTop: 0 }]}>
+                {wf.name || wf.title || 'Quy trình'}
+              </Text>
+              <Text style={styles.muted}>Số bước: {wf.steps?.length ?? 0}</Text>
             </Card>
           ))}
         </View>

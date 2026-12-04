@@ -142,6 +142,71 @@ function LessonCountIcon({ size = 14, color = colors.muted }: { size?: number; c
   );
 }
 
+function CourseCategoryIcon({ size = 14, color = colors.muted }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x="3.5" y="3.5" width="7" height="7" rx="1.8" stroke={color} strokeWidth="1.75" />
+      <Rect x="13.5" y="3.5" width="7" height="7" rx="1.8" stroke={color} strokeWidth="1.75" />
+      <Rect x="3.5" y="13.5" width="7" height="7" rx="1.8" stroke={color} strokeWidth="1.75" />
+      <Rect x="13.5" y="13.5" width="7" height="7" rx="3.5" stroke={color} strokeWidth="1.75" />
+    </Svg>
+  );
+}
+
+function CourseRequirementIcon({
+  size = 14,
+  color = colors.muted,
+  variant = 'optional',
+}: {
+  size?: number;
+  color?: string;
+  variant?: 'done' | 'required' | 'optional';
+}) {
+  if (variant === 'done') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 3.2L19 6.2V11.8C19 16.1 16 19.6 12 20.8C8 19.6 5 16.1 5 11.8V6.2L12 3.2Z"
+          stroke={color}
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M8.8 12.1L11 14.3L15.4 9.9"
+          stroke={color}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    );
+  }
+  if (variant === 'required') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 3.2L19 6.2V11.8C19 16.1 16 19.6 12 20.8C8 19.6 5 16.1 5 11.8V6.2L12 3.2Z"
+          stroke={color}
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+        />
+        <Path d="M12 8.6V12.6" stroke={color} strokeWidth="1.85" strokeLinecap="round" />
+        <Path d="M12 15.6H12.05" stroke={color} strokeWidth="2.1" strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M6.5 4.2C6.5 3.65 6.95 3.2 7.5 3.2H16.5C17.05 3.2 17.5 3.65 17.5 4.2V20.2L12 16.7L6.5 20.2V4.2Z"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function HrTrainingPanel({
   companyCode,
   canManage,
@@ -790,10 +855,6 @@ export function HrTrainingPanel({
             {activeIndex === -1 ? (
               <>
                 <Card style={styles.heroCard}>
-                  <View style={styles.badgeRow}>
-                    <Text style={styles.categoryBadge}>{selectedCourse.category || 'Đào tạo'}</Text>
-                    {selectedCourse.isRequired ? <Text style={styles.requiredBadge}>Bắt buộc</Text> : null}
-                  </View>
                   <Text style={styles.heroTitle}>{selectedCourse.title || selectedCourse.name}</Text>
                   <View style={styles.headRow}>
                     <View style={[styles.courseMetaRow, { flex: 1 }]}>
@@ -808,6 +869,26 @@ export function HrTrainingPanel({
                         <Text style={styles.subMeta}>{selectedCourse.duration}</Text>
                       </View>
                     ) : null}
+                  </View>
+                  <View style={styles.courseMetaRow}>
+                    <CourseCategoryIcon size={14} color={colors.muted} />
+                    <Text style={styles.subMeta}>Danh mục: {selectedCourse.category || 'Đào tạo'}</Text>
+                  </View>
+                  <View style={styles.courseMetaRow}>
+                    <CourseRequirementIcon
+                      size={14}
+                      variant={isCourseDone ? 'done' : selectedCourse.isRequired ? 'required' : 'optional'}
+                      color={isCourseDone ? '#16885A' : selectedCourse.isRequired ? '#B45309' : colors.muted}
+                    />
+                    <Text style={styles.subMeta}>
+                      {isCourseDone ? (
+                        <>Tình trạng: <Text style={styles.statusDoneText}>Hoàn thành</Text></>
+                      ) : selectedCourse.isRequired ? (
+                        <>Yêu cầu: <Text style={styles.statusRequiredText}>Bắt buộc</Text></>
+                      ) : (
+                        'Yêu cầu: Tự chọn'
+                      )}
+                    </Text>
                   </View>
 
                   <View style={styles.progressSection}>
@@ -1460,16 +1541,6 @@ export function HrTrainingPanel({
                   <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.rowTitle, { flex: 1 }]}>
                     {course.title || course.name}
                   </Text>
-                  <View style={styles.badgeRow}>
-                    {isDone ? (
-                      <Text style={styles.doneBadge}>Hoàn thành</Text>
-                    ) : (
-                      <>
-                        <Text style={styles.categoryBadge}>{course.category || 'Đào tạo'}</Text>
-                        {course.isRequired ? <Text style={styles.requiredBadge}>Bắt buộc</Text> : null}
-                      </>
-                    )}
-                  </View>
                 </View>
 
                 <View style={styles.headRow}>
@@ -1478,6 +1549,28 @@ export function HrTrainingPanel({
                     {(course.quizzes?.length ?? 0) > 0 ? <><ClipboardList size={13} color={colors.muted} /><Text style={styles.subMeta}>{course.quizzes?.length} câu thi</Text></> : null}
                   </View>
                   {createdLabel ? <Text style={styles.subMeta}>{createdLabel}</Text> : null}
+                </View>
+
+                <View style={styles.courseMetaRow}>
+                  <CourseCategoryIcon size={14} color={colors.muted} />
+                  <Text style={styles.subMeta}>Danh mục: {course.category || 'Đào tạo'}</Text>
+                </View>
+
+                <View style={styles.courseMetaRow}>
+                  <CourseRequirementIcon
+                    size={14}
+                    variant={isDone ? 'done' : course.isRequired ? 'required' : 'optional'}
+                    color={isDone ? '#16885A' : course.isRequired ? '#B45309' : colors.muted}
+                  />
+                  <Text style={styles.subMeta}>
+                    {isDone ? (
+                      <>Tình trạng: <Text style={styles.statusDoneText}>Hoàn thành</Text></>
+                    ) : course.isRequired ? (
+                      <>Yêu cầu: <Text style={styles.statusRequiredText}>Bắt buộc</Text></>
+                    ) : (
+                      'Yêu cầu: Tự chọn'
+                    )}
+                  </Text>
                 </View>
 
                 <View style={styles.cardFooter}>
@@ -1614,6 +1707,8 @@ const styles = StyleSheet.create({
   categoryBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   requiredBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   doneBadge: { color: '#16885A', backgroundColor: '#E9F8F1', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
+  statusDoneText: { color: '#16885A', fontWeight: '500' },
+  statusRequiredText: { color: '#B45309', fontWeight: '500' },
   codeBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
