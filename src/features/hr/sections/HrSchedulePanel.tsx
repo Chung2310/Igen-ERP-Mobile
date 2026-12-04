@@ -1039,30 +1039,38 @@ function AttendanceAndCalendarSection({
             </Pressable>
           </View>
 
-          {/* Monthly Type Filter & Count Pills */}
-          <CenteringChipBar
-            items={[
-              { key: 'all', label: `Tất cả (${monthAllEvents.length})` },
-              ...(['event', 'leave', 'wfh', 'exception', 'reminder'] as const).map((t) => {
-                const palette = EVENT_TYPE_COLORS[t];
-                return {
-                  key: t,
-                  label: `${EVENT_TYPE_LABELS[t]} (${monthTypeCounts[t]})`,
-                  renderPrefix: () => (
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: palette.dot, width: 6, height: 6, borderRadius: 3 },
-                      ]}
-                    />
-                  ),
-                };
-              }),
-            ]}
-            activeKey={calFilterType}
-            onSelect={setCalFilterType}
-            style={{ marginTop: 8, marginHorizontal: -14 }}
-          />
+          {/* Monthly Type Filter Pills (lightweight, distinct from top tabs) */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.calFilterScroll}
+            contentContainerStyle={styles.calFilterRow}
+          >
+            {[
+              { key: 'all' as const, label: `Tất cả (${monthAllEvents.length + monthHolidays.length})`, dot: null },
+              ...(['event', 'leave', 'wfh', 'exception', 'reminder'] as const).map((t) => ({
+                key: t,
+                label: `${EVENT_TYPE_LABELS[t]} (${monthTypeCounts[t]})`,
+                dot: EVENT_TYPE_COLORS[t].dot,
+              })),
+            ].map((item) => {
+              const active = calFilterType === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => setCalFilterType(item.key)}
+                  style={[styles.calFilterChip, active && styles.calFilterChipActive]}
+                >
+                  {item.dot ? (
+                    <View style={[styles.calFilterDot, { backgroundColor: item.dot }]} />
+                  ) : null}
+                  <Text style={[styles.calFilterChipText, active && styles.calFilterChipTextActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
           {/* 7-column Calendar Grid */}
           <Card style={styles.calCard}>
@@ -1088,34 +1096,39 @@ function AttendanceAndCalendarSection({
                       setPickedDayKey(cell.key);
                       setCalListScope('day');
                     }}
-                    style={[
-                      styles.calCell,
-                      isToday && styles.calCellToday,
-                      isSelected && styles.calCellSelected,
-                    ]}
+                    style={styles.calCell}
                   >
-                    <Text
+                    <View
                       style={[
-                        styles.calDayNum,
-                        hasHoliday && !isSelected && { color: '#DC2626' },
-                        isSelected && { color: colors.white },
+                        styles.calDayCircle,
+                        isToday && !isSelected && styles.calDayCircleToday,
+                        isSelected && styles.calDayCircleSelected,
                       ]}
                     >
-                      {cell.day}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.calDayNum,
+                          isToday && !isSelected && { color: colors.primary, fontWeight: '600' },
+                          hasHoliday && !isSelected && { color: '#DC2626' },
+                          isSelected && { color: colors.white, fontWeight: '600' },
+                        ]}
+                      >
+                        {cell.day}
+                      </Text>
+                    </View>
                     <View style={styles.dotRow}>
-                      {hasHoliday ? <View style={[styles.dot, { backgroundColor: isSelected ? '#FECACA' : '#EF4444' }]} /> : null}
+                      {hasHoliday ? <View style={[styles.dot, { backgroundColor: '#EF4444' }]} /> : null}
                       {uniqueTypes.map((type) => (
                         <View
                           key={type}
                           style={[
                             styles.dot,
-                            { backgroundColor: isSelected ? colors.white : (EVENT_TYPE_COLORS[type]?.dot || colors.primary) },
+                            { backgroundColor: EVENT_TYPE_COLORS[type]?.dot || colors.primary },
                           ]}
                         />
                       ))}
                       {dayEvs.length > 3 ? (
-                        <Text style={[styles.calMoreText, isSelected && { color: colors.white }]}>+</Text>
+                        <Text style={styles.calMoreText}>+</Text>
                       ) : null}
                     </View>
                   </Pressable>
@@ -1124,21 +1137,21 @@ function AttendanceAndCalendarSection({
             </View>
           </Card>
 
-          {/* Scope switcher: Picked Day vs Full Month */}
-          <View style={styles.segmentRow}>
+          {/* Compact Scope Header: Full Month vs Picked Day */}
+          <View style={styles.calScopeBar}>
             <Pressable
               onPress={() => setCalListScope('month')}
-              style={[styles.segmentBtn, calListScope === 'month' && styles.segmentBtnActive]}
+              style={[styles.calScopeBtn, calListScope === 'month' && styles.calScopeBtnActive]}
             >
-              <Text style={[styles.segmentText, calListScope === 'month' && styles.segmentTextActive]}>
+              <Text style={[styles.calScopeText, calListScope === 'month' && styles.calScopeTextActive]}>
                 Cả tháng {calMonth + 1}/{calYear} ({monthFilteredEvents.length + monthHolidays.length})
               </Text>
             </Pressable>
             <Pressable
               onPress={() => setCalListScope('day')}
-              style={[styles.segmentBtn, calListScope === 'day' && styles.segmentBtnActive]}
+              style={[styles.calScopeBtn, calListScope === 'day' && styles.calScopeBtnActive]}
             >
-              <Text style={[styles.segmentText, calListScope === 'day' && styles.segmentTextActive]}>
+              <Text style={[styles.calScopeText, calListScope === 'day' && styles.calScopeTextActive]}>
                 Ngày {formatViDate(pickedDayKey)} ({pickedEvents.length + pickedHolidays.length})
               </Text>
             </Pressable>
@@ -1167,13 +1180,13 @@ function AttendanceAndCalendarSection({
                     key={hol._id || `${hol.date}-${hol.name}`}
                     style={[
                       styles.listItem,
-                      { backgroundColor: '#FEF2F2' },
-                      !hol.isApplied && { opacity: 0.65 },
+                      styles.holidayListItem,
+                      !hol.isApplied && { opacity: 0.6 },
                     ]}
                   >
                     <View style={styles.headRow}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[styles.badgeInfo, { backgroundColor: '#FEE2E2', color: '#B91C1C' }]}>
+                        <Text style={[styles.badgeInfo, { backgroundColor: '#FEF2F2', color: '#DC2626' }]}>
                           {HOLIDAY_TYPE_LABELS[hol.dayType]}
                         </Text>
                         <Text style={styles.badgeNeutral}>
@@ -1183,9 +1196,9 @@ function AttendanceAndCalendarSection({
                           <Text style={styles.badgeNeutral}>Đã tắt</Text>
                         ) : null}
                       </View>
-                      <Text style={[styles.subMeta, { color: '#B91C1C', fontWeight: '700' }]}>{formatViDate(hol.date)}</Text>
+                      <Text style={styles.subMeta}>{formatViDate(hol.date)}</Text>
                     </View>
-                    <Text style={[styles.rowTitle, { color: '#991B1B' }]}>{hol.name}</Text>
+                    <Text style={styles.rowTitle}>{hol.name}</Text>
                   </Card>
                 ))}
                 {visibleEvents.map((ev) => {
@@ -2702,27 +2715,71 @@ const styles = StyleSheet.create({
   kpiVal: { color: '#111827', fontSize: 16, fontWeight: '600' },
   kpiLabel: { color: colors.muted, fontSize: 10.5, fontWeight: '400', marginTop: 2 },
 
+  calFilterScroll: { flexGrow: 0, marginHorizontal: -14, marginTop: 2, marginBottom: 8 },
+  calFilterRow: { paddingHorizontal: 14, gap: 6, alignItems: 'center' },
+  calFilterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 30,
+    paddingHorizontal: 11,
+    borderRadius: 99,
+    backgroundColor: '#F8FAFC',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+  },
+  calFilterChipActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  calFilterDot: { width: 6, height: 6, borderRadius: 3 },
+  calFilterChipText: { color: '#64748B', fontSize: 12, fontWeight: '500' },
+  calFilterChipTextActive: { color: colors.primary, fontWeight: '600' },
+
   calCard: {
     backgroundColor: colors.white,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#E2E8F0',
     padding: 12,
-    marginTop: 10,
+    marginTop: 2,
     marginBottom: 12,
     shadowOpacity: 0,
     elevation: 0,
   },
-  calHeaderRow: { flexDirection: 'row', marginBottom: 8 },
+  calHeaderRow: { flexDirection: 'row', marginBottom: 6 },
   calHeaderText: { width: '14.285%', textAlign: 'center', color: '#94A3B8', fontSize: 11, fontWeight: '600' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  calCell: { width: '14.285%', height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  calCellToday: { backgroundColor: '#EFF6FF' },
-  calCellSelected: { backgroundColor: colors.primary },
+  calCell: { width: '14.285%', height: 46, alignItems: 'center', justifyContent: 'center' },
+  calDayCircle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  calDayCircleToday: { backgroundColor: '#EFF6FF' },
+  calDayCircleSelected: { backgroundColor: colors.primary },
   calDayNum: { color: '#0F172A', fontSize: 13, fontWeight: '500' },
-  dotRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2, height: 8 },
+  dotRow: { flexDirection: 'row', alignItems: 'center', gap: 2.5, marginTop: 2, height: 6 },
   dot: { width: 4, height: 4, borderRadius: 2 },
   calMoreText: { fontSize: 8.5, fontWeight: '600', color: colors.primary, lineHeight: 8 },
+
+  calScopeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 2,
+    marginBottom: 8,
+  },
+  calScopeBtn: {
+    paddingVertical: 5,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  calScopeBtnActive: {
+    borderBottomColor: colors.primary,
+  },
+  calScopeText: { color: '#64748B', fontSize: 13, fontWeight: '500' },
+  calScopeTextActive: { color: '#0F172A', fontWeight: '600' },
+  holidayListItem: {
+    borderLeftWidth: 3,
+    borderLeftColor: '#EF4444',
+  },
 
   list: {
     marginHorizontal: -14,
