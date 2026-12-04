@@ -1885,7 +1885,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
       )}
 
       {/* Phân ca nhân viên — clean search + plain text actions + minimal list */}
-      <View style={[styles.shiftSearchWrap, { marginTop: 14 }]}>
+      <View style={[styles.shiftSearchWrap, { marginTop: 10 }]}>
         <Search size={15} color="#94A3B8" />
         <TextInput
           value={empSearch}
@@ -2705,7 +2705,7 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingTop: 12 }]}
+      contentContainerStyle={[styles.content, { paddingTop: 6 }]}
       showsVerticalScrollIndicator={false}
     >
       <TextInput
@@ -2713,7 +2713,7 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
         onChangeText={setSearch}
         placeholder="Tìm nhân viên theo tên hoặc email..."
         placeholderTextColor="#94A3B8"
-        style={[styles.searchField, { marginBottom: 10 }]}
+        style={[styles.searchField, { marginBottom: 8 }]}
       />
 
       {loading ? (
