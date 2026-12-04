@@ -32,6 +32,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Users,
 } from 'lucide-react-native';
@@ -745,24 +746,26 @@ function AttendanceAndCalendarSection({
       {mode === 'monthly' ? (
         <>
           {/* Month Navigator + Coeff/Hours toggle */}
-          <View style={[styles.headRow, { marginBottom: 10 }]}>
-            <Card style={[styles.dateBar, { flex: 1, marginBottom: 0 }]}>
+          <View style={styles.toolbarRow}>
+            <View style={styles.monthNavInline}>
               <Pressable
                 onPress={() => setMonthlyDate(new Date(histYear, histMonth - 2, 1))}
-                style={styles.iconBtn}
+                hitSlop={8}
+                style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
               >
-                <ChevronLeft size={16} color={colors.primary} />
+                <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
               </Pressable>
-              <Text style={styles.dateBarText}>
+              <Text style={styles.monthNavTitle}>
                 Tháng {histMonth}/{histYear}
               </Text>
               <Pressable
                 onPress={() => setMonthlyDate(new Date(histYear, histMonth, 1))}
-                style={styles.iconBtn}
+                hitSlop={8}
+                style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
               >
-                <ChevronRight size={16} color={colors.primary} />
+                <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
               </Pressable>
-            </Card>
+            </View>
             <View style={styles.modeToggle}>
               <Pressable
                 onPress={() => setCellMode('coeff')}
@@ -784,13 +787,16 @@ function AttendanceAndCalendarSection({
           </View>
 
           {canEditAttendance ? (
-            <TextInput
-              value={monthlySearch}
-              onChangeText={setMonthlySearch}
-              placeholder="Tìm nhân viên theo tên..."
-              placeholderTextColor="#94A3B8"
-              style={[styles.searchField, { marginBottom: 12 }]}
-            />
+            <View style={styles.searchWrap}>
+              <Search size={16} strokeWidth={1.7} color="#94A3B8" />
+              <TextInput
+                value={monthlySearch}
+                onChangeText={setMonthlySearch}
+                placeholder="Tìm nhân viên theo tên..."
+                placeholderTextColor="#94A3B8"
+                style={styles.searchInput}
+              />
+            </View>
           ) : null}
 
           {loading ? (
@@ -834,7 +840,12 @@ function AttendanceAndCalendarSection({
                       </Text>
                     </View>
                     <View style={styles.tdTotalCol}>
-                      <Text style={styles.tdTotalVal}>
+                      <Text
+                        style={[
+                          styles.tdTotalVal,
+                          (cellMode === 'coeff' ? row.totalCoeff : row.totalHours) === 0 && styles.tdTotalValZero,
+                        ]}
+                      >
                         {cellMode === 'coeff' ? row.totalCoeff : `${row.totalHours}h`}
                       </Text>
                     </View>
@@ -928,7 +939,7 @@ function AttendanceAndCalendarSection({
                           const isAbsent = coeff === 0;
                           const statusTxt = shortAttendanceStatus(log?.attendanceStatus || log?.status);
                           const cellColor = isAbsent
-                            ? '#DC2626'
+                            ? '#E11D48'
                             : isFull
                               ? '#059669'
                               : '#D97706';
@@ -955,7 +966,7 @@ function AttendanceAndCalendarSection({
                               }}
                               style={[styles.dayCell, isToday && styles.dayCellToday]}
                             >
-                              <Text style={[styles.dayCellVal, { color: cellColor }]}>
+                              <Text style={[styles.dayCellVal, { color: cellColor }, isAbsent && styles.dayCellValAbsent]}>
                                 {cellMode === 'coeff'
                                   ? coeff === 1
                                     ? '1'
@@ -986,24 +997,24 @@ function AttendanceAndCalendarSection({
       ) : (
         <>
           {/* Month Navigator */}
-          <View style={styles.headRow}>
-            <Card style={[styles.dateBar, { flex: 1, marginBottom: 0 }]}>
-              <Pressable
-                onPress={() => navigateCalMonth(-1)}
-                style={styles.iconBtn}
-              >
-                <ChevronLeft size={16} color={colors.primary} />
-              </Pressable>
-              <Text style={styles.dateBarText}>
-                Tháng {calMonth + 1}/{calYear}
-              </Text>
-              <Pressable
-                onPress={() => navigateCalMonth(1)}
-                style={styles.iconBtn}
-              >
-                <ChevronRight size={16} color={colors.primary} />
-              </Pressable>
-            </Card>
+          <View style={styles.calToolbarRow}>
+            <Pressable
+              onPress={() => navigateCalMonth(-1)}
+              hitSlop={8}
+              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+            >
+              <ChevronLeft size={18} strokeWidth={1.8} color="#334155" />
+            </Pressable>
+            <Text style={styles.monthNavTitle}>
+              Tháng {calMonth + 1}/{calYear}
+            </Text>
+            <Pressable
+              onPress={() => navigateCalMonth(1)}
+              hitSlop={8}
+              style={({ pressed }) => [styles.monthNavBtn, pressed && { opacity: 0.55 }]}
+            >
+              <ChevronRight size={18} strokeWidth={1.8} color="#334155" />
+            </Pressable>
           </View>
 
           {/* Monthly Type Filter & Count Pills */}
@@ -2388,11 +2399,81 @@ const styles = StyleSheet.create({
   subTabTextActive: { color: colors.white, fontWeight: '600' },
 
   content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  segmentRow: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 10, padding: 3, marginBottom: 12 },
-  segmentBtn: { flex: 1, paddingVertical: 7.5, borderRadius: 8, alignItems: 'center' },
-  segmentBtnActive: { backgroundColor: colors.white },
-  segmentText: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
-  segmentTextActive: { color: '#111827', fontWeight: '600' },
+  segmentRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 12,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9.5,
+    alignItems: 'center',
+  },
+  segmentBtnActive: {
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+  },
+  segmentText: { color: '#64748B', fontSize: 12.5, fontWeight: '500' },
+  segmentTextActive: { color: '#0F172A', fontWeight: '600' },
+
+  toolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    gap: 10,
+  },
+  calToolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+    marginBottom: 4,
+  },
+  monthNavInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  monthNavBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthNavTitle: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '600',
+    minWidth: 112,
+    textAlign: 'center',
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    height: 38,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0F172A',
+    paddingVertical: 0,
+  },
 
   dateBar: { ...HAIRLINE_CARD, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, marginBottom: 10 },
   dateBarText: { color: '#111827', fontSize: 13.5, fontWeight: '600' },
@@ -2403,14 +2484,24 @@ const styles = StyleSheet.create({
   kpiVal: { color: '#111827', fontSize: 16, fontWeight: '600' },
   kpiLabel: { color: colors.muted, fontSize: 10.5, fontWeight: '400', marginTop: 2 },
 
-  calCard: { ...HAIRLINE_CARD, padding: 12, marginTop: 10, marginBottom: 12 },
-  calHeaderRow: { flexDirection: 'row', marginBottom: 6 },
-  calHeaderText: { width: '14.285%', textAlign: 'center', color: '#6B7280', fontSize: 11, fontWeight: '500' },
+  calCard: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    marginTop: 10,
+    marginBottom: 12,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  calHeaderRow: { flexDirection: 'row', marginBottom: 8 },
+  calHeaderText: { width: '14.285%', textAlign: 'center', color: '#94A3B8', fontSize: 11, fontWeight: '600' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  calCell: { width: '14.285%', height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
-  calCellToday: { backgroundColor: '#EAF2FF' },
+  calCell: { width: '14.285%', height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
+  calCellToday: { backgroundColor: '#EFF6FF' },
   calCellSelected: { backgroundColor: colors.primary },
-  calDayNum: { color: '#111827', fontSize: 12.5, fontWeight: '500' },
+  calDayNum: { color: '#0F172A', fontSize: 13, fontWeight: '500' },
   dotRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2, height: 8 },
   dot: { width: 4, height: 4, borderRadius: 2 },
   calMoreText: { fontSize: 8.5, fontWeight: '600', color: colors.primary, lineHeight: 8 },
@@ -2447,37 +2538,45 @@ const styles = StyleSheet.create({
   badgeNeutral: { color: '#64748B', backgroundColor: '#F1F5F9', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
   timeBadge: { color: '#111827', backgroundColor: '#F6F8FC', borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, fontSize: 11, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 },
-  modeToggle: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 9, padding: 2 },
-  modeToggleBtn: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7 },
-  modeToggleActive: { backgroundColor: colors.primary },
-  modeToggleText: { color: '#6B7280', fontSize: 11, fontWeight: '600' },
-  modeToggleTextActive: { color: colors.white },
-  tableWrap: { ...HAIRLINE_CARD, borderColor: '#DCE7F4', overflow: 'hidden' },
+  modeToggle: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 10, padding: 2.5 },
+  modeToggleBtn: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 7.5 },
+  modeToggleActive: { backgroundColor: colors.white, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E2E8F0' },
+  modeToggleText: { color: '#64748B', fontSize: 11.5, fontWeight: '500' },
+  modeToggleTextActive: { color: '#0F172A', fontWeight: '600' },
+  tableWrap: {
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
   tableContentRow: { flexDirection: 'row' },
-  tableLeft: { width: 174, borderRightWidth: 1, borderRightColor: '#DCE7F4', backgroundColor: colors.white },
-  tableHeaderRow: { flexDirection: 'row', alignItems: 'center', height: 46, backgroundColor: '#EEF6FF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#DCE7F4' },
+  tableLeft: { width: 174, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#E2E8F0', backgroundColor: colors.white },
+  tableHeaderRow: { flexDirection: 'row', alignItems: 'center', height: 46, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E8F0' },
   tableHeaderLeft: { paddingLeft: 2 },
-  thText: { color: '#1D4ED8', fontSize: 10.5, fontWeight: '600' },
-  thTotalCol: { width: 44, textAlign: 'center', backgroundColor: '#E2EFFD', height: '100%', textAlignVertical: 'center', paddingTop: 15 },
-  tableBodyRow: { flexDirection: 'row', alignItems: 'center', height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EDF2F8', backgroundColor: colors.white },
-  tableRowAlt: { backgroundColor: '#FAFBFD' },
-  tdIndex: { width: 24, textAlign: 'center', color: '#6B7280', fontSize: 10.5, fontWeight: '500' },
+  thText: { color: '#64748B', fontSize: 11, fontWeight: '600' },
+  thTotalCol: { width: 44, textAlign: 'center', backgroundColor: '#F1F5F9', height: '100%', textAlignVertical: 'center', paddingTop: 15 },
+  tableBodyRow: { flexDirection: 'row', alignItems: 'center', height: 46, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F1F5F9', backgroundColor: colors.white },
+  tableRowAlt: { backgroundColor: colors.white },
+  tdIndex: { width: 24, textAlign: 'center', color: '#94A3B8', fontSize: 11, fontWeight: '500' },
   tdNameWrap: { flex: 1, paddingHorizontal: 4 },
-  tdName: { color: '#1D4ED8', fontSize: 11.5, fontWeight: '600' },
+  tdName: { color: '#0F172A', fontSize: 12.5, fontWeight: '500' },
   tdSub: { color: '#6B7280', fontSize: 9.5 },
-  tdTotalCol: { width: 44, height: '100%', backgroundColor: '#F5F9FF', alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#DCE7F4' },
-  tdTotalVal: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },
-  dayHeaderCell: { width: 48, height: 46, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#DCE7F4', backgroundColor: '#EEF6FF' },
-  dayHeaderWeekend: { backgroundColor: '#F6F8FC' },
-  dayHeaderToday: { backgroundColor: '#DBEAFE' },
-  dayDowText: { color: '#1D4ED8', fontSize: 9.5, fontWeight: '500' },
-  dayNumText: { color: '#111827', fontSize: 12, fontWeight: '600' },
-  dayCell: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#EDF2F8', paddingHorizontal: 2 },
-  dayCellWeekend: { backgroundColor: '#F8FAFC' },
-  dayCellToday: { backgroundColor: '#F0F7FF' },
-  dayCellDash: { color: '#94A3B8', fontSize: 11 },
+  tdTotalCol: { width: 44, height: '100%', backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#F1F5F9' },
+  tdTotalVal: { color: colors.primary, fontSize: 12, fontWeight: '600' },
+  tdTotalValZero: { color: '#94A3B8', fontWeight: '500' },
+  dayHeaderCell: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#F1F5F9', backgroundColor: '#F8FAFC' },
+  dayHeaderWeekend: { backgroundColor: '#F8FAFC' },
+  dayHeaderToday: { backgroundColor: '#EFF6FF' },
+  dayDowText: { color: '#94A3B8', fontSize: 10, fontWeight: '500' },
+  dayNumText: { color: '#0F172A', fontSize: 12.5, fontWeight: '600', marginTop: 1 },
+  dayCell: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#F1F5F9', paddingHorizontal: 2 },
+  dayCellWeekend: { backgroundColor: '#FAFBFD' },
+  dayCellToday: { backgroundColor: '#F5F9FF' },
+  dayCellDash: { color: '#CBD5E1', fontSize: 11 },
   dayCellDot: { color: '#CBD5E1', fontSize: 14 },
   dayCellVal: { fontSize: 12, fontWeight: '600', lineHeight: 15 },
+  dayCellValAbsent: { fontWeight: '500', opacity: 0.72 },
   dayCellStatus: { fontSize: 9, fontWeight: '500', marginTop: 1 },
   colorDot: { width: 12, height: 12, borderRadius: 6 },
 
