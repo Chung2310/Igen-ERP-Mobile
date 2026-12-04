@@ -1108,35 +1108,51 @@ export function HrWorkflowsPanel({
                 <Text style={styles.catSheetAddRowText}>Thêm phân loại quy trình</Text>
               </Pressable>
             ) : (
-              <View style={styles.catInlineForm}>
-                <Text style={styles.label}>
-                  {categoryManagerMode === 'rename' ? 'Đổi tên phân loại' : 'Tên phân loại quy trình'}{' '}
-                  <Text style={styles.requiredMark}>*</Text>
-                </Text>
-                <TextInput
-                  value={categoryNameDraft}
-                  onChangeText={setCategoryNameDraft}
-                  placeholderTextColor={colors.muted}
-                  style={styles.field}
-                  returnKeyType="done"
-                  onSubmitEditing={() => void onSaveCategory()}
-                />
-                {categoryManagerMode === 'rename' ? (
-                  <Text style={styles.muted}>
-                    Sẽ cập nhật cho tất cả {workflows.filter((workflow) => workflow.category?.trim() === categoryEditFrom).length} quy trình đang dùng phân loại này.
-                  </Text>
-                ) : null}
-                <View style={styles.categoryFormActions}>
+              <View style={styles.catInlineWrap}>
+                <View style={styles.catInlineRow}>
+                  <TextInput
+                    value={categoryNameDraft}
+                    onChangeText={setCategoryNameDraft}
+                    placeholder={categoryManagerMode === 'rename' ? 'Nhập tên phân loại mới...' : 'Nhập tên phân loại...'}
+                    placeholderTextColor="#94A3B8"
+                    style={styles.catInlineInput}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void onSaveCategory()}
+                  />
                   <Pressable
-                    disabled={savingCategory}
+                    disabled={savingCategory || !categoryNameDraft.trim()}
                     onPress={() => void onSaveCategory()}
-                    style={[styles.submitBtn, styles.categorySaveBtn, savingCategory && styles.disabled]}
+                    style={({ pressed }) => [
+                      styles.catInlineSubmitBtn,
+                      (savingCategory || !categoryNameDraft.trim()) && styles.disabled,
+                      pressed && { opacity: 0.8 },
+                    ]}
                   >
-                    <Text style={styles.submitBtnText}>
-                      {savingCategory ? 'Đang lưu...' : categoryManagerMode === 'rename' ? 'Lưu thay đổi' : 'Thêm phân loại'}
+                    <Text style={styles.catInlineSubmitText}>
+                      {savingCategory ? '...' : categoryManagerMode === 'rename' ? 'Lưu' : 'Thêm'}
                     </Text>
                   </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Đóng ô nhập"
+                    disabled={savingCategory}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setCategoryManagerMode('list');
+                      setCategoryEditFrom(null);
+                    }}
+                    hitSlop={6}
+                    style={({ pressed }) => [styles.catInlineCloseBtn, pressed && { opacity: 0.6 }]}
+                  >
+                    <X size={18} strokeWidth={1.8} color="#64748B" />
+                  </Pressable>
                 </View>
+                {categoryManagerMode === 'rename' &&
+                workflows.some((workflow) => workflow.category?.trim() === categoryEditFrom) ? (
+                  <Text style={styles.catInlineHint}>
+                    Cập nhật cho {workflows.filter((workflow) => workflow.category?.trim() === categoryEditFrom).length} quy trình đang dùng phân loại này
+                  </Text>
+                ) : null}
               </View>
             )}
             <ScrollView
@@ -1244,12 +1260,49 @@ const styles = StyleSheet.create({
   catSheetAddRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
   catSheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
   catSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 26 },
-  catInlineForm: {
+  catInlineWrap: {
+    gap: 6,
+    marginBottom: 6,
+  },
+  catInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    paddingBottom: 10,
-    marginBottom: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#EEF2F7',
+  },
+  catInlineInput: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#F6F8FC',
+    borderColor: '#DCE5F2',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    fontSize: 13.5,
+    color: '#111827',
+  },
+  catInlineSubmitBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catInlineSubmitText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  catInlineCloseBtn: {
+    width: 32,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catInlineHint: {
+    color: '#6B7280',
+    fontSize: 11.5,
+    paddingHorizontal: 2,
   },
   catSheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
   catSheetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, borderRadius: 12, marginBottom: 4 },
