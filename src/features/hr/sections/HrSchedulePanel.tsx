@@ -198,6 +198,23 @@ function formatViWeekdayDate(dateKey?: string): string {
   return `${VI_WEEKDAYS[d.getDay()]} - ${formatViDate(dateKey)}`;
 }
 
+function cleanCalendarTitle(title?: string): string {
+  const raw = String(title ?? '').trim();
+  if (!raw) return '';
+  const cleaned = raw.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+  return cleaned || raw;
+}
+
+function splitCalendarDescLines(description?: string): string[] {
+  const raw = String(description ?? '').trim();
+  if (!raw) return [];
+  const normalized = raw.replace(/\.?\s*(?=(?:Lý do|Lí do|Đơn đính kèm)\s*:)/gi, '\n');
+  return normalized
+    .split('\n')
+    .map((line) => line.replace(/\.\s*$/, '').trim())
+    .filter(Boolean);
+}
+
 function formatTime(val?: string | null): string {
   if (!val) return '--:--';
   if (/^\d{2}:\d{2}/.test(val)) return val.slice(0, 5);
@@ -1161,17 +1178,22 @@ function AttendanceAndCalendarSection({
                     clockText || EVENT_TYPE_LABELS[ev.type] || null,
                     ev.employeeName || null,
                   ].filter(Boolean);
+                  const descLines = splitCalendarDescLines(ev.description);
                   return (
                     <View key={ev.id} style={styles.calEventRow}>
                       <View style={styles.calEventBody}>
-                        <Text style={styles.calEventTitle}>{ev.title}</Text>
+                        <Text style={styles.calEventTitle}>{cleanCalendarTitle(ev.title)}</Text>
                         {metaParts.length ? (
                           <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
                         ) : null}
-                        {ev.description ? (
-                          <Text numberOfLines={2} style={styles.calEventDesc}>
-                            {ev.description}
-                          </Text>
+                        {descLines.length ? (
+                          <View style={{ gap: 2, marginTop: 2 }}>
+                            {descLines.map((line, idx) => (
+                              <Text key={idx} style={styles.calEventDesc}>
+                                {line}
+                              </Text>
+                            ))}
+                          </View>
                         ) : null}
                       </View>
                       {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
