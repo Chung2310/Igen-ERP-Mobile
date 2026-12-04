@@ -13,16 +13,22 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BriefcaseBusiness,
   CalendarClock,
   Check,
   ChevronDown,
+  Clock,
   ExternalLink,
+  MapPin,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Users,
+  Video,
+  X,
   XCircle,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
@@ -105,6 +111,26 @@ const INTERVIEW_STATUS_LABELS = {
   cancelled: 'Đã hủy',
 } as const;
 
+const JOB_STATUS_COLORS: Record<string, string> = {
+  open: '#059669',
+  draft: '#64748B',
+  paused: '#D97706',
+  closed: '#DC2626',
+};
+
+const INTERVIEW_STATUS_COLORS: Record<string, string> = {
+  scheduled: '#2463EB',
+  completed: '#059669',
+  cancelled: '#DC2626',
+};
+
+const OUTCOME_COLORS: Record<string, string> = {
+  active: '#2463EB',
+  hired: '#059669',
+  rejected: '#DC2626',
+  withdrawn: '#64748B',
+};
+
 function formatDateTime(val?: string | null): string {
   if (!val) return '—';
   const d = new Date(val);
@@ -121,6 +147,7 @@ export function HrRecruitmentPanel({
   branchId?: string;
   canManage: boolean;
 }) {
+  const insets = useSafeAreaInsets();
   const [view, setView] = useState<RecruitmentView>('jobs');
   const [jobs, setJobs] = useState<HrRecruitmentJob[]>([]);
   const [departments, setDepartments] = useState<HrDepartment[]>([]);
@@ -277,8 +304,20 @@ export function HrRecruitmentPanel({
   }, [applicants, jobMap, search, stageFilter]);
 
   const filteredInterviews = useMemo(() => {
-    return interviews.filter((iv) => !ivStatusFilter || iv.status === ivStatusFilter);
-  }, [interviews, ivStatusFilter]);
+    const q = search.trim().toLowerCase();
+    return interviews.filter((iv) => {
+      if (ivStatusFilter && iv.status !== ivStatusFilter) return false;
+      if (!q) return true;
+      const app = appMap.get(iv.applicantId);
+      const job = jobMap.get(iv.jobId);
+      return (
+        app?.fullName?.toLowerCase().includes(q) ||
+        job?.title?.toLowerCase().includes(q) ||
+        iv.location?.toLowerCase().includes(q) ||
+        iv.notes?.toLowerCase().includes(q)
+      );
+    });
+  }, [appMap, interviews, ivStatusFilter, jobMap, search]);
 
   const openJobEditor = useCallback((job?: HrRecruitmentJob) => {
     setJobDepartmentOpen(false);
@@ -1147,7 +1186,7 @@ export function HrRecruitmentPanel({
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 92 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 84 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -1218,17 +1257,29 @@ export function HrRecruitmentPanel({
         ) : null}
 
         {/* Search */}
-        {view !== 'interviews' ? (
-          <View style={styles.searchRow}>
+        <View style={styles.searchRow}>
+          <View style={styles.searchPill}>
+            <Search size={15.5} strokeWidth={1.6} color="#94A3B8" />
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder={view === 'jobs' ? 'Tìm tin tuyển dụng...' : 'Tìm ứng viên, email, SĐT...'}
+              placeholder={
+                view === 'jobs'
+                  ? 'Tìm tin tuyển dụng...'
+                  : view === 'applicants'
+                    ? 'Tìm ứng viên, email, SĐT...'
+                    : 'Tìm ứng viên, vị trí, địa điểm...'
+              }
               placeholderTextColor="#94A3B8"
               style={styles.searchField}
             />
+            {search ? (
+              <Pressable onPress={() => setSearch('')} hitSlop={8}>
+                <X size={14} color="#94A3B8" />
+              </Pressable>
+            ) : null}
           </View>
-        ) : null}
+        </View>
 
         {loading ? (
           <Card style={styles.stateCard}>
@@ -1248,23 +1299,37 @@ export function HrRecruitmentPanel({
             </View>
           ) : (
             <View style={styles.list}>
-              {filteredJobs.map((job) => (
-                <Card key={job.id} onPress={() => setSelectedJob(job)} style={styles.listItem}>
-                  <Text numberOfLines={2} style={styles.rowTitle}>
-                    {job.title}
-                  </Text>
-                  <Text style={styles.subMeta}>
-                    {job.department || 'Chung'} · {job.location || 'Văn phòng'}
-                    {job.workplaceType ? ` · ${WORKPLACE_LABELS[job.workplaceType]}` : ''}
-                  </Text>
-                  <Text style={styles.subMeta}>
-                    Số lượng: {job.headcount ?? 1}
-                    {job.showSalary && (job.salaryMin || job.salaryMax)
-                      ? ` · Lương: ${formatCompactMoney(job.salaryMin ?? 0)}–${formatCompactMoney(job.salaryMax ?? 0)}`
-                      : ''}
-                  </Text>
-                </Card>
-              ))}
+              {filteredJobs.map((job) => {
+                const stKey = job.status || 'open';
+                const stColor = JOB_STATUS_COLORS[stKey] || '#64748B';
+                return (
+                  <Pressable
+                    key={job.id}
+                    onPress={() => setSelectedJob(job)}
+                    style={({ pressed }) => [styles.listItem, pressed && styles.listItemPressed]}
+                  >
+                    <Text numberOfLines={2} style={styles.rowTitle}>
+                      {job.title}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.subMeta}>
+                      {job.department || 'Chung'} · {job.location || 'Văn phòng'}
+                      {job.workplaceType ? ` · ${WORKPLACE_LABELS[job.workplaceType]}` : ''}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.subMeta}>
+                      Số lượng: {job.headcount ?? 1}
+                      {job.showSalary && (job.salaryMin || job.salaryMax)
+                        ? ` · Lương: ${formatCompactMoney(job.salaryMin ?? 0)}–${formatCompactMoney(job.salaryMax ?? 0)}`
+                        : ''}
+                    </Text>
+                    <View style={styles.statusInline}>
+                      <View style={[styles.statusDot, { backgroundColor: stColor }]} />
+                      <Text style={[styles.statusInlineText, { color: stColor }]}>
+                        {JOB_STATUS_LABELS[stKey] || stKey}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
           )
         ) : view === 'applicants' ? (
@@ -1276,19 +1341,32 @@ export function HrRecruitmentPanel({
             <View style={styles.list}>
               {filteredApplicants.map((app) => {
                 const job = app.jobId ? jobMap.get(app.jobId) : undefined;
+                const stage = app.stageId ? stageMap.get(app.stageId) : undefined;
+                const outcomeColor = OUTCOME_COLORS[app.outcome || 'active'] || '#64748B';
+                const statusText = stage?.name || OUTCOME_LABELS[app.outcome || 'active'] || 'Đang xử lý';
                 return (
-                  <Card key={app.id} onPress={() => openApplicantDetail(app)} style={styles.listItem}>
+                  <Pressable
+                    key={app.id}
+                    onPress={() => openApplicantDetail(app)}
+                    style={({ pressed }) => [styles.listItem, pressed && styles.listItemPressed]}
+                  >
                     <Text numberOfLines={1} style={styles.rowTitle}>
                       {app.fullName}
                     </Text>
-                    <Text style={styles.subMeta}>
+                    <Text numberOfLines={1} style={styles.subMeta}>
                       {job?.title || app.jobTitle || 'Vị trí tuyển dụng'}
-                      {app.source ? ` · Nguồn: ${app.source}` : ''}
+                      {app.source ? ` · ${app.source}` : ''}
                     </Text>
-                    <Text style={styles.subMeta}>
-                      {[app.email, app.phone].filter(Boolean).join(' · ') || 'Chưa có liên hệ'}
+                    <Text numberOfLines={1} style={styles.subMeta}>
+                      {[app.phone, app.email].filter(Boolean).join(' · ') || 'Chưa có liên hệ'}
                     </Text>
-                  </Card>
+                    <View style={styles.statusInline}>
+                      <View style={[styles.statusDot, { backgroundColor: outcomeColor }]} />
+                      <Text style={[styles.statusInlineText, { color: outcomeColor }]}>
+                        {statusText}
+                      </Text>
+                    </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -1302,34 +1380,69 @@ export function HrRecruitmentPanel({
             {filteredInterviews.map((iv) => {
               const app = appMap.get(iv.applicantId);
               const job = jobMap.get(iv.jobId);
+              const ivColor = INTERVIEW_STATUS_COLORS[iv.status] || '#64748B';
+              const ivStatusText =
+                INTERVIEW_STATUS_LABELS[iv.status as keyof typeof INTERVIEW_STATUS_LABELS] || iv.status;
               return (
-                <Card
+                <Pressable
                   key={iv.id}
                   onPress={() => {
                     setSelectedInterview(iv);
                     setIvResultDraft(iv.result || '');
                     setIvNotesDraft(iv.notes || '');
                   }}
-                  style={styles.listItem}
+                  style={({ pressed }) => [styles.listItem, pressed && styles.listItemPressed]}
                 >
-                  <Text numberOfLines={1} style={styles.rowTitle}>
-                    {app?.fullName || 'Ứng viên'}
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rowTitleLine}>
+                    <Text style={styles.rowTitle}>{app?.fullName || 'Ứng viên'}</Text>
+                    <Text style={styles.rowRoleMuted}> · {job?.title || 'Vị trí tuyển dụng'}</Text>
                   </Text>
-                  <Text style={styles.subMeta}>{job?.title || 'Vị trí tuyển dụng'}</Text>
-                  <Text style={styles.subMeta}>
-                    🕒 {formatDateTime(iv.scheduledStart)} · {INTERVIEW_FORMAT_LABELS[iv.format]}
-                  </Text>
-                  {iv.location ? <Text style={styles.subMeta}>📍 {iv.location}</Text> : null}
+
+                  <View style={styles.metaIconRow}>
+                    <Clock size={13} strokeWidth={1.7} color="#64748B" />
+                    <Text numberOfLines={1} style={styles.subMeta}>
+                      {formatDateTime(iv.scheduledStart)} · {INTERVIEW_FORMAT_LABELS[iv.format]}
+                    </Text>
+                  </View>
+
+                  {iv.location ? (
+                    <View style={styles.metaIconRow}>
+                      <MapPin size={13} strokeWidth={1.7} color="#64748B" />
+                      <Text numberOfLines={1} style={styles.subMeta}>
+                        {iv.location}
+                      </Text>
+                    </View>
+                  ) : null}
+
                   {iv.meetingLink ? (
-                    <Pressable onPress={() => void Linking.openURL(iv.meetingLink!)} style={styles.linkChip}>
-                      <ExternalLink size={11} color={colors.primary} />
-                      <Text numberOfLines={1} style={styles.linkText}>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        void Linking.openURL(iv.meetingLink!);
+                      }}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.inlineLinkRow, pressed && { opacity: 0.65 }]}
+                    >
+                      <Video size={13} strokeWidth={1.8} color={colors.primary} />
+                      <Text numberOfLines={1} style={styles.inlineLinkText}>
                         Mở link phỏng vấn
                       </Text>
                     </Pressable>
                   ) : null}
-                  {iv.notes ? <Text style={styles.muted}>{iv.notes}</Text> : null}
-                </Card>
+
+                  {iv.notes ? (
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.noteLine}>
+                      {iv.notes}
+                    </Text>
+                  ) : null}
+
+                  <View style={styles.statusInline}>
+                    <View style={[styles.statusDot, { backgroundColor: ivColor }]} />
+                    <Text style={[styles.statusInlineText, { color: ivColor }]}>
+                      {ivStatusText}
+                    </Text>
+                  </View>
+                </Pressable>
               );
             })}
           </View>
@@ -1686,8 +1799,9 @@ const styles = StyleSheet.create({
   filterSheetRowActive: { backgroundColor: '#F0F6FF' },
   filterSheetRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
   filterSheetRowTextActive: { color: colors.primary, fontWeight: '500' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  searchPill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40 },
+  searchField: { flex: 1, minWidth: 0, fontSize: 13.5, color: '#111827', paddingVertical: 0 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
   stateCard: { ...HAIRLINE_CARD, padding: 22, alignItems: 'center', gap: 10 },
@@ -1702,23 +1816,27 @@ const styles = StyleSheet.create({
   },
   listItem: {
     backgroundColor: colors.white,
-    borderRadius: 0,
-    borderWidth: 0,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#EEF2F7',
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 0,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 13,
     gap: 4,
   },
+  listItemPressed: { backgroundColor: '#F8FAFC' },
   card: { ...HAIRLINE_CARD, padding: 14, gap: 6 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
+  rowTitleLine: { fontSize: 14.5 },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  rowRoleMuted: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  metaIconRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inlineLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingVertical: 1 },
+  inlineLinkText: { color: colors.primary, fontSize: 12.5, fontWeight: '500' },
+  noteLine: { color: '#475569', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
+  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusInlineText: { fontSize: 12, fontWeight: '500' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
-  subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400' },
+  subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
   badge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
   badgeGreen: { color: '#16885A', backgroundColor: '#E9F8F1' },
   badgeRed: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
