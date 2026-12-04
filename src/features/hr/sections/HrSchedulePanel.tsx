@@ -2452,17 +2452,16 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
             const custom = emp.workHoursConfig?.useCustom;
             return (
               <Card key={emp._id} onPress={() => openEdit(emp)} style={styles.listItem}>
-                <View style={styles.headRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{emp.displayName || emp.fullName || emp.email}</Text>
-                    <Text style={styles.subMeta}>{emp.email || '—'}</Text>
-                  </View>
-                  <Text style={custom ? styles.badgeInfo : styles.badgeNeutral}>
+                <Text style={styles.rowTitle}>{emp.displayName || emp.fullName || emp.email}</Text>
+                <Text style={styles.subMeta}>{emp.email || '—'}</Text>
+                <Text style={styles.subMeta}>
+                  Giờ làm việc:{' '}
+                  <Text style={custom ? { color: colors.primary, fontWeight: '500' } : undefined}>
                     {custom
                       ? `${emp.workHoursConfig?.checkInLimit} – ${emp.workHoursConfig?.checkOutLimit}`
                       : 'Theo công ty'}
                   </Text>
-                </View>
+                </Text>
               </Card>
             );
           })}
