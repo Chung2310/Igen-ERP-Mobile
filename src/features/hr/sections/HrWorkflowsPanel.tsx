@@ -1113,24 +1113,25 @@ export function HrWorkflowsPanel({
                   <TextInput
                     value={categoryNameDraft}
                     onChangeText={setCategoryNameDraft}
-                    placeholder={categoryManagerMode === 'rename' ? 'Nhập tên phân loại mới...' : 'Nhập tên phân loại...'}
+                    placeholder={categoryManagerMode === 'rename' ? 'Nhập tên mới...' : 'Nhập tên phân loại...'}
                     placeholderTextColor="#94A3B8"
                     style={styles.catInlineInput}
                     returnKeyType="done"
                     onSubmitEditing={() => void onSaveCategory()}
                   />
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={categoryManagerMode === 'rename' ? 'Lưu tên phân loại' : 'Thêm phân loại'}
                     disabled={savingCategory || !categoryNameDraft.trim()}
                     onPress={() => void onSaveCategory()}
-                    style={({ pressed }) => [
-                      styles.catInlineSubmitBtn,
-                      (savingCategory || !categoryNameDraft.trim()) && styles.disabled,
-                      pressed && { opacity: 0.8 },
-                    ]}
+                    hitSlop={6}
+                    style={({ pressed }) => [styles.categoryIconBtn, pressed && { opacity: 0.6 }]}
                   >
-                    <Text style={styles.catInlineSubmitText}>
-                      {savingCategory ? '...' : categoryManagerMode === 'rename' ? 'Lưu' : 'Thêm'}
-                    </Text>
+                    <Check
+                      size={18}
+                      strokeWidth={2}
+                      color={savingCategory || !categoryNameDraft.trim() ? '#CBD5E1' : colors.primary}
+                    />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -1142,9 +1143,9 @@ export function HrWorkflowsPanel({
                       setCategoryEditFrom(null);
                     }}
                     hitSlop={6}
-                    style={({ pressed }) => [styles.catInlineCloseBtn, pressed && { opacity: 0.6 }]}
+                    style={({ pressed }) => [styles.categoryIconBtn, pressed && { opacity: 0.6 }]}
                   >
-                    <X size={18} strokeWidth={1.8} color="#64748B" />
+                    <X size={18} strokeWidth={1.7} color="#94A3B8" />
                   </Pressable>
                 </View>
                 {categoryManagerMode === 'rename' &&
@@ -1261,48 +1262,29 @@ const styles = StyleSheet.create({
   catSheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
   catSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 26 },
   catInlineWrap: {
-    gap: 6,
-    marginBottom: 6,
+    gap: 4,
+    marginBottom: 4,
   },
   catInlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.primary,
   },
   catInlineInput: {
     flex: 1,
-    height: 40,
-    backgroundColor: '#F6F8FC',
-    borderColor: '#DCE5F2',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    fontSize: 13.5,
-    color: '#111827',
-  },
-  catInlineSubmitBtn: {
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  catInlineSubmitText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  catInlineCloseBtn: {
-    width: 32,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: 36,
+    paddingHorizontal: 2,
+    paddingVertical: 0,
+    fontSize: 14.5,
+    color: colors.ink,
   },
   catInlineHint: {
     color: '#6B7280',
     fontSize: 11.5,
-    paddingHorizontal: 2,
+    paddingTop: 2,
   },
   catSheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
   catSheetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, borderRadius: 12, marginBottom: 4 },
