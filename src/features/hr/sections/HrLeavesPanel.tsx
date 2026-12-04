@@ -117,6 +117,21 @@ function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+function formatAttachmentLabel(rawName?: string, idx = 0): string {
+  const name = String(rawName ?? '').trim();
+  if (!name) return `Tệp đính kèm${idx > 0 ? ` ${idx + 1}` : ''}`;
+  // Strip leading timestamp / numeric id prefixes like "1796355801476_1779561138323361861_"
+  const stripped = name.replace(/^(?:\d{8,}[_-])+/, '');
+  const base = stripped.replace(/\.[^.]+$/, '');
+  const extMatch = name.match(/(\.[a-z0-9]{2,5})$/i);
+  const ext = extMatch ? extMatch[1].toLowerCase() : '';
+  // If what remains is still a long machine hash/id (mostly digits/hex/underscores), show a clean label
+  if (!base || base.length > 26 && /^[a-z0-9_-]+$/i.test(base) && /\d{6,}/.test(base)) {
+    return `Tệp đính kèm${idx > 0 ? ` ${idx + 1}` : ''}${ext}`;
+  }
+  return stripped || name;
+}
+
 export function HrLeavesPanel({
   companyCode,
   branchId,
@@ -666,28 +681,27 @@ export function HrLeavesPanel({
             const kindLabel = getKindLabel(app.requestKind);
             const typeLabel = getTypeLabel(app.type || app.leaveType || app.templateName);
 
+            const statusColor = isApproved ? '#059669' : isRejected ? '#DC2626' : '#D97706';
+            const statusText = isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt';
+
             return (
               <Card key={app.id} onPress={() => setDetailApp(app)} style={styles.card}>
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rowTitle}>
-                  {applicant}
-                </Text>
-
-                <Text style={styles.subMeta}>
-                  Trạng thái:{' '}
-                  <Text
-                    style={{
-                      color: isApproved ? '#16885A' : isRejected ? '#B91C1C' : '#B45309',
-                      fontWeight: '500',
-                    }}
-                  >
-                    {isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt'}
+                <View style={styles.headRow}>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.rowTitle, { flex: 1 }]}>
+                    {applicant}
                   </Text>
-                </Text>
+                  <View style={styles.statusInline}>
+                    <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                    <Text style={[styles.statusInlineText, { color: statusColor }]}>
+                      {statusText}
+                    </Text>
+                  </View>
+                </View>
 
                 <View style={styles.metaRow}>
-                  <CalendarDays size={13} color={colors.muted} />
+                  <CalendarDays size={13} strokeWidth={1.7} color="#94A3B8" />
                   <Text numberOfLines={1} style={styles.subMeta}>
-                    {formatViDate(app.startDate)} → {formatViDate(app.endDate)}
+                    {formatViDate(app.startDate)} – {formatViDate(app.endDate)}
                     {durationLabel ? ` · ${durationLabel}` : ''} · {kindLabel}
                     {typeLabel && typeLabel !== kindLabel && typeLabel !== 'Đơn khác'
                       ? ` (${typeLabel})`
@@ -696,15 +710,15 @@ export function HrLeavesPanel({
                 </View>
 
                 {app.reason ? (
-                  <Text numberOfLines={2} style={styles.muted}>
+                  <Text numberOfLines={2} style={styles.reasonText}>
                     {app.reason}
                   </Text>
                 ) : null}
 
                 {isRejected && app.rejectReason ? (
-                  <View style={styles.rejectBox}>
-                    <Text style={styles.rejectBoxText}>Lý do từ chối: {app.rejectReason}</Text>
-                  </View>
+                  <Text numberOfLines={2} style={styles.rejectInlineText}>
+                    Lý do từ chối: {app.rejectReason}
+                  </Text>
                 ) : null}
 
                 {attachments.length > 0 ? (
@@ -713,11 +727,11 @@ export function HrLeavesPanel({
                       <Pressable
                         key={idx}
                         onPress={() => void Linking.openURL(att.url)}
-                        style={styles.attachChip}
+                        style={({ pressed }) => [styles.attachLink, pressed && { opacity: 0.6 }]}
                       >
-                        <Paperclip size={11} color={colors.primary} />
+                        <Paperclip size={13} strokeWidth={1.7} color={colors.primary} />
                         <Text numberOfLines={1} style={styles.attachText}>
-                          {att.name || 'Xem tệp đính kèm'}
+                          {formatAttachmentLabel(att.name, idx)}
                         </Text>
                       </Pressable>
                     ))}
@@ -728,22 +742,30 @@ export function HrLeavesPanel({
                   <View style={styles.decideRow}>
                     <Pressable
                       disabled={decidingId === app.id}
-                      onPress={() => void onApprove(app)}
-                      style={[styles.approveBtn, decidingId === app.id && styles.disabled]}
-                    >
-                      <Check size={14} color={colors.white} />
-                      <Text style={styles.decideBtnText}>Phê duyệt</Text>
-                    </Pressable>
-                    <Pressable
-                      disabled={decidingId === app.id}
                       onPress={() => {
                         setRejectTarget(app);
                         setRejectReason('');
                       }}
-                      style={[styles.rejectBtn, decidingId === app.id && styles.disabled]}
+                      style={({ pressed }) => [
+                        styles.rejectBtn,
+                        decidingId === app.id && styles.disabled,
+                        pressed && { opacity: 0.7 },
+                      ]}
                     >
-                      <XCircle size={14} color={colors.white} />
-                      <Text style={styles.decideBtnText}>Từ chối</Text>
+                      <XCircle size={14} strokeWidth={1.8} color="#DC2626" />
+                      <Text style={styles.rejectBtnText}>Từ chối</Text>
+                    </Pressable>
+                    <Pressable
+                      disabled={decidingId === app.id}
+                      onPress={() => void onApprove(app)}
+                      style={({ pressed }) => [
+                        styles.approveBtn,
+                        decidingId === app.id && styles.disabled,
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Check size={14} strokeWidth={2} color="#059669" />
+                      <Text style={styles.approveBtnText}>Phê duyệt</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -1385,19 +1407,49 @@ const styles = StyleSheet.create({
   statusBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusApproved: { color: '#16885A', backgroundColor: '#E9F8F1' },
   statusRejected: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
-  rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusInlineText: { fontSize: 12, fontWeight: '500' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
-  subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400' },
+  reasonText: { color: '#334155', fontSize: 13.5, fontWeight: '400', lineHeight: 19 },
+  subMeta: { color: '#64748B', fontSize: 12, fontWeight: '400', flexShrink: 1 },
+  rejectInlineText: { color: '#DC2626', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   rejectBox: { backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: StyleSheet.hairlineWidth, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 7 },
   rejectBoxText: { color: '#B91C1C', fontSize: 12, fontWeight: '500' },
-  attachWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  attachWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 },
+  attachLink: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
   attachChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, maxWidth: '100%' },
-  attachText: { color: colors.primary, fontSize: 11, fontWeight: '500', flexShrink: 1 },
+  attachText: { color: colors.primary, fontSize: 12.5, fontWeight: '500', flexShrink: 1 },
   uploadBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F9FF', borderColor: '#9BC5FF', borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 11, paddingHorizontal: 12 },
   uploadBtnText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
-  decideRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  approveBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#16885A', minHeight: 38, borderRadius: 9 },
-  rejectBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#B91C1C', minHeight: 38, borderRadius: 9 },
+  decideRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  approveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 36,
+    borderRadius: 10,
+  },
+  approveBtnText: { color: '#059669', fontSize: 12.5, fontWeight: '600' },
+  rejectBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: colors.white,
+    borderColor: '#E2E8F0',
+    borderWidth: 1,
+    minHeight: 36,
+    borderRadius: 10,
+  },
+  rejectBtnText: { color: '#DC2626', fontSize: 12.5, fontWeight: '600' },
   decideBtnText: { color: colors.white, fontSize: 12, fontWeight: '600' },
 
   chip: { backgroundColor: colors.white, borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },

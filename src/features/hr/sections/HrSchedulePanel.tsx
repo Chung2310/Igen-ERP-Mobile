@@ -1352,6 +1352,7 @@ function AttendanceAndCalendarSection({
 // 2. CA LÀM VIỆC & PHÂN CA
 // =========================================================================
 function WorkShiftsSection({ branchId }: { branchId?: string }) {
+  const insets = useSafeAreaInsets();
   const [shifts, setShifts] = useState<HrWorkShift[]>([]);
   const [employees, setEmployees] = useState<HrShiftAssignmentEmployee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1372,6 +1373,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
 
   // Assignment
   const [assignShiftId, setAssignShiftId] = useState('');
+  const [assignSheetOpen, setAssignSheetOpen] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(() => getTodayKey());
   const [activeEffectiveDatePicker, setActiveEffectiveDatePicker] = useState<Date | null>(null);
   const [selectedEmpIds, setSelectedEmpIds] = useState<string[]>([]);
@@ -1379,7 +1381,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
   const [assigning, setAssigning] = useState(false);
 
   const shiftMap = useMemo(() => new Map(shifts.map((s) => [s._id, s])), [shifts]);
-  const selectedAssignShift = assignShiftId ? shiftMap.get(assignShiftId) : undefined;
+  const activeShifts = useMemo(() => shifts.filter((s) => s.isActive !== false), [shifts]);
   const filteredEmployees = useMemo(() => {
     const q = empSearch.trim().toLowerCase();
     if (!q) return employees;
@@ -1542,6 +1544,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
         branchId,
       );
       setSelectedEmpIds([]);
+      setAssignSheetOpen(false);
       Alert.alert('Thành công', `Đã phân ca cho ${selectedEmpIds.length} nhân viên.`);
       void load();
     } catch (err) {
@@ -1551,154 +1554,116 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
     }
   };
 
-  const getInitials = (label?: string) => {
-    const parts = (label || '?').trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) return '?';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  };
-
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
     <ScrollView
       contentContainerStyle={[
         styles.content,
-        { paddingBottom: selectedEmpIds.length > 0 ? 116 : 96 },
+        { paddingBottom: selectedEmpIds.length > 0 ? Math.max(insets.bottom, 14) + 84 : Math.max(insets.bottom, 14) + 82 },
       ]}
       showsVerticalScrollIndicator={false}
     >
-      <View style={[styles.headRow, { marginBottom: 10 }]}>
-        <Text style={styles.sectionTitle}>Danh sách ca làm việc ({shifts.length})</Text>
+      {/* Ca làm việc — compact horizontal monochrome strip */}
+      <View style={styles.shiftSectionHeader}>
+        <Text style={styles.shiftSectionTitle}>Ca làm việc</Text>
+        <Text style={styles.shiftSectionCount}>{shifts.length}</Text>
       </View>
 
       {loading ? (
-        <Card style={styles.stateCard}>
+        <View style={styles.shiftStripLoading}>
           <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        </View>
       ) : !shifts.length ? (
         <View style={styles.stateCard}>
           <IgenHrEmptyState message="Chưa có ca làm việc nào. Giờ chung của công ty vẫn đang áp dụng." />
         </View>
       ) : (
-        <View style={styles.list}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.shiftStripScroll}
+          contentContainerStyle={styles.shiftStripContent}
+        >
           {shifts.map((s) => (
-            <Card key={s._id} style={styles.shiftRowCard}>
-              <View style={styles.shiftRowInner}>
-                <View style={[styles.shiftAccentBar, { backgroundColor: s.color || colors.primary }]} />
-                <View style={styles.shiftRowBody}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>{s.name}</Text>
-                  <Text style={styles.subMeta} numberOfLines={1}>
-                    {s.code}
-                    {s.isDefault ? ' · Mặc định' : ''}
-                  </Text>
-                  <View style={styles.shiftMetaLine}>
-                    <View style={styles.shiftMetaItem}>
-                      <Clock3 size={13} color={colors.muted} strokeWidth={1.8} />
-                      <Text style={styles.shiftMetaText}>
-                        {s.startTime} – {s.endTime}
-                        {s.crossesMidnight ? ' (+1 ngày)' : ''}
-                      </Text>
-                    </View>
-                    <Text style={styles.shiftMetaDot}>·</Text>
-                    <View style={styles.shiftMetaItem}>
-                      <Users size={13} color={colors.muted} strokeWidth={1.8} />
-                      <Text style={styles.shiftMetaText}>{s.employeeCount || 0} nhân viên</Text>
-                    </View>
-                  </View>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Chỉnh sửa ${s.name}`}
-                  onPress={() => openEditor(s)}
-                  style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.7 }]}
-                >
-                  <Pencil size={14} color={colors.primary} />
-                </Pressable>
+            <Pressable
+              key={s._id}
+              accessibilityRole="button"
+              accessibilityLabel={`Chỉnh sửa ca ${s.name}`}
+              onPress={() => openEditor(s)}
+              style={({ pressed }) => [styles.shiftMiniCard, pressed && { opacity: 0.72 }]}
+            >
+              <View style={styles.shiftMiniCardTop}>
+                <Text style={styles.shiftMiniName} numberOfLines={1}>{s.name}</Text>
+                <Pencil size={12.5} color="#94A3B8" strokeWidth={1.8} />
               </View>
-            </Card>
+              <View style={styles.shiftMiniMeta}>
+                <Clock3 size={12} color="#94A3B8" strokeWidth={1.8} />
+                <Text style={styles.shiftMiniTime} numberOfLines={1}>
+                  {s.startTime} – {s.endTime}
+                  {s.crossesMidnight ? ' (+1)' : ''}
+                </Text>
+              </View>
+              <View style={styles.shiftMiniMeta}>
+                <Users size={12} color="#94A3B8" strokeWidth={1.8} />
+                <Text style={styles.shiftMiniFoot} numberOfLines={1}>
+                  {s.employeeCount || 0} người{s.isDefault ? ' · Mặc định' : ''}
+                </Text>
+              </View>
+            </Pressable>
           ))}
-        </View>
+        </ScrollView>
       )}
 
-      {/* Phân ca nhân viên */}
-      <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Phân ca nhân viên</Text>
-      <Card style={[styles.card, styles.shiftAssignCard]}>
-        <View style={{ gap: 6 }}>
-          <Text style={styles.shiftFieldLabel}>Chọn ca áp dụng</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {shifts
-              .filter((s) => s.isActive !== false)
-              .map((s) => {
-                const active = assignShiftId === s._id;
-                return (
-                  <Pressable
-                    key={s._id}
-                    onPress={() => setAssignShiftId(s._id)}
-                    style={[styles.shiftSelectChip, active && styles.shiftSelectChipActive]}
-                  >
-                    <View
-                      style={[
-                        styles.shiftChipDot,
-                        { backgroundColor: active ? colors.white : s.color || colors.primary },
-                      ]}
-                    />
-                    <Text style={[styles.shiftSelectChipText, active && styles.shiftSelectChipTextActive]}>
-                      {s.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-          </ScrollView>
-        </View>
+      {/* Phân ca nhân viên — clean search + plain text actions + minimal list */}
+      <View style={[styles.shiftSectionHeader, { marginTop: 18 }]}>
+        <Text style={styles.shiftSectionTitle}>Nhân sự</Text>
+        <Text style={styles.shiftSectionCount}>{filteredEmployees.length}</Text>
+      </View>
 
-        <View style={{ gap: 6 }}>
-          <Text style={styles.shiftFieldLabel}>Hiệu lực từ</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={openEffectiveDatePicker}
-            style={styles.pickerField}
-          >
-            <Text style={styles.pickerFieldText}>{formatViDate(effectiveFrom)}</Text>
-            <CalendarDays size={15} color={colors.primary} />
+      <View style={styles.shiftSearchWrap}>
+        <Search size={15} color="#94A3B8" />
+        <TextInput
+          value={empSearch}
+          onChangeText={setEmpSearch}
+          placeholder="Tìm theo tên, phòng ban..."
+          placeholderTextColor="#94A3B8"
+          style={styles.shiftSearchInput}
+        />
+        {empSearch ? (
+          <Pressable onPress={() => setEmpSearch('')} hitSlop={8}>
+            <X size={15} color="#94A3B8" />
           </Pressable>
-        </View>
+        ) : null}
+      </View>
 
-        <View style={styles.shiftSearchWrap}>
-          <Search size={15} color="#94A3B8" />
-          <TextInput
-            value={empSearch}
-            onChangeText={setEmpSearch}
-            placeholder="Tìm nhân viên theo tên, phòng ban..."
-            placeholderTextColor="#94A3B8"
-            style={styles.shiftSearchInput}
-          />
-          {empSearch ? (
-            <Pressable onPress={() => setEmpSearch('')} hitSlop={8}>
-              <X size={15} color="#94A3B8" />
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View style={styles.wrapRow}>
+      <View style={styles.shiftQuickBar}>
+        <View style={styles.shiftQuickLeft}>
           <Pressable
             onPress={() => setSelectedEmpIds(filteredEmployees.map((e) => e._id))}
-            style={styles.shiftActionChip}
+            hitSlop={6}
+            style={({ pressed }) => [pressed && { opacity: 0.55 }]}
           >
-            <Text style={styles.shiftActionChipText}>Chọn tất cả ({filteredEmployees.length})</Text>
+            <Text style={styles.shiftQuickText}>Chọn tất cả</Text>
           </Pressable>
+          <Text style={styles.shiftQuickSep}>·</Text>
           <Pressable
             onPress={() => setSelectedEmpIds(filteredEmployees.filter((e) => !e.assignment).map((e) => e._id))}
-            style={styles.shiftActionChip}
+            hitSlop={6}
+            style={({ pressed }) => [pressed && { opacity: 0.55 }]}
           >
-            <Text style={styles.shiftActionChipText}>Chưa có ca</Text>
+            <Text style={styles.shiftQuickText}>Chưa có ca</Text>
           </Pressable>
-          {selectedEmpIds.length > 0 ? (
-            <Pressable onPress={() => setSelectedEmpIds([])} style={[styles.shiftActionChip, styles.shiftClearChip]}>
-              <Text style={styles.shiftClearChipText}>Bỏ chọn ({selectedEmpIds.length})</Text>
-            </Pressable>
-          ) : null}
         </View>
-      </Card>
+        {selectedEmpIds.length > 0 ? (
+          <Pressable
+            onPress={() => setSelectedEmpIds([])}
+            hitSlop={6}
+            style={({ pressed }) => [pressed && { opacity: 0.55 }]}
+          >
+            <Text style={styles.shiftQuickClear}>Bỏ chọn</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       <View style={styles.list}>
         {filteredEmployees.map((emp) => {
@@ -1706,36 +1671,33 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
           const assignedShiftName = emp.assignment ? shiftMap.get(emp.assignment.shiftId)?.name : undefined;
           const displayName = emp.displayName || emp.email || 'Nhân viên';
           return (
-            <Card
+            <Pressable
               key={emp._id}
               onPress={() =>
                 setSelectedEmpIds((prev) =>
                   prev.includes(emp._id) ? prev.filter((id) => id !== emp._id) : [...prev, emp._id],
                 )
               }
-              style={[styles.listItem, checked && styles.shiftEmpRowSelected]}
+              style={({ pressed }) => [
+                styles.shiftEmpRow,
+                checked && styles.shiftEmpRowSelected,
+                pressed && { opacity: 0.78 },
+              ]}
             >
-              <View style={styles.shiftEmpRowInner}>
-                <View style={[styles.shiftEmpAvatar, checked && styles.shiftEmpAvatarSelected]}>
-                  <Text style={[styles.shiftEmpAvatarText, checked && styles.shiftEmpAvatarTextSelected]}>
-                    {getInitials(displayName)}
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={styles.shiftEmpName} numberOfLines={1}>{displayName}</Text>
+                <Text style={styles.shiftEmpSub} numberOfLines={1}>
+                  {emp.department || 'Chưa phân phòng'}
+                  {' · '}
+                  <Text style={assignedShiftName ? styles.shiftAssignedText : styles.shiftDefaultText}>
+                    {assignedShiftName || 'Ca mặc định'}
                   </Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>{displayName}</Text>
-                  <Text style={styles.subMeta} numberOfLines={1}>
-                    {emp.department || 'Chưa phân phòng'}
-                    {' · '}
-                    <Text style={assignedShiftName ? styles.shiftAssignedText : styles.shiftDefaultText}>
-                      {assignedShiftName || 'Ca mặc định'}
-                    </Text>
-                  </Text>
-                </View>
-                <View style={[styles.iosCheckbox, checked && styles.iosCheckboxChecked]}>
-                  {checked ? <Check size={13} color={colors.white} strokeWidth={2.6} /> : null}
-                </View>
+                </Text>
               </View>
-            </Card>
+              <View style={[styles.iosCheckbox, checked && styles.iosCheckboxChecked]}>
+                {checked ? <Check size={12.5} color={colors.white} strokeWidth={2.6} /> : null}
+              </View>
+            </Pressable>
           );
         })}
       </View>
@@ -1873,41 +1835,105 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
         </Modal>
       ) : null}
     </ScrollView>
-    {selectedEmpIds.length > 0 ? (
-      <View style={styles.stickyAssignBar}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.stickyAssignCount} numberOfLines={1}>
-            Đã chọn {selectedEmpIds.length} nhân viên
-          </Text>
-          <Text
-            style={[
-              styles.stickyAssignSub,
-              !selectedAssignShift && styles.stickyAssignSubWarn,
-            ]}
-            numberOfLines={1}
-          >
-            {selectedAssignShift
-              ? `Áp dụng: ${selectedAssignShift.name} · từ ${formatViDate(effectiveFrom)}`
-              : 'Chưa chọn ca áp dụng ở trên'}
-          </Text>
-        </View>
+
+    {/* Assign Shift Bottom Sheet */}
+    <Modal
+      visible={assignSheetOpen}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => setAssignSheetOpen(false)}
+    >
+      <Pressable style={styles.assignSheetBackdrop} onPress={() => setAssignSheetOpen(false)}>
         <Pressable
-          disabled={assigning || !assignShiftId}
-          onPress={() => void onAssign()}
-          style={({ pressed }) => [
-            styles.stickyAssignBtn,
-            (assigning || !assignShiftId) && styles.stickyAssignBtnDisabled,
-            pressed && !assigning && assignShiftId && { opacity: 0.85 },
-          ]}
+          style={[styles.assignSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+          onPress={() => {}}
         >
-          <Text
-            style={[
-              styles.stickyAssignBtnText,
-              (assigning || !assignShiftId) && styles.stickyAssignBtnTextDisabled,
+          <View style={styles.assignSheetHandle} />
+          <View style={styles.assignSheetHeader}>
+            <Text style={styles.assignSheetTitle}>
+              Phân ca ({selectedEmpIds.length} nhân viên)
+            </Text>
+            <Pressable onPress={() => setAssignSheetOpen(false)} hitSlop={8}>
+              <X size={18} color="#64748B" />
+            </Pressable>
+          </View>
+
+          <Text style={styles.assignSheetLabel}>Chọn ca làm việc</Text>
+          <ScrollView style={{ maxHeight: 240 }} showsVerticalScrollIndicator={false}>
+            {activeShifts.map((s) => {
+              const selected = assignShiftId === s._id;
+              return (
+                <Pressable
+                  key={s._id}
+                  onPress={() => setAssignShiftId(s._id)}
+                  style={[styles.assignSheetRow, selected && styles.assignSheetRowActive]}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.assignSheetRowTitle, selected && styles.assignSheetRowTitleActive]} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={styles.assignSheetRowSub} numberOfLines={1}>
+                      {s.startTime} – {s.endTime}
+                      {s.crossesMidnight ? ' (+1 ngày)' : ''}
+                      {s.isDefault ? ' · Mặc định' : ''}
+                    </Text>
+                  </View>
+                  {selected ? <Check size={18} color={colors.primary} strokeWidth={2.2} /> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={openEffectiveDatePicker}
+            style={styles.assignSheetDateRow}
+          >
+            <Text style={styles.assignSheetDateLabel}>Hiệu lực từ</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.assignSheetDateValue}>{formatViDate(effectiveFrom)}</Text>
+              <CalendarDays size={15} color="#64748B" />
+            </View>
+          </Pressable>
+
+          <Pressable
+            disabled={assigning || !assignShiftId}
+            onPress={() => void onAssign()}
+            style={({ pressed }) => [
+              styles.assignSheetSubmit,
+              (assigning || !assignShiftId) && styles.stickyAssignBtnDisabled,
+              pressed && !assigning && assignShiftId && { opacity: 0.85 },
             ]}
           >
-            {assigning ? 'Đang gán...' : 'Gán ca'}
-          </Text>
+            <Text
+              style={[
+                styles.assignSheetSubmitText,
+                (assigning || !assignShiftId) && styles.stickyAssignBtnTextDisabled,
+              ]}
+            >
+              {assigning ? 'Đang phân ca...' : 'Xác nhận phân ca'}
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+
+    {selectedEmpIds.length > 0 ? (
+      <View style={[styles.dockedAssignBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <Text style={styles.dockedAssignCount} numberOfLines={1}>
+          Đã chọn {selectedEmpIds.length} nhân viên
+        </Text>
+        <Pressable
+          onPress={() => {
+            if (!assignShiftId && activeShifts.length > 0) {
+              setAssignShiftId(activeShifts[0]._id);
+            }
+            setAssignSheetOpen(true);
+          }}
+          style={({ pressed }) => [styles.stickyAssignBtn, pressed && { opacity: 0.85 }]}
+        >
+          <Text style={styles.stickyAssignBtnText}>Chọn ca & Gán</Text>
         </Pressable>
       </View>
     ) : (
@@ -3158,81 +3184,74 @@ const styles = StyleSheet.create({
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   disabled: { opacity: 0.45 },
 
-  // Shifts UI polish
-  shiftRowCard: {
-    backgroundColor: colors.white,
-    borderRadius: 0,
-    borderWidth: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#EEF2F7',
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 0,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
+  // Shifts UI — minimal Apple-grade layout
+  shiftSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginBottom: 10,
   },
-  shiftRowInner: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  shiftAccentBar: { width: 3.5, alignSelf: 'stretch', borderRadius: 2, minHeight: 44 },
-  shiftRowBody: { flex: 1, minWidth: 0, gap: 3 },
-  shiftMetaLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  shiftMetaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  shiftMetaText: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
-  shiftMetaDot: { color: '#CBD5E1', fontSize: 12 },
-  shiftAssignCard: { gap: 12, marginBottom: 12, borderRadius: 14, padding: 14 },
-  shiftFieldLabel: { color: '#374151', fontSize: 12.5, fontWeight: '500' },
-  shiftSelectChip: {
+  shiftSectionTitle: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
+  shiftSectionCount: { color: '#94A3B8', fontSize: 13, fontWeight: '500' },
+  shiftStripLoading: { paddingVertical: 20, alignItems: 'center' },
+  shiftStripScroll: { marginHorizontal: -14 },
+  shiftStripContent: { paddingHorizontal: 14, gap: 10 },
+  shiftMiniCard: {
+    width: 158,
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E6ECF5',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    gap: 5,
+  },
+  shiftMiniCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 6,
-    backgroundColor: '#F8FAFC',
-    borderColor: '#CBD5E1',
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 99,
+    marginBottom: 2,
   },
-  shiftSelectChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  shiftChipDot: { width: 7, height: 7, borderRadius: 4 },
-  shiftSelectChipText: { color: '#334155', fontSize: 12.5, fontWeight: '500' },
-  shiftSelectChipTextActive: { color: colors.white, fontWeight: '600' },
+  shiftMiniName: { color: '#0F172A', fontSize: 14, fontWeight: '600', flex: 1 },
+  shiftMiniMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  shiftMiniTime: { color: '#475569', fontSize: 12, fontWeight: '400', flex: 1 },
+  shiftMiniFoot: { color: '#64748B', fontSize: 11.5, fontWeight: '400', flex: 1 },
   shiftSearchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F6F8FC',
-    borderColor: '#DCE5F2',
-    borderWidth: 1,
-    borderRadius: 99,
-    paddingHorizontal: 13,
+    backgroundColor: '#F4F6FA',
+    borderRadius: 12,
+    paddingHorizontal: 12,
     height: 40,
   },
-  shiftSearchInput: { flex: 1, fontSize: 13.5, color: '#111827', paddingVertical: 0 },
-  shiftActionChip: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#DCE5F2',
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 99,
-  },
-  shiftActionChipText: { color: '#334155', fontSize: 12, fontWeight: '500' },
-  shiftClearChip: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
-  shiftClearChipText: { color: '#DC2626', fontSize: 12, fontWeight: '500' },
-  shiftEmpRowSelected: { backgroundColor: '#F0F7FF' },
-  shiftEmpRowInner: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  shiftEmpAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F1F5F9',
+  shiftSearchInput: { flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 0 },
+  shiftQuickBar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 2,
   },
-  shiftEmpAvatarSelected: { backgroundColor: '#DBEAFE' },
-  shiftEmpAvatarText: { color: '#475569', fontSize: 12.5, fontWeight: '600' },
-  shiftEmpAvatarTextSelected: { color: colors.primary },
-  shiftAssignedText: { color: colors.primary, fontWeight: '500' },
+  shiftQuickLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  shiftQuickText: { color: '#475569', fontSize: 12.5, fontWeight: '500' },
+  shiftQuickSep: { color: '#CBD5E1', fontSize: 12.5 },
+  shiftQuickClear: { color: '#DC2626', fontSize: 12.5, fontWeight: '500' },
+  shiftEmpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#F1F5F9',
+  },
+  shiftEmpRowSelected: { backgroundColor: '#F5F9FF' },
+  shiftEmpName: { color: '#0F172A', fontSize: 14.5, fontWeight: '500' },
+  shiftEmpSub: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
+  shiftAssignedText: { color: '#334155', fontWeight: '500' },
   shiftDefaultText: { color: '#94A3B8', fontWeight: '400' },
   iosCheckbox: {
     width: 22,
@@ -3245,40 +3264,95 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iosCheckboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
-  stickyAssignBar: {
+  dockedAssignBar: {
     position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 14,
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
     backgroundColor: colors.white,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#DCE5F2',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
-  stickyAssignCount: { color: '#0F172A', fontSize: 13.5, fontWeight: '600' },
-  stickyAssignSub: { color: '#64748B', fontSize: 11.5, marginTop: 1 },
-  stickyAssignSubWarn: { color: '#D97706' },
+  dockedAssignCount: { color: '#0F172A', fontSize: 14, fontWeight: '600', flex: 1 },
   stickyAssignBtn: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     minHeight: 40,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stickyAssignBtnDisabled: { backgroundColor: '#E2E8F0' },
-  stickyAssignBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
+  stickyAssignBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   stickyAssignBtnTextDisabled: { color: '#64748B' },
+  assignSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  assignSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  assignSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  assignSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  assignSheetTitle: { color: '#0F172A', fontSize: 16, fontWeight: '600' },
+  assignSheetLabel: { color: '#64748B', fontSize: 12, fontWeight: '500', marginBottom: 6 },
+  assignSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  assignSheetRowActive: { backgroundColor: '#F5F9FF' },
+  assignSheetRowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '500' },
+  assignSheetRowTitleActive: { color: colors.primary, fontWeight: '600' },
+  assignSheetRowSub: { color: '#64748B', fontSize: 12, marginTop: 1 },
+  assignSheetDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    marginTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#EEF2F7',
+  },
+  assignSheetDateLabel: { color: '#475569', fontSize: 13.5, fontWeight: '500' },
+  assignSheetDateValue: { color: '#0F172A', fontSize: 14, fontWeight: '500' },
+  assignSheetSubmit: {
+    backgroundColor: colors.primary,
+    minHeight: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  assignSheetSubmitText: { color: colors.white, fontSize: 14.5, fontWeight: '600' },
   holidayYearBar: {
     flexDirection: 'row',
     alignItems: 'center',
