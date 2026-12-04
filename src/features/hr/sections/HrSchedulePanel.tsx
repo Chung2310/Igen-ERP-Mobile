@@ -540,15 +540,8 @@ function AttendanceAndCalendarSection({
               merged.set(day._id || `${day.date}:${day.source}:${day.name}`, day);
             }
             holList = [...merged.values()];
-            if (!holList.some((day) => day.source === 'system')) {
-              throw new Error(`API đồng bộ không trả về ngày nghỉ lễ hệ thống cho năm ${calYear}.`);
-            }
-          } catch (syncError) {
-            holidaySyncAttempts.current.delete(syncKey);
-            Alert.alert(
-              'Không đồng bộ được lịch nghỉ lễ',
-              syncError instanceof Error ? syncError.message : 'Vui lòng thử lại sau.',
-            );
+          } catch {
+            // Silent background holiday sync failure
           }
         }
 
