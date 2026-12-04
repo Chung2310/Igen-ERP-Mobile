@@ -143,6 +143,14 @@ const emptyDraft = () => ({
 });
 type Draft = ReturnType<typeof emptyDraft>;
 
+type EntityDetailTarget =
+  | { kind: 'course'; item: CourseRecord }
+  | { kind: 'exam'; item: ExamRecord }
+  | { kind: 'payment'; item: PaymentRecord }
+  | { kind: 'notification'; item: StudentNotification }
+  | { kind: 'resource'; item: StudentResource }
+  | { kind: 'roadmap'; item: RoadmapRecord };
+
 export function StudentManagementScreen(_props: FeatureScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, activeBranchId, setActiveBranchId } = useAuth();
@@ -213,6 +221,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const [pickerSearch, setPickerSearch] = useState('');
 
   const [studentDetail, setStudentDetail] = useState<StudentRecord | null>(null);
+  const [entityDetail, setEntityDetail] = useState<EntityDetailTarget | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [installments, setInstallments] = useState<InstallmentRecord[]>([]);
   const [learningHistory, setLearningHistory] = useState<StudentLearningHistory | null>(null);
@@ -1218,7 +1227,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       {area === 'students' && canManage ? <StudentDataTransfer students={visibleStudents} batches={batches} scope={scope} onImported={() => { void load(true); }} /> : null}
       {error ? <LoadState title="Chưa có dữ liệu để hiển thị" detail="Đã mở thông báo lỗi. Hãy thử tải lại sau khi đóng thông báo." onRetry={() => void load()} /> : loading ? <LoadState title="Đang tải dữ liệu" detail={`Đang kết nối danh mục ${navLabel.toLocaleLowerCase('vi')} với IGen-ERP…`} busy /> : <>
       {renderArea(area, { students: area === 'fees' ? visibleFeeStudents : visibleStudents, courses: visibleCourses, batches: visibleBatches, allBatches: batches, exams: visibleExams, quality: visibleQuality, payments: visiblePayments, notifications: visibleNotifications, resources: visibleResources, roadmaps: visibleRoadmaps, waitlist: visibleWaitlist, enrollments: visibleEnrollments }, {
-        canManage, visibleCount, scheduleDate: dateFromFilter || today(), openStudentDetail, openStudentPayment, openEdit, updateRoadmap: (id, input) => updateLearningRoadmap(id, input, scope), toggleResourceMaintenance: (item) => void toggleResourceMaintenance(item), confirmDelete, deleteStudentRecord: (id) => deleteStudent(id, scope), deleteCourseRecord: (id) => deleteCourse(id, scope), deleteBatchRecord: (id) => deleteBatch(id, scope), deleteExamRecord: (id) => deleteExam(id, scope), deleteResourceRecord: (id) => deleteStudentResource(id, scope), openBatchDetail: (item) => setViewingBatch(item), openBatchManager, openBatchProgression, openAttendance, openBatchHistory: (item) => setHistoryBatch(item), openBatchAssignments: (item) => setAssignmentsBatch(item), setQualityDetail: openQualityReview, openExamAssignment, openExamScores,
+        canManage, visibleCount, scheduleDate: dateFromFilter || today(), openStudentDetail, openEntityDetail: setEntityDetail, openStudentPayment, openEdit, updateRoadmap: (id, input) => updateLearningRoadmap(id, input, scope), toggleResourceMaintenance: (item) => void toggleResourceMaintenance(item), confirmDelete, deleteStudentRecord: (id) => deleteStudent(id, scope), deleteCourseRecord: (id) => deleteCourse(id, scope), deleteBatchRecord: (id) => deleteBatch(id, scope), deleteExamRecord: (id) => deleteExam(id, scope), deleteResourceRecord: (id) => deleteStudentResource(id, scope), openBatchDetail: (item) => setViewingBatch(item), openBatchManager, openBatchProgression, openAttendance, openBatchHistory: (item) => setHistoryBatch(item), openBatchAssignments: (item) => setAssignmentsBatch(item), setQualityDetail: openQualityReview, openExamAssignment, openExamScores,
         setEnrollmentAction: (batch, enrollment, student) => { setEnrollmentAction({ batch, enrollment, student }); setDraft((current) => ({ ...current, reason: enrollment.suspensionReason || '', expectedReturnAt: enrollment.expectedReturnAt || '', targetBatchId: '' })); }, openBooking: (resource) => { setBookingResource(resource); setDraft((current) => ({ ...current, purpose: '', by: user?.displayName || '', bookingDate: today(), startTime: '09:00', endTime: '10:00' })); },
         deleteNotification: (item) => confirmDelete('thông báo', () => deleteStudentNotification(String(item.id || item._id), scope)), markNotificationInstallmentPaid, deletePayment: (item) => confirmDelete('giao dịch thu học phí', () => deletePayment(String(item.id || item._id), scope)),
         placeWaitlistRow, cancelBooking: (resource, bookingId) => confirmDelete('lịch sử sử dụng', () => deleteResourceBooking(resource.id, bookingId, scope)), load,
@@ -1306,6 +1315,16 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
         studentDetail && canManage
           ? ([
               {
+                key: 'payment',
+                label: 'Ghi nhận thu học phí',
+                icon: <Banknote size={17} color={colors.primary} />,
+                onPress: () => {
+                  const target = studentDetail;
+                  setStudentDetail(null);
+                  openStudentPayment(target);
+                },
+              },
+              {
                 key: 'edit',
                 label: 'Sửa hồ sơ',
                 icon: <Pencil size={17} color={colors.primary} />,
@@ -1364,6 +1383,208 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
           {!learningHistory.entries?.length ? <Text style={styles.emptyHint}>Chưa có lịch sử lớp học.</Text> : null}
         </> : null}
       </View> : null}
+    </FullScreenFormModal>
+
+    <FullScreenFormModal
+      visible={Boolean(entityDetail)}
+      title={
+        !entityDetail
+          ? 'Chi tiết'
+          : entityDetail.kind === 'course'
+            ? 'Chi tiết khóa học'
+            : entityDetail.kind === 'exam'
+              ? 'Chi tiết kỳ thi'
+              : entityDetail.kind === 'payment'
+                ? 'Chi tiết giao dịch học phí'
+                : entityDetail.kind === 'notification'
+                  ? 'Chi tiết thông báo'
+                  : entityDetail.kind === 'roadmap'
+                    ? 'Chi tiết lộ trình'
+                    : area === 'classrooms'
+                      ? 'Chi tiết phòng học'
+                      : 'Chi tiết thiết bị'
+      }
+      onClose={() => setEntityDetail(null)}
+      menuItems={(() => {
+        if (!entityDetail || !canManage) return undefined;
+        const items: FullScreenHeaderMenuItem[] = [];
+        if (entityDetail.kind === 'course') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa khóa học', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'delete', label: 'Xóa khóa học', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('khóa học', () => deleteCourse(item.id, scope)); } },
+          );
+        } else if (entityDetail.kind === 'exam') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa kỳ thi', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'delete', label: 'Xóa kỳ thi', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('kỳ thi', () => deleteExam(item.id, scope)); } },
+          );
+        } else if (entityDetail.kind === 'payment') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa giao dịch', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'delete', label: 'Xóa giao dịch', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('giao dịch thu học phí', () => deletePayment(String(item.id || item._id), scope)); } },
+          );
+        } else if (entityDetail.kind === 'notification') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'delete', label: 'Xóa lịch sử', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('thông báo', () => deleteStudentNotification(String(item.id || item._id), scope)); } },
+          );
+        } else if (entityDetail.kind === 'resource') {
+          const item = entityDetail.item;
+          const label = area === 'classrooms' ? 'phòng học' : 'thiết bị';
+          items.push(
+            { key: 'edit', label: `Sửa ${label}`, icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'maint', label: item.status === 'MAINTENANCE' ? 'Chuyển sẵn sàng' : 'Chuyển bảo trì', icon: <RefreshCw size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); void toggleResourceMaintenance(item); } },
+            { key: 'delete', label: `Xóa ${label}`, icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete(label, () => deleteStudentResource(item.id, scope)); } },
+          );
+        } else if (entityDetail.kind === 'roadmap') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa lộ trình', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'toggle', label: item.status === 'active' ? 'Tạm dừng lộ trình' : 'Kích hoạt lộ trình', icon: <PauseCircle size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); void updateLearningRoadmap(String(item.id || item._id), { status: item.status === 'active' ? 'inactive' : 'active' }, scope).then(() => load(true)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.')); } },
+          );
+        }
+        return items.length ? items : undefined;
+      })()}
+    >
+      {entityDetail ? (
+        <View style={{ paddingBottom: 24 }}>
+          {entityDetail.kind === 'course' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin khóa học" />
+              <Detail label="Mã khóa học" value={entityDetail.item.code || '—'} />
+              <Detail label="Tên khóa học" value={entityDetail.item.title || '—'} />
+              <Detail label="Danh mục" value={entityDetail.item.category || '—'} />
+              <Detail label="Thời lượng" value={entityDetail.item.duration || '—'} />
+              <Detail label="Học phí" value={entityDetail.item.fee ? money(String(entityDetail.item.fee).replace(/\D/g, '')) : 'Miễn phí'} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status || 'Hoạt động'} />
+              </View>
+            </>
+          ) : entityDetail.kind === 'exam' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin kỳ thi" />
+              <Detail label="Tên kỳ thi" value={entityDetail.item.name || '—'} />
+              <Detail label="Lớp học" value={entityDetail.item.batchCode || 'Chưa gắn lớp'} />
+              <Detail label="Ngày thi" value={entityDetail.item.officialDate || entityDetail.item.tentativeDate || '—'} />
+              <Detail label="Địa điểm" value={entityDetail.item.location || '—'} />
+              <Detail label="Thí sinh" value={`${entityDetail.item.studentCount || 0} thí sinh`} />
+              <Detail label="Thang điểm" value={`${entityDetail.item.passScore ?? '—'} / ${entityDetail.item.maxScore || 100}`} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status || 'Sắp diễn ra'} />
+              </View>
+              {canManage ? (
+                <>
+                  <HrFormSectionTitle title="Tác vụ kỳ thi" style={{ marginTop: 18 }} />
+                  <View style={styles.twoColumns}>
+                    <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); void openExamAssignment(target); }} style={[styles.saveButton, { flex: 1, gap: 6 }]}>
+                      <UsersRound size={14} color={colors.white} />
+                      <Text style={styles.saveText}>Xếp thí sinh</Text>
+                    </Pressable>
+                    <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); openExamScores(target); }} style={[styles.secondaryWide, { flex: 1, marginVertical: 0 }]}>
+                      <ClipboardCheck size={14} color={colors.primary} />
+                      <Text style={styles.secondaryWideText}>Nhập điểm</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : null}
+            </>
+          ) : entityDetail.kind === 'payment' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin giao dịch" />
+              <Detail label="Học viên" value={entityDetail.item.studentName || students.find((student) => student.id === entityDetail.item.studentId)?.fullName || 'Học viên'} />
+              <Detail label="Số tiền" value={money(entityDetail.item.amount)} />
+              <Detail label="Ngày thu" value={entityDetail.item.date || entityDetail.item.paidOn || '—'} />
+              <Detail label="Phương thức" value={entityDetail.item.method || '—'} />
+              {entityDetail.item.note ? <Detail label="Ghi chú" value={entityDetail.item.note} /> : null}
+            </>
+          ) : entityDetail.kind === 'notification' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin thông báo" />
+              <Detail label="Tiêu đề" value={entityDetail.item.title || '—'} />
+              <Detail label="Nhóm nhận" value={`${entityDetail.item.recipients || '—'} (${entityDetail.item.recipientCount || 0})`} />
+              <Detail label="Ngày gửi" value={entityDetail.item.createdAt ? new Date(entityDetail.item.createdAt).toLocaleDateString('vi-VN') : '—'} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status || '—'} />
+              </View>
+              {entityDetail.item.content ? (
+                <>
+                  <HrFormSectionTitle title="Nội dung" style={{ marginTop: 18 }} />
+                  <Text style={styles.helperText}>{entityDetail.item.content}</Text>
+                </>
+              ) : null}
+              {canManage && entityDetail.item.installmentPlan && entityDetail.item.studentIds?.length ? (
+                <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); markNotificationInstallmentPaid(target); }} style={[styles.saveButton, { marginTop: 16, gap: 6 }]}>
+                  <Check size={15} color={colors.white} />
+                  <Text style={styles.saveText}>Đánh dấu đã thu học phí</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : entityDetail.kind === 'resource' ? (
+            <>
+              <HrFormSectionTitle title={area === 'classrooms' ? 'Thông tin phòng học' : 'Thông tin thiết bị'} />
+              <Detail label="Tên" value={entityDetail.item.name || '—'} />
+              <Detail label="Mã định danh" value={entityDetail.item.identifier || '—'} />
+              <Detail label="Phân loại" value={entityDetail.item.type || '—'} />
+              <Detail label="Sức chứa / SL" value={String(entityDetail.item.capacity ?? '—')} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={resourceStatusLabel(entityDetail.item.status)} />
+              </View>
+              <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); setBookingResource(target); setDraft((current) => ({ ...current, purpose: '', by: user?.displayName || '', bookingDate: today(), startTime: '09:00', endTime: '10:00' })); }} style={[styles.saveButton, { marginTop: 14, gap: 6 }]}>
+                <CalendarDays size={15} color={colors.white} />
+                <Text style={styles.saveText}>Đặt lịch sử dụng</Text>
+              </Pressable>
+              <HrFormSectionTitle title={`Lịch đặt (${entityDetail.item.bookings?.length || 0})`} style={{ marginTop: 18 }} />
+              {(entityDetail.item.bookings || []).map((booking, idx) => (
+                <View key={booking.id || idx} style={styles.installmentRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>{booking.purpose || 'Đặt lịch'}</Text>
+                    <Text style={styles.optionDetail}>{booking.date || '—'} · {booking.startTime || ''}–{booking.endTime || ''}{booking.by ? ` · ${booking.by}` : ''}</Text>
+                  </View>
+                  {canManage && booking.id ? (
+                    <Pressable onPress={() => { const target = entityDetail.item; const bId = booking.id!; setEntityDetail(null); confirmDelete('lịch sử sử dụng', () => deleteResourceBooking(target.id, bId, scope)); }} style={[styles.miniAction, { backgroundColor: '#FEF2F2' }]}>
+                      <X size={13} color="#DC2626" />
+                      <Text style={[styles.miniActionText, { color: '#DC2626' }]}>Hủy</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+              {!entityDetail.item.bookings?.length ? <Text style={styles.emptyHint}>Chưa có lịch sử dụng nào.</Text> : null}
+            </>
+          ) : (
+            <>
+              <HrFormSectionTitle title="Thông tin lộ trình" />
+              <Detail label="Mã lộ trình" value={entityDetail.item.code || '—'} />
+              <Detail label="Tên lộ trình" value={entityDetail.item.name || '—'} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng'} />
+              </View>
+              {entityDetail.item.description ? <Detail label="Mô tả" value={entityDetail.item.description} /> : null}
+              <HrFormSectionTitle title={`Các chặng khóa học (${(entityDetail.item.steps || []).length})`} style={{ marginTop: 18 }} />
+              {(entityDetail.item.steps || []).map((step, idx) => {
+                const course = courses.find((c) => c.id === String(step.courseId || ''));
+                return (
+                  <View key={`${step.courseId || idx}`} style={styles.installmentRow}>
+                    <Text style={styles.roadmapStepNumber}>{idx + 1}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.optionTitle}>{course ? `${course.code} · ${course.title}` : String(step.courseId || 'Chặng khóa học')}</Text>
+                      {course?.duration ? <Text style={styles.optionDetail}>{course.duration}</Text> : null}
+                    </View>
+                  </View>
+                );
+              })}
+              {!(entityDetail.item.steps || []).length ? <Text style={styles.emptyHint}>Chưa có chặng khóa học nào.</Text> : null}
+            </>
+          )}
+        </View>
+      ) : null}
     </FullScreenFormModal>
 
     <FullScreenFormModal
@@ -1740,7 +1961,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
 type Lists = { students: StudentRecord[]; courses: CourseRecord[]; batches: BatchRecord[]; allBatches?: BatchRecord[]; exams: ExamRecord[]; quality: QualityRow[]; payments: PaymentRecord[]; notifications: StudentNotification[]; resources: StudentResource[]; roadmaps: RoadmapRecord[]; waitlist: WaitlistRecord[]; enrollments: EnrolledRecord[] };
 type Actions = {
-  canManage: boolean; visibleCount: number; scheduleDate: string; openStudentDetail: (item: StudentRecord) => void; openStudentPayment: (item: StudentRecord) => void; openEdit: (item: StudentRecord | CourseRecord | BatchRecord | ExamRecord | StudentResource | PaymentRecord | RoadmapRecord) => void; updateRoadmap: (id: string, input: Record<string, unknown>) => Promise<unknown>; toggleResourceMaintenance: (item: StudentResource) => void; confirmDelete: (label: string, action: () => Promise<unknown>) => void;
+  canManage: boolean; visibleCount: number; scheduleDate: string; openStudentDetail: (item: StudentRecord) => void; openEntityDetail: (target: EntityDetailTarget) => void; openStudentPayment: (item: StudentRecord) => void; openEdit: (item: StudentRecord | CourseRecord | BatchRecord | ExamRecord | StudentResource | PaymentRecord | RoadmapRecord) => void; updateRoadmap: (id: string, input: Record<string, unknown>) => Promise<unknown>; toggleResourceMaintenance: (item: StudentResource) => void; confirmDelete: (label: string, action: () => Promise<unknown>) => void;
   deleteStudentRecord: (id: string) => Promise<unknown>; deleteCourseRecord: (id: string) => Promise<unknown>; deleteBatchRecord: (id: string) => Promise<unknown>; deleteExamRecord: (id: string) => Promise<unknown>; deleteResourceRecord: (id: string) => Promise<unknown>;
   openBatchDetail: (item: BatchRecord) => void; openBatchManager: (item: BatchRecord) => void; openBatchProgression: (item: BatchRecord) => void; openAttendance: (item: BatchRecord) => void; openBatchHistory: (item: BatchRecord) => void; openBatchAssignments: (item: BatchRecord) => void; setQualityDetail: (item: QualityRow) => void; openExamAssignment: (item: ExamRecord) => void; openExamScores: (item: ExamRecord) => void;
   setEnrollmentAction: (batch: BatchRecord, enrollment: EnrolledRecord, student?: StudentRecord) => void; openBooking: (item: StudentResource) => void;
@@ -1780,11 +2001,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.category} · ${item.duration}${item.fee ? ` · ${money(String(item.fee).replace(/\D/g, ''))}` : ''}`}
         badge={item.status || 'Hoạt động'}
         details={[]}
-        onPress={canManage ? () => actions.openEdit(item) : undefined}
-        iconActions={canManage ? [
-          { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-          { label: 'Xóa', Icon: Trash2, onPress: () => actions.confirmDelete('khóa học', () => actions.deleteCourseRecord(item.id)), danger: true },
-        ] : []}
+        onPress={() => actions.openEntityDetail({ kind: 'course', item })}
       />
     )))}{empty(lists.courses, 'Chưa có khóa học.')}</View>;
   }
@@ -1831,14 +2048,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.batchCode || 'Chưa có lớp'} · ${item.officialDate || item.tentativeDate || '—'} · ${item.studentCount || 0} TS`}
         badge={item.status}
         details={[]}
-        iconActions={canManage ? [
-          { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-          { label: 'Xóa', Icon: Trash2, onPress: () => actions.confirmDelete('kỳ thi', () => actions.deleteExamRecord(item.id)), danger: true },
-        ] : []}
-        actions={canManage ? [
-          { label: 'Xếp thí sinh', Icon: UsersRound, onPress: () => actions.openExamAssignment(item), primary: true },
-          { label: 'Nhập điểm', Icon: ClipboardCheck, onPress: () => actions.openExamScores(item) },
-        ] : []}
+        onPress={() => actions.openEntityDetail({ kind: 'exam', item })}
       />
     )))}{empty(lists.exams, 'Chưa có kỳ thi.')}</View>;
   }
@@ -1857,7 +2067,6 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
           badge={studentDue(student) > 0 ? 'Còn nợ' : studentFee(student) > 0 ? 'Đã hoàn thành' : 'Miễn phí'}
           details={[]}
           onPress={() => actions.openStudentDetail(student)}
-          iconActions={canManage ? [{ label: 'Ghi nhận thu', Icon: Banknote, onPress: () => actions.openStudentPayment(student) }] : []}
         />
       )))}
       {empty(lists.students, 'Chưa có học viên phù hợp với bộ lọc học phí.')}
@@ -1869,11 +2078,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
           title={item.studentName || lists.students.find((student) => student.id === item.studentId)?.fullName || 'Học viên'}
           subtitle={`${money(item.amount)} · ${item.date || item.paidOn || '—'} · ${item.method || '—'}`}
           details={[]}
-          onPress={canManage ? () => actions.openEdit(item) : undefined}
-          iconActions={canManage ? [
-            { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-            { label: 'Xóa', Icon: Trash2, onPress: () => actions.deletePayment(item), danger: true },
-          ] : []}
+          onPress={() => actions.openEntityDetail({ kind: 'payment', item })}
         />
       )))}
       {empty(lists.payments, 'Chưa có giao dịch học phí.')}
@@ -1889,8 +2094,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.recipients || '—'} (${item.recipientCount || 0}) · ${item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN') : '—'}`}
         badge={item.status || '—'}
         details={[]}
-        iconActions={canManage ? [{ label: 'Xóa lịch sử', Icon: Trash2, onPress: () => actions.deleteNotification(item), danger: true }] : []}
-        actions={canManage && item.installmentPlan && item.studentIds?.length ? [{ label: 'Đánh dấu đã thu', Icon: Check, onPress: () => actions.markNotificationInstallmentPaid(item), primary: true }] : []}
+        onPress={() => actions.openEntityDetail({ kind: 'notification', item })}
       />
     )))}{empty(lists.notifications, 'Chưa có lịch sử gửi thông báo.')}</View>;
   }
@@ -1904,15 +2108,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.type} · SC ${item.capacity} · ${item.bookings?.length || 0} lịch đặt`}
         badge={resourceStatusLabel(item.status)}
         details={[]}
-        iconActions={canManage ? [
-          { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-          { label: 'Xóa', Icon: Trash2, onPress: () => actions.confirmDelete(area === 'classrooms' ? 'phòng học' : 'thiết bị', () => actions.deleteResourceRecord(item.id)), danger: true },
-        ] : []}
-        actions={[
-          { label: 'Đặt lịch', Icon: CalendarDays, onPress: () => actions.openBooking(item), primary: true },
-          ...(canManage ? [{ label: item.status === 'MAINTENANCE' ? 'Sẵn sàng' : 'Bảo trì', Icon: RefreshCw, onPress: () => actions.toggleResourceMaintenance(item) }] : []),
-          ...(canManage && item.bookings?.[0]?.id ? [{ label: 'Hủy lịch', Icon: X, onPress: () => actions.cancelBooking(item, item.bookings![0].id!) }] : []),
-        ]}
+        onPress={() => actions.openEntityDetail({ kind: 'resource', item })}
       />
     )))}{empty(lists.resources, area === 'classrooms' ? 'Chưa có phòng học.' : 'Chưa có thiết bị.')}</View>;
   }
@@ -1946,11 +2142,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
           subtitle={`${(item.steps || []).length} chặng${item.description ? ` · ${item.description}` : ''}`}
           badge={item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng'}
           details={[]}
-          onPress={canManage ? () => actions.openEdit(item) : undefined}
-          iconActions={canManage ? [
-            { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-            { label: item.status === 'active' ? 'Tạm dừng' : 'Kích hoạt', Icon: PauseCircle, onPress: () => { void actions.updateRoadmap(String(item.id || item._id), { status: item.status === 'active' ? 'inactive' : 'active' }).then(() => actions.load(true)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.')); } },
-          ] : []}
+          onPress={() => actions.openEntityDetail({ kind: 'roadmap', item })}
         />
       )))}
       {empty(lists.roadmaps, 'Chưa cấu hình lộ trình đào tạo.')}
