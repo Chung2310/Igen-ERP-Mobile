@@ -2701,7 +2701,10 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={[styles.content, { paddingTop: 10 }]}
+      showsVerticalScrollIndicator={false}
+    >
       <TextInput
         value={search}
         onChangeText={setSearch}
