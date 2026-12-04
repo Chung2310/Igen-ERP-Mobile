@@ -1922,9 +1922,30 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
 // =========================================================================
 function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   const [year, setYear] = useState(new Date().getFullYear());
+  const [yearInput, setYearInput] = useState(String(new Date().getFullYear()));
   const [days, setDays] = useState<HrWorkCalendarDay[]>([]);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+
+  const commitYear = useCallback(
+    (raw: string) => {
+      const parsed = Number.parseInt(raw.replace(/\D/g, ''), 10);
+      if (Number.isFinite(parsed) && parsed >= 1900 && parsed <= 2100) {
+        setYear(parsed);
+        setYearInput(String(parsed));
+      } else {
+        setYearInput(String(year));
+      }
+    },
+    [year],
+  );
+
+  const stepYear = useCallback((delta: number) => {
+    setYear((prev) => {
+      const next = Math.min(2100, Math.max(1900, prev + delta));
+      setYearInput(String(next));
+      return next;
+    });
+  }, []);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1950,20 +1971,6 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const onSync = async () => {
-    setSyncing(true);
-    try {
-      const synced = await syncHrWorkCalendar(year, branchId);
-      const fresh = await listHrWorkCalendar(year, false, branchId).catch(() => synced);
-      setDays(fresh.length ? fresh : synced);
-      Alert.alert('Thành công', `Đã đồng bộ ${fresh.length || synced.length} ngày nghỉ lễ năm ${year}.`);
-    } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể đồng bộ.');
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const onToggle = async (day: HrWorkCalendarDay) => {
     if (day.isApplied) {
@@ -2060,22 +2067,46 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   return (
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 92 }]} showsVerticalScrollIndicator={false}>
-      <View style={[styles.headRow, { marginBottom: 10 }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Pressable onPress={() => setYear((y) => y - 1)} style={styles.iconBtn}>
-            <ChevronLeft size={15} color={colors.primary} />
-          </Pressable>
-          <Text style={styles.dateBarText}>{year}</Text>
-          <Pressable onPress={() => setYear((y) => y + 1)} style={styles.iconBtn}>
-            <ChevronRight size={15} color={colors.primary} />
-          </Pressable>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Pressable disabled={syncing} onPress={() => void onSync()} style={styles.outlineBtn}>
-            <RefreshCw size={13} color={colors.primary} />
-            <Text style={styles.outlineBtnText}>{syncing ? '...' : 'Đồng bộ'}</Text>
-          </Pressable>
-        </View>
+      <View style={styles.holidayYearBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Năm trước"
+          onPress={() => stepYear(-1)}
+          hitSlop={10}
+          style={({ pressed }) => [styles.holidayYearArrowBtn, pressed && { opacity: 0.5 }]}
+        >
+          <ChevronLeft size={20} strokeWidth={1.8} color="#111827" />
+        </Pressable>
+
+        <TextInput
+          value={yearInput}
+          onChangeText={(text) => {
+            const digits = text.replace(/\D/g, '').slice(0, 4);
+            setYearInput(digits);
+            if (digits.length === 4) {
+              const parsed = Number.parseInt(digits, 10);
+              if (parsed >= 1900 && parsed <= 2100) setYear(parsed);
+            }
+          }}
+          onBlur={() => commitYear(yearInput)}
+          onSubmitEditing={() => commitYear(yearInput)}
+          keyboardType="number-pad"
+          returnKeyType="done"
+          maxLength={4}
+          selectTextOnFocus
+          accessibilityLabel="Nhập năm cần xem"
+          style={styles.holidayYearInput}
+        />
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Năm sau"
+          onPress={() => stepYear(1)}
+          hitSlop={10}
+          style={({ pressed }) => [styles.holidayYearArrowBtn, pressed && { opacity: 0.5 }]}
+        >
+          <ChevronRight size={20} strokeWidth={1.8} color="#111827" />
+        </Pressable>
       </View>
 
       {loading ? (
@@ -2084,7 +2115,7 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
         </Card>
       ) : !days.length ? (
         <View style={styles.stateCard}>
-          <IgenHrEmptyState message={`Chưa có ngày nghỉ lễ năm ${year}. Bấm "Đồng bộ" để nạp lịch chuẩn.`} />
+          <IgenHrEmptyState message={`Chưa có ngày nghỉ lễ năm ${year}.`} />
         </View>
       ) : (
         <View style={styles.list}>
@@ -3247,5 +3278,30 @@ const styles = StyleSheet.create({
   stickyAssignBtnDisabled: { backgroundColor: '#E2E8F0' },
   stickyAssignBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
   stickyAssignBtnTextDisabled: { color: '#64748B' },
+  holidayYearBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    marginBottom: 12,
+    paddingVertical: 2,
+  },
+  holidayYearArrowBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  holidayYearInput: {
+    minWidth: 68,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#111827',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#CBD5E1',
+  },
 });
 
