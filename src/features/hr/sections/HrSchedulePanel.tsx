@@ -2347,12 +2347,6 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   return (
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 92 }]} showsVerticalScrollIndicator={false}>
-      <View style={styles.holidayYearBar}>
-        <View style={styles.holidayYearPill}>
-          <Text style={styles.holidayYearPillText}>Năm {year}</Text>
-        </View>
-      </View>
-
       {loading ? (
         <Card style={styles.stateCard}>
           <ActivityIndicator size="small" color={colors.primary} />
@@ -3647,36 +3641,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
   },
   deleteShiftBtnText: { color: '#DC2626', fontSize: 14, fontWeight: '600' },
-  holidayYearBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-    marginBottom: 14,
-    paddingVertical: 2,
-  },
-  holidayYearPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: colors.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E2E8F0',
-    borderRadius: 99,
-    paddingHorizontal: 18,
-    paddingVertical: 7,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  holidayYearPillText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#111827',
-  },
   holidayDetailRow: {
     flexDirection: 'row',
     alignItems: 'center',
