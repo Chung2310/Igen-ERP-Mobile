@@ -749,6 +749,168 @@ export function IgenHrEmptyState({
   );
 }
 
+/**
+ * Minh họa SVG phong cách pastel xanh trời (bảng điều khiển tổng quan, biểu đồ cột,
+ * vòng tròn tỷ trọng, thẻ chỉ số & kính lúp) dành riêng cho trạng thái trống ở phân hệ Tổng quan.
+ */
+export function IgenOverviewEmptyIllustration({
+  width = 176,
+  height = 130,
+}: {
+  width?: number;
+  height?: number;
+}) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 144 106" fill="none">
+      {/* Ground shadow & soft pastel cloud backdrop */}
+      <Ellipse cx="72" cy="91" rx="46" ry="6" fill="#E3F2FD" fillOpacity={0.78} />
+      <Path
+        d="M30 80C21.5 80 15 73.8 15 65.8C15 58.6 20.2 52.8 27 51.7C29 40.5 38.6 32 50.2 32C56.2 32 61.8 34.2 66 37.9C70 34.7 75 32.8 80.5 32.8C92.2 32.8 101.8 41.8 102.8 53.2C110.2 54.4 115.8 60.5 115.8 68C115.8 75.5 109.6 80 102 80H30Z"
+        fill="#E5F4FD"
+        fillOpacity={0.78}
+      />
+
+      {/* Subtle floating sparkles & accent dots */}
+      <Path
+        d="M24 25L25.3 28.4L28.7 29.7L25.3 31L24 34.4L22.7 31L19.3 29.7L22.7 28.4L24 25Z"
+        fill="#9FD8FA"
+        fillOpacity={0.82}
+      />
+      <Circle cx="117" cy="25" r="2.8" fill="#A9DDFB" fillOpacity={0.72} />
+      <Circle cx="123" cy="35" r="1.7" fill="#BCE6FC" fillOpacity={0.75} />
+      <Circle cx="27" cy="43" r="1.5" fill="#BCE6FC" fillOpacity={0.75} />
+
+      {/* Main Overview Dashboard Card */}
+      <Rect
+        x="34"
+        y="27"
+        width="76"
+        height="52"
+        rx="9"
+        fill="#FFFFFF"
+        fillOpacity={0.98}
+        stroke="#B5DDF7"
+        strokeWidth="1.6"
+      />
+      {/* Dashboard pastel top bar */}
+      <Path
+        d="M34.8 35.5C34.8 31.3 38.2 27.8 42.4 27.8H101.6C105.8 27.8 109.2 31.3 109.2 35.5V38.5H34.8V35.5Z"
+        fill="#EAF6FE"
+        fillOpacity={0.94}
+      />
+      {/* Window header dots & subtle period pill */}
+      <Circle cx="42.5" cy="33.2" r="1.6" fill="#8ACFF9" />
+      <Circle cx="48" cy="33.2" r="1.6" fill="#B5DDF7" />
+      <Circle cx="53.5" cy="33.2" r="1.6" fill="#CBE8FB" />
+      <Rect x="86" y="31" width="16.5" height="4.4" rx="2.2" fill="#D3ECFC" />
+
+      {/* Left chart section: pastel bar chart + trend line */}
+      <Path d="M43 68.5H77" stroke="#D3ECFC" strokeWidth="1.4" strokeLinecap="round" />
+      <Rect x="45.5" y="57.5" width="5.5" height="10.5" rx="2" fill="#D3ECFC" />
+      <Rect x="53.5" y="52.5" width="5.5" height="15.5" rx="2" fill="#B5DDF7" />
+      <Rect x="61.5" y="55" width="5.5" height="13" rx="2" fill="#9FD6F9" />
+      <Rect x="69.5" y="46.5" width="5.5" height="21.5" rx="2" fill="#7AC8F8" />
+      {/* Soft rising trend line above bars */}
+      <Path
+        d="M48 53.5L56 48.2L64 50.5L72.2 43.2"
+        stroke="#5CB6EE"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeOpacity={0.78}
+      />
+      <Circle cx="72.2" cy="43.2" r="1.9" fill="#5CB6EE" />
+
+      {/* Right chart section: donut ring + summary metric lines */}
+      <Circle
+        cx="93"
+        cy="52.5"
+        r="8.8"
+        stroke="#E5F4FD"
+        strokeWidth="3.6"
+        fill="none"
+      />
+      <Path
+        d="M93 43.7A8.8 8.8 0 0 1 101.8 52.5"
+        stroke="#7AC8F8"
+        strokeWidth="3.6"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path
+        d="M101.8 52.5A8.8 8.8 0 0 1 93 61.3"
+        stroke="#B5DDF7"
+        strokeWidth="3.6"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path d="M84.5 66.8H101.5" stroke="#9FD6F9" strokeWidth="1.8" strokeLinecap="round" />
+      <Path d="M87.5 71.2H98.5" stroke="#CBE8FB" strokeWidth="1.7" strokeLinecap="round" />
+
+      {/* Floating mini KPI card overlapping front-left */}
+      <Rect
+        x="24"
+        y="53"
+        width="28"
+        height="24"
+        rx="6.5"
+        fill="#FFFFFF"
+        fillOpacity={0.98}
+        stroke="#B5DDF7"
+        strokeWidth="1.5"
+      />
+      <Path
+        d="M29.5 67.5L34.2 63L37.8 65.5L44.5 59"
+        stroke="#66BCEF"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Circle cx="44.5" cy="59" r="1.8" fill="#5CB6EE" />
+      <Path d="M29.5 72H41" stroke="#CBE8FB" strokeWidth="1.6" strokeLinecap="round" />
+
+      {/* Floating magnifying glass overlapping bottom-right */}
+      <Circle
+        cx="108"
+        cy="72"
+        r="9.2"
+        fill="#FFFFFF"
+        fillOpacity={0.98}
+        stroke="#66BCEF"
+        strokeWidth="2"
+      />
+      <Circle cx="108" cy="72" r="5.6" fill="#E5F4FD" fillOpacity={0.88} />
+      <Path
+        d="M105.3 69.3C106.1 68.4 107.3 68 108.5 68.1"
+        stroke="#FFFFFF"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <Path
+        d="M114.8 78.8L121 85"
+        stroke="#5CB6EE"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+export function IgenOverviewEmptyState({
+  message = 'Chưa có dữ liệu',
+  compact = false,
+}: IgenEmptyStateProps) {
+  return (
+    <View style={[styles.wrap, compact && styles.wrapCompact]}>
+      <IgenOverviewEmptyIllustration
+        width={compact ? 156 : 180}
+        height={compact ? 115 : 132}
+      />
+      <Text style={styles.message}>{message}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',

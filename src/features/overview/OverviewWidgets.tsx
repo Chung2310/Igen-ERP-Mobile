@@ -1,5 +1,5 @@
 import { BrandLoader } from '@/components/BrandLoader';
-import { IgenEmptyState } from '@/components/EmptyStateIllustration';
+import { IgenOverviewEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
@@ -97,7 +97,7 @@ export function VerticalBarChart({
   if (!data.length || !hasAny) {
     return (
       <View style={styles.chartCard}>
-        <IgenEmptyState message={emptyText} compact />
+        <IgenOverviewEmptyState message={emptyText} />
       </View>
     );
   }
@@ -228,7 +228,7 @@ export function BreakdownBars({
   if (!rows.length || total <= 0) {
     return (
       <View style={styles.sectionCard}>
-        <IgenEmptyState message={emptyText} compact />
+        <IgenOverviewEmptyState message={emptyText} />
       </View>
     );
   }
@@ -345,7 +345,7 @@ export function ListPanel({
   if (!items.length) {
     return (
       <View style={styles.sectionCard}>
-        <IgenEmptyState message={emptyText} compact />
+        <IgenOverviewEmptyState message={emptyText} />
       </View>
     );
   }
