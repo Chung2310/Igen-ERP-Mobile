@@ -722,18 +722,10 @@ export function HrLeavesPanel({
                 </View>
 
                 <View style={styles.leaveBody}>
-                  <View style={styles.headRow}>
-                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.leaveTitleLine}>
-                      <Text style={styles.rowTitle}>{applicant}</Text>
-                      <Text style={styles.leaveKindMuted}> · {showKindSuffix}</Text>
-                    </Text>
-                    <View style={styles.statusInline}>
-                      <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-                      <Text style={[styles.statusInlineText, { color: statusColor }]}>
-                        {statusText}
-                      </Text>
-                    </View>
-                  </View>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.leaveTitleLine}>
+                    <Text style={styles.rowTitle}>{applicant}</Text>
+                    <Text style={styles.leaveKindMuted}> · {showKindSuffix}</Text>
+                  </Text>
 
                   <View style={styles.leaveMetaLine}>
                     <Text numberOfLines={1} style={styles.subMeta}>
@@ -754,47 +746,17 @@ export function HrLeavesPanel({
                     </Text>
                   ) : null}
 
-                  {isRejected && app.rejectReason ? (
-                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rejectInlineText}>
-                      Từ chối: {app.rejectReason}
+                  <View style={styles.statusInline}>
+                    <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                    <Text style={[styles.statusInlineText, { color: statusColor }]}>
+                      {statusText}
                     </Text>
-                  ) : null}
-
-                  {canApprove && isPending ? (
-                    <View style={styles.decideRow}>
-                      <Pressable
-                        disabled={decidingId === app.id}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          setRejectTarget(app);
-                          setRejectReason('');
-                        }}
-                        hitSlop={4}
-                        style={({ pressed }) => [
-                          styles.rejectBtn,
-                          decidingId === app.id && styles.disabled,
-                          pressed && { opacity: 0.65 },
-                        ]}
-                      >
-                        <Text style={styles.rejectBtnText}>Từ chối</Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={decidingId === app.id}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          void onApprove(app);
-                        }}
-                        hitSlop={4}
-                        style={({ pressed }) => [
-                          styles.approveBtn,
-                          decidingId === app.id && styles.disabled,
-                          pressed && { opacity: 0.75 },
-                        ]}
-                      >
-                        <Text style={styles.approveBtnText}>Duyệt</Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
+                    {isRejected && app.rejectReason ? (
+                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rejectInlineText}>
+                        · {app.rejectReason}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
               </Pressable>
             );
