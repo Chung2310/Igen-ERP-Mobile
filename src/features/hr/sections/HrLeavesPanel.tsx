@@ -20,10 +20,12 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import {
   CalendarDays,
   Check,
+  ChevronRight,
   ExternalLink,
   FileText,
   Paperclip,
   Plus,
+  Search,
   Send,
   Trash2,
   Upload,
@@ -97,6 +99,26 @@ function formatViDate(val?: string): string {
   const raw = val.slice(0, 10);
   const parts = raw.split('-');
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : raw;
+}
+
+function formatDurationDays(start?: string, end?: string): string | null {
+  if (!start || !end) return null;
+  const s = start.slice(0, 10);
+  const e = end.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) return null;
+  const startMs = Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
+  const endMs = Date.UTC(Number(e.slice(0, 4)), Number(e.slice(5, 7)) - 1, Number(e.slice(8, 10)));
+  if (endMs < startMs) return null;
+  const days = Math.round((endMs - startMs) / 86400000) + 1;
+  return `${days} ngày`;
+}
+
+function getInitials(name?: string): string {
+  const clean = (name || '').trim();
+  if (!clean) return 'NV';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
 }
 
 function toDateKey(date: Date): string {
@@ -243,16 +265,27 @@ export function HrLeavesPanel({
   }, [load]);
 
   const counts = useMemo(() => {
+    const q = search.trim().toLowerCase();
     let pending = 0;
     let approved = 0;
     let rejected = 0;
     for (const a of apps) {
+      if (kindFilter && (a.requestKind || 'leave') !== kindFilter) continue;
+      if (q) {
+        const matched =
+          (a.employeeName || a.applicantName || '').toLowerCase().includes(q) ||
+          getTypeLabel(a.type || a.leaveType || a.templateName).toLowerCase().includes(q) ||
+          getKindLabel(a.requestKind).toLowerCase().includes(q) ||
+          (a.reason || '').toLowerCase().includes(q) ||
+          (a.rejectReason || '').toLowerCase().includes(q);
+        if (!matched) continue;
+      }
       if (a.status === 'approved') approved++;
       else if (a.status === 'rejected') rejected++;
       else pending++;
     }
-    return { all: apps.length, pending, approved, rejected };
-  }, [apps]);
+    return { all: pending + approved + rejected, pending, approved, rejected };
+  }, [apps, kindFilter, search]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -542,34 +575,69 @@ export function HrLeavesPanel({
     >
       {/* Top search & actions */}
       <View style={styles.searchRow}>
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Tìm nhân viên, loại đơn, lý do..."
-          placeholderTextColor="#94A3B8"
-          style={styles.searchField}
-        />
+        <View style={styles.searchBox}>
+          <Search size={15} color="#94A3B8" />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Tìm nhân viên, loại đơn, lý do..."
+            placeholderTextColor="#94A3B8"
+            style={styles.searchInput}
+          />
+          {search.length > 0 ? (
+            <Pressable onPress={() => setSearch('')} hitSlop={8}>
+              <X size={14} color="#94A3B8" />
+            </Pressable>
+          ) : null}
+        </View>
         <Pressable onPress={() => setTemplatesModalOpen(true)} style={styles.outlineBtn}>
           <FileText size={13} color={colors.primary} />
           <Text style={styles.outlineBtnText}>Mẫu ({templates.length})</Text>
         </Pressable>
       </View>
 
-      {/* Personal Leave Balance Banner */}
+      {/* Personal Leave Balance Banner (compact executive strip) */}
       {myBalance ? (
         <Card style={styles.balanceCard}>
-          <Text style={styles.balanceTitle}>
-            Phép năm {myBalance.year || new Date().getFullYear()}: Còn{' '}
-            <Text style={{ color: colors.primary }}>{myBalance.remaining ?? 0}</Text> /{' '}
-            {myBalance.entitlement ?? 0} ngày
-          </Text>
-          <Text style={styles.subMeta}>
-            Đã dùng: {myBalance.used ?? 0} ngày · Chờ duyệt: {myBalance.pending ?? 0} ngày
-          </Text>
+          <View style={styles.balanceTopRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.balanceTitle}>
+                Phép năm {myBalance.year || new Date().getFullYear()}
+              </Text>
+              <Text style={styles.subMeta}>
+                Đã dùng {myBalance.used ?? 0} · Chờ duyệt {myBalance.pending ?? 0} ngày
+              </Text>
+            </View>
+            <View style={styles.balancePill}>
+              <Text style={styles.balancePillValue}>{myBalance.remaining ?? 0}</Text>
+              <Text style={styles.balancePillTotal}>/{myBalance.entitlement ?? 0} ngày</Text>
+            </View>
+          </View>
+          {(myBalance.entitlement ?? 0) > 0 ? (
+            <View style={styles.balanceTrack}>
+              <View
+                style={[
+                  styles.balanceFill,
+                  {
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        Math.round(
+                          ((myBalance.remaining ?? 0) / Math.max(1, myBalance.entitlement ?? 1)) *
+                            100,
+                        ),
+                      ),
+                    )}%`,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
         </Card>
       ) : null}
 
-      {/* Status filter pills */}
+      {/* Status filter tabs (primary underline axis) */}
       <CenteringChipBar
         items={[
           { key: 'all', label: `Tất cả (${counts.all})` },
@@ -579,19 +647,34 @@ export function HrLeavesPanel({
         ]}
         activeKey={statusFilter}
         onSelect={setStatusFilter}
-        style={{ marginHorizontal: -14, marginBottom: 4 }}
+        style={{ marginHorizontal: -14, marginBottom: 8 }}
       />
 
-      {/* Request Kind filter pills */}
-      <CenteringChipBar
-        items={[
-          { key: '', label: 'Tất cả loại' },
-          ...REQUEST_KINDS.map((k) => ({ key: k.value, label: k.label })),
-        ]}
-        activeKey={kindFilter}
-        onSelect={setKindFilter}
-        style={{ marginHorizontal: -14, marginBottom: 10 }}
-      />
+      {/* Request Kind filter pills (secondary pill axis — distinct visual hierarchy) */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.kindFilterRow}
+        style={styles.kindFilterScroll}
+      >
+        {[
+          { value: '' as '' | HrRequestKind, label: 'Tất cả loại' },
+          ...REQUEST_KINDS,
+        ].map((item) => {
+          const active = kindFilter === item.value;
+          return (
+            <Pressable
+              key={item.value || 'all-kind'}
+              onPress={() => setKindFilter(item.value)}
+              style={[styles.kindChip, active && styles.kindChipActive]}
+            >
+              <Text style={[styles.kindChipText, active && styles.kindChipTextActive]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       <AnimatedFilterContent transitionKey={`${statusFilter}:${kindFilter}`}>
       {loading ? (
@@ -623,11 +706,30 @@ export function HrLeavesPanel({
                 ? [{ url: app.uploadedFileUrl, name: app.uploadedFileName || 'Tệp đính kèm' }]
                 : [];
 
+            const durationLabel = formatDurationDays(app.startDate, app.endDate);
+            const applicant = app.employeeName || app.applicantName || 'Nhân viên';
+
             return (
               <Card key={app.id} onPress={() => setDetailApp(app)} style={styles.card}>
                 <View style={styles.headRow}>
-                  <View style={styles.badgeRow}>
-                    <Text style={styles.kindBadge}>{getKindLabel(app.requestKind)}</Text>
+                  <View style={styles.applicantRow}>
+                    <View style={styles.avatarCircle}>
+                      <Text style={styles.avatarText}>{getInitials(applicant)}</Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {applicant}
+                      </Text>
+                      <View style={styles.badgeRow}>
+                        <Text style={styles.kindBadge}>{getKindLabel(app.requestKind)}</Text>
+                        <Text numberOfLines={1} style={styles.typeSubtle}>
+                          {getTypeLabel(app.type || app.leaveType || app.templateName)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={styles.cardRightCol}>
                     <Text
                       style={[
                         styles.statusBadge,
@@ -637,24 +739,31 @@ export function HrLeavesPanel({
                     >
                       {isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt'}
                     </Text>
+                    {isPending && (isOwner || canApprove) ? (
+                      <Pressable onPress={() => onDeleteApp(app)} hitSlop={8}>
+                        <Trash2 size={14} color="#DC2626" />
+                      </Pressable>
+                    ) : (
+                      <ChevronRight size={15} color="#CBD5E1" />
+                    )}
                   </View>
-                  {canApprove || (isOwner && isPending) ? (
-                    <Pressable onPress={() => onDeleteApp(app)} hitSlop={8}>
-                      <Trash2 size={14} color="#B91C1C" />
-                    </Pressable>
+                </View>
+
+                <View style={styles.dateRow}>
+                  <CalendarDays size={13} color="#64748B" />
+                  <Text style={styles.dateText}>
+                    {formatViDate(app.startDate)} → {formatViDate(app.endDate)}
+                  </Text>
+                  {durationLabel ? (
+                    <Text style={styles.durationBadge}>{durationLabel}</Text>
                   ) : null}
                 </View>
 
-                <Text style={styles.rowTitle}>
-                  {app.employeeName || app.applicantName || 'Nhân viên'} ·{' '}
-                  {getTypeLabel(app.type || app.leaveType || app.templateName)}
-                </Text>
-
-                <Text style={styles.subMeta}>
-                  📅 {formatViDate(app.startDate)} → {formatViDate(app.endDate)}
-                </Text>
-
-                {app.reason ? <Text style={styles.muted}>{app.reason}</Text> : null}
+                {app.reason ? (
+                  <Text numberOfLines={2} style={styles.muted}>
+                    {app.reason}
+                  </Text>
+                ) : null}
 
                 {isRejected && app.rejectReason ? (
                   <View style={styles.rejectBox}>
@@ -1020,33 +1129,54 @@ export function HrLeavesPanel({
         title="Chi tiết đơn từ"
         onClose={() => setDetailApp(null)}
         menuItems={
-          detailApp && canApprove && (detailApp.status || 'pending') === 'pending'
-            ? [
-                {
-                  key: 'approve',
-                  label: 'Phê duyệt',
-                  icon: <HrApproveIcon size={20} />,
-                  onPress: () => {
-                    if (decidingId === detailApp.id) return;
-                    const target = detailApp;
-                    setDetailApp(null);
-                    void onApprove(target);
-                  },
-                },
-                {
-                  key: 'reject',
-                  label: 'Từ chối',
-                  icon: <HrRejectIcon size={20} />,
-                  destructive: true,
-                  onPress: () => {
-                    if (decidingId === detailApp.id) return;
-                    const target = detailApp;
-                    setDetailApp(null);
-                    setRejectTarget(target);
-                    setRejectReason('');
-                  },
-                },
-              ]
+          detailApp
+            ? (() => {
+                const items = [];
+                const detailIsPending = (detailApp.status || 'pending') === 'pending';
+                const detailIsOwner = Boolean(currentUid && detailApp.employeeId === currentUid);
+                if (canApprove && detailIsPending) {
+                  items.push(
+                    {
+                      key: 'approve',
+                      label: 'Phê duyệt',
+                      icon: <HrApproveIcon size={20} />,
+                      onPress: () => {
+                        if (decidingId === detailApp.id) return;
+                        const target = detailApp;
+                        setDetailApp(null);
+                        void onApprove(target);
+                      },
+                    },
+                    {
+                      key: 'reject',
+                      label: 'Từ chối',
+                      icon: <HrRejectIcon size={20} />,
+                      destructive: true,
+                      onPress: () => {
+                        if (decidingId === detailApp.id) return;
+                        const target = detailApp;
+                        setDetailApp(null);
+                        setRejectTarget(target);
+                        setRejectReason('');
+                      },
+                    },
+                  );
+                }
+                if (canApprove || (detailIsOwner && detailIsPending)) {
+                  items.push({
+                    key: 'delete',
+                    label: 'Xóa đơn',
+                    icon: <Trash2 size={18} color="#DC2626" />,
+                    destructive: true,
+                    onPress: () => {
+                      const target = detailApp;
+                      setDetailApp(null);
+                      onDeleteApp(target);
+                    },
+                  });
+                }
+                return items.length ? items : undefined;
+              })()
             : undefined
         }
       >
@@ -1133,10 +1263,30 @@ const HAIRLINE_CARD = {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
-  balanceCard: { ...HAIRLINE_CARD, padding: 12, marginBottom: 10, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', gap: 3 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F6F8FC',
+    borderColor: '#DCE5F2',
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  searchInput: { flex: 1, fontSize: 13.5, color: '#111827', paddingVertical: 0 },
+  balanceCard: { ...HAIRLINE_CARD, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', gap: 7 },
+  balanceTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   balanceTitle: { color: '#111827', fontSize: 13, fontWeight: '600' },
+  balancePill: { flexDirection: 'row', alignItems: 'baseline', backgroundColor: colors.white, borderColor: '#DCE7F7', borderWidth: 1, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
+  balancePillValue: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  balancePillTotal: { color: '#64748B', fontSize: 11.5, fontWeight: '500' },
+  balanceTrack: { height: 4, borderRadius: 99, backgroundColor: '#DCE7F7', overflow: 'hidden' },
+  balanceFill: { height: '100%', borderRadius: 99, backgroundColor: colors.primary },
+  kindFilterScroll: { marginHorizontal: -14, marginBottom: 10 },
+  kindFilterRow: { paddingHorizontal: 14, gap: 7, alignItems: 'center' },
   inlineBalance: { backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
@@ -1166,8 +1316,32 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 5,
   },
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  applicantRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
+  avatarCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  cardRightCol: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  typeSubtle: { color: '#64748B', fontSize: 11.5, fontWeight: '400', flexShrink: 1 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  dateText: { color: '#475569', fontSize: 12, fontWeight: '500' },
+  durationBadge: {
+    color: '#0369A1',
+    backgroundColor: '#F0F9FF',
+    fontSize: 10.5,
+    fontWeight: '600',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
   kindBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusApproved: { color: '#16885A', backgroundColor: '#E9F8F1' },
@@ -1191,9 +1365,9 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: '#6B7280', fontSize: 11.5, fontWeight: '500' },
   chipTextActive: { color: colors.white, fontWeight: '600' },
-  kindChip: { backgroundColor: '#F1F5F9', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 8 },
+  kindChip: { backgroundColor: '#F1F5F9', borderColor: 'transparent', borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99 },
   kindChipActive: { backgroundColor: '#EAF2FF', borderColor: colors.primary, borderWidth: 1 },
-  kindChipText: { color: '#6B7280', fontSize: 11.5, fontWeight: '500' },
+  kindChipText: { color: '#475569', fontSize: 12, fontWeight: '500' },
   kindChipTextActive: { color: colors.primary, fontWeight: '600' },
 
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.35)', justifyContent: 'center', padding: 16 },
