@@ -668,20 +668,21 @@ export function HrLeavesPanel({
 
             return (
               <Card key={app.id} onPress={() => setDetailApp(app)} style={styles.card}>
-                <View style={styles.headRow}>
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.rowTitle, { flex: 1 }]}>
-                    {applicant}
-                  </Text>
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rowTitle}>
+                  {applicant}
+                </Text>
+
+                <Text style={styles.subMeta}>
+                  Trạng thái:{' '}
                   <Text
-                    style={[
-                      styles.statusBadge,
-                      isApproved && styles.statusApproved,
-                      isRejected && styles.statusRejected,
-                    ]}
+                    style={{
+                      color: isApproved ? '#16885A' : isRejected ? '#B91C1C' : '#B45309',
+                      fontWeight: '500',
+                    }}
                   >
                     {isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt'}
                   </Text>
-                </View>
+                </Text>
 
                 <View style={styles.metaRow}>
                   <CalendarDays size={13} color={colors.muted} />
