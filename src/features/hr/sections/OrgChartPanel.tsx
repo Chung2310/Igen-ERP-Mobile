@@ -781,7 +781,7 @@ export function OrgChartPanel({
             .map((node) => {
               const roleLabel =
                 node.jobTitle || node.position || ROLE_LABELS[node.role || 'user'] || 'Nhân viên';
-              const deptLabel = node.department || node.division || 'Chưa phân phòng ban';
+              const deptLabel = node.department?.trim() || '';
               const cleanPhone = node.phone?.replace(/\s+/g, '') || '';
               return (
                 <Pressable
@@ -807,9 +807,11 @@ export function OrgChartPanel({
                     <Text numberOfLines={1} style={styles.directorySub}>
                       {roleLabel}
                     </Text>
-                    <Text numberOfLines={1} style={styles.directoryDept}>
-                      {deptLabel}
-                    </Text>
+                    {deptLabel ? (
+                      <Text numberOfLines={1} style={styles.directoryDept}>
+                        {deptLabel}
+                      </Text>
+                    ) : null}
                   </View>
 
                   <Pressable
