@@ -125,6 +125,24 @@ export function HrWorkflowsPanel({
   const [categoryEditFrom, setCategoryEditFrom] = useState<string | null>(null);
   const [categoryNameDraft, setCategoryNameDraft] = useState('');
   const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryKeyboardHeight, setCategoryKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    if (!categoryManagerOpen || Platform.OS !== 'android') {
+      setCategoryKeyboardHeight(0);
+      return;
+    }
+    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
+      setCategoryKeyboardHeight(event.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setCategoryKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [categoryManagerOpen]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -1078,10 +1096,15 @@ export function HrWorkflowsPanel({
       >
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <Pressable
-            style={styles.catSheetBackdrop}
+            style={[
+              styles.catSheetBackdrop,
+              Platform.OS === 'android' && categoryKeyboardHeight > 0
+                ? { paddingBottom: categoryKeyboardHeight }
+                : null,
+            ]}
             onPress={() => {
               if (savingCategory) return;
               Keyboard.dismiss();
@@ -1092,7 +1115,12 @@ export function HrWorkflowsPanel({
             <Pressable
               style={[
                 styles.catSheet,
-                { paddingBottom: Math.max(insets.bottom, 16) + 12 },
+                {
+                  paddingBottom:
+                    Platform.OS === 'android' && categoryKeyboardHeight > 0
+                      ? 16
+                      : Math.max(insets.bottom, 16) + 12,
+                },
               ]}
               onPress={() => {}}
             >
