@@ -2072,8 +2072,7 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>{day.name}</Text>
                   <Text style={styles.subMeta}>
-                    {formatViDate(day.date)} · {HOLIDAY_TYPE_LABELS[day.dayType]} ·{' '}
-                    {day.source === 'system' ? 'Hệ thống' : 'Admin'}
+                    {formatViDate(day.date)} · {HOLIDAY_TYPE_LABELS[day.dayType]}
                   </Text>
                 </View>
                 <AppSwitch
@@ -2137,12 +2136,6 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
             <View style={styles.holidayDetailRow}>
               <Text style={styles.holidayDetailLabel}>Loại ngày</Text>
               <Text style={styles.holidayDetailValue}>{HOLIDAY_TYPE_LABELS[detailDay.dayType]}</Text>
-            </View>
-            <View style={styles.holidayDetailRow}>
-              <Text style={styles.holidayDetailLabel}>Nguồn</Text>
-              <Text style={styles.holidayDetailValue}>
-                {detailDay.source === 'system' ? 'Hệ thống' : 'Admin'}
-              </Text>
             </View>
             <View style={styles.holidayDetailRow}>
               <Text style={styles.holidayDetailLabel}>Trạng thái</Text>
