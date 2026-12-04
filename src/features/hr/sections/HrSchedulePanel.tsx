@@ -816,16 +816,17 @@ function AttendanceAndCalendarSection({
             </View>
           ) : (
             <View style={[styles.tableWrap, styles.tableContentRow]}>
-              {/* Frozen Left Columns: # | Họ và Tên | Số công */}
+              {/* Frozen Left Columns: Họ và Tên | Số công */}
               <View style={styles.tableLeft}>
                 <View style={[styles.tableHeaderRow, styles.tableHeaderLeft]}>
-                  <Text style={[styles.thText, { width: 24, textAlign: 'center' }]}>#</Text>
-                  <Text style={[styles.thText, { flex: 1, paddingHorizontal: 4 }]} numberOfLines={1}>
+                  <Text style={[styles.thText, styles.thNameCol]} numberOfLines={1}>
                     Họ và Tên
                   </Text>
-                  <Text style={[styles.thText, styles.thTotalCol]}>
-                    {cellMode === 'coeff' ? 'Công' : 'Giờ'}
-                  </Text>
+                  <View style={styles.thTotalCol}>
+                    <Text style={styles.thText}>
+                      {cellMode === 'coeff' ? 'Công' : 'Giờ'}
+                    </Text>
+                  </View>
                 </View>
 
                 {monthlyRows.map((row, rIdx) => (
@@ -833,7 +834,6 @@ function AttendanceAndCalendarSection({
                     key={row.key}
                     style={[styles.tableBodyRow, rIdx % 2 === 1 && styles.tableRowAlt]}
                   >
-                    <Text style={styles.tdIndex}>{rIdx + 1}</Text>
                     <View style={styles.tdNameWrap}>
                       <Text numberOfLines={1} style={styles.tdName}>
                         {row.name}
@@ -2404,11 +2404,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     borderRadius: 12,
     padding: 3,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: 9.5,
     alignItems: 'center',
   },
@@ -2424,7 +2424,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 8,
     gap: 10,
   },
   calToolbarRow: {
@@ -2465,8 +2465,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 99,
     paddingHorizontal: 14,
-    height: 38,
-    marginBottom: 12,
+    height: 36,
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
@@ -2551,21 +2551,22 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tableContentRow: { flexDirection: 'row' },
-  tableLeft: { width: 174, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#E2E8F0', backgroundColor: colors.white },
-  tableHeaderRow: { flexDirection: 'row', alignItems: 'center', height: 46, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E8F0' },
-  tableHeaderLeft: { paddingLeft: 2 },
+  tableLeft: { width: 178, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#E2E8F0', backgroundColor: colors.white },
+  tableHeaderRow: { flexDirection: 'row', alignItems: 'center', height: 44, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E8F0' },
+  tableHeaderLeft: { paddingLeft: 0 },
   thText: { color: '#64748B', fontSize: 11, fontWeight: '600' },
-  thTotalCol: { width: 44, textAlign: 'center', backgroundColor: '#F1F5F9', height: '100%', textAlignVertical: 'center', paddingTop: 15 },
+  thNameCol: { flex: 1, paddingLeft: 12, paddingRight: 6 },
+  thTotalCol: { width: 44, height: '100%', backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   tableBodyRow: { flexDirection: 'row', alignItems: 'center', height: 46, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F1F5F9', backgroundColor: colors.white },
   tableRowAlt: { backgroundColor: colors.white },
   tdIndex: { width: 24, textAlign: 'center', color: '#94A3B8', fontSize: 11, fontWeight: '500' },
-  tdNameWrap: { flex: 1, paddingHorizontal: 4 },
+  tdNameWrap: { flex: 1, paddingLeft: 12, paddingRight: 6 },
   tdName: { color: '#0F172A', fontSize: 12.5, fontWeight: '500' },
   tdSub: { color: '#6B7280', fontSize: 9.5 },
   tdTotalCol: { width: 44, height: '100%', backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#F1F5F9' },
   tdTotalVal: { color: colors.primary, fontSize: 12, fontWeight: '600' },
   tdTotalValZero: { color: '#94A3B8', fontWeight: '500' },
-  dayHeaderCell: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#F1F5F9', backgroundColor: '#F8FAFC' },
+  dayHeaderCell: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#F1F5F9', backgroundColor: '#F8FAFC' },
   dayHeaderWeekend: { backgroundColor: '#F8FAFC' },
   dayHeaderToday: { backgroundColor: '#EFF6FF' },
   dayDowText: { color: '#94A3B8', fontSize: 10, fontWeight: '500' },
