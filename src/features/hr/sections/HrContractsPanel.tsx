@@ -15,18 +15,21 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import {
   AlertTriangle,
+  ArrowRight,
+  BellRing,
   CalendarDays,
   ExternalLink,
   FileText,
-  Pencil,
   Plus,
-  RefreshCw,
-  Settings,
+  Search,
   Upload,
+  UserPlus,
+  X,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
@@ -95,6 +98,30 @@ function daysUntilExpiry(endDate?: string): number | null {
   return Math.ceil((expUtc - todayUtc) / 86_400_000);
 }
 
+function getInitials(name?: string): string {
+  const parts = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getStatusTone(status?: string): { bg: string; fg: string; dot: string } {
+  switch (status) {
+    case 'active':
+      return { bg: '#ECFDF5', fg: '#15803D', dot: '#16A34A' };
+    case 'expired':
+      return { bg: '#FEF2F2', fg: '#DC2626', dot: '#EF4444' };
+    case 'terminated':
+      return { bg: '#F1F5F9', fg: '#475569', dot: '#64748B' };
+    case 'draft':
+    default:
+      return { bg: '#F8FAFC', fg: '#64748B', dot: '#94A3B8' };
+  }
+}
+
 export function HrContractsPanel({
   companyCode,
   branchId,
@@ -104,7 +131,9 @@ export function HrContractsPanel({
   branchId?: string;
   canManage: boolean;
 }) {
+  const insets = useSafeAreaInsets();
   const [subTab, setSubTab] = useState<'contracts' | 'extensions'>('contracts');
+  const [statusFilter, setStatusFilter] = useState<'all' | HrContractStatus>('all');
   const [contracts, setContracts] = useState<HrContract[]>([]);
   const [extensions, setExtensions] = useState<HrContractExtension[]>([]);
   const [expiryAlerts, setExpiryAlerts] = useState<HrContractExpiryAlert[]>([]);
@@ -474,10 +503,47 @@ export function HrContractsPanel({
     [contracts],
   );
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<HrContractStatus, number> = {
+      active: 0,
+      expired: 0,
+      draft: 0,
+      terminated: 0,
+    };
+    for (const c of contracts) {
+      const st = (c.status as HrContractStatus) || 'active';
+      if (counts[st] !== undefined) counts[st] += 1;
+    }
+    return counts;
+  }, [contracts]);
+
+  const filteredContracts = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? contracts
+        : contracts.filter((c) => ((c.status as HrContractStatus) || 'active') === statusFilter),
+    [contracts, statusFilter],
+  );
+
+  const filteredExtensions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return extensions;
+    return extensions.filter(
+      (ext) =>
+        (ext.employeeName || '').toLowerCase().includes(q) ||
+        (ext.reason || '').toLowerCase().includes(q) ||
+        formatViDate(ext.extensionDate).includes(q) ||
+        formatViDate(ext.newEndDate).includes(q),
+    );
+  }, [extensions, search]);
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingBottom: 92 }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom, 16) + 96 },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -511,21 +577,71 @@ export function HrContractsPanel({
         </Pressable>
       </View>
 
-      {/* Search & actions */}
+      {/* Search & expiry alert settings */}
       <View style={styles.searchRow}>
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Tìm theo tên nhân viên, loại hợp đồng..."
-          placeholderTextColor="#94A3B8"
-          style={styles.searchField}
-        />
+        <View style={styles.searchBox}>
+          <Search size={15} color="#94A3B8" strokeWidth={1.9} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder={
+              subTab === 'extensions'
+                ? 'Tìm nhân viên, lý do gia hạn...'
+                : 'Tìm theo tên nhân viên, loại hợp đồng...'
+            }
+            placeholderTextColor="#94A3B8"
+            style={styles.searchField}
+          />
+          {search ? (
+            <Pressable onPress={() => setSearch('')} hitSlop={8}>
+              <X size={15} color="#94A3B8" />
+            </Pressable>
+          ) : null}
+        </View>
         {canManage ? (
-          <Pressable onPress={() => setSettingsOpen(true)} style={styles.iconActionBtn}>
-            <Settings size={15} color={colors.primary} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cài đặt cảnh báo hết hạn"
+            onPress={() => setSettingsOpen(true)}
+            style={({ pressed }) => [styles.iconActionBtn, pressed && { opacity: 0.7 }]}
+          >
+            <BellRing size={16} color={colors.primary} strokeWidth={1.9} />
           </Pressable>
         ) : null}
       </View>
+
+      {/* Quick status filter pills */}
+      {subTab === 'contracts' && contracts.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterRow}
+        >
+          {[
+            { key: 'all' as const, label: `Tất cả (${contracts.length})`, visible: true },
+            { key: 'active' as const, label: `Còn hiệu lực (${statusCounts.active})`, visible: statusCounts.active > 0 },
+            { key: 'expired' as const, label: `Hết hạn (${statusCounts.expired})`, visible: statusCounts.expired > 0 },
+            { key: 'draft' as const, label: `Bản nháp (${statusCounts.draft})`, visible: statusCounts.draft > 0 },
+            { key: 'terminated' as const, label: `Đã chấm dứt (${statusCounts.terminated})`, visible: statusCounts.terminated > 0 },
+          ]
+            .filter((item) => item.visible)
+            .map((item) => {
+              const active = statusFilter === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => setStatusFilter(item.key)}
+                  style={[styles.filterPill, active && styles.filterPillActive]}
+                >
+                  <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+        </ScrollView>
+      ) : null}
 
       {/* Expiry alert banner */}
       {subTab === 'contracts' && expiryAlerts.length > 0 ? (
@@ -546,24 +662,46 @@ export function HrContractsPanel({
         </Card>
       ) : null}
 
-      {/* Employees without contract */}
+      {/* Employees without contract — compact quick-create strip */}
       {subTab === 'contracts' && canManage && withoutContract.length > 0 ? (
-        <Card style={styles.missingBanner}>
-          <Text style={styles.missingTitle}>
-            Chưa có hợp đồng ({withoutContract.length} nhân sự) — chạm để tạo nhanh:
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 6 }}>
+        <View style={styles.missingBanner}>
+          <View style={styles.missingHeader}>
+            <View style={styles.missingHeaderLeft}>
+              <UserPlus size={14} color={colors.primary} strokeWidth={2} />
+              <Text style={styles.missingTitle}>Chưa có hợp đồng</Text>
+              <View style={styles.missingCountBadge}>
+                <Text style={styles.missingCountText}>{withoutContract.length}</Text>
+              </View>
+            </View>
+            <Text style={styles.missingHint}>Chạm để tạo nhanh</Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.missingChipsRow}
+          >
             {withoutContract.slice(0, 15).map((emp) => (
               <Pressable
                 key={emp.id}
                 onPress={() => openContractModal(undefined, emp.id)}
-                style={styles.missingChip}
+                style={({ pressed }) => [styles.missingChip, pressed && { opacity: 0.72 }]}
               >
-                <Text style={styles.missingChipText}>+ {emp.name}</Text>
+                <Plus size={12} color={colors.primary} strokeWidth={2.2} />
+                <Text numberOfLines={1} style={styles.missingChipText}>
+                  {emp.name}
+                </Text>
               </Pressable>
             ))}
+            {withoutContract.length > 15 ? (
+              <Pressable
+                onPress={() => openContractModal()}
+                style={({ pressed }) => [styles.missingMoreChip, pressed && { opacity: 0.72 }]}
+              >
+                <Text style={styles.missingMoreText}>+{withoutContract.length - 15} khác</Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
-        </Card>
+        </View>
       ) : null}
 
       {loading ? (
@@ -578,113 +716,170 @@ export function HrContractsPanel({
           </Pressable>
         </Card>
       ) : subTab === 'contracts' ? (
-        !contracts.length ? (
+        !filteredContracts.length ? (
           <View style={styles.stateCard}>
-            <IgenHrEmptyState message="Chưa có hợp đồng lao động nào." />
+            <IgenHrEmptyState
+              message={
+                statusFilter !== 'all'
+                  ? 'Không có hợp đồng nào thuộc trạng thái này.'
+                  : 'Chưa có hợp đồng lao động nào.'
+              }
+            />
           </View>
         ) : (
           <View style={styles.list}>
-            {contracts.map((c) => {
+            {filteredContracts.map((c) => {
               const rem = daysUntilExpiry(c.endDate);
-              const expiringSoon = c.status === 'active' && rem !== null && rem >= 1 && rem <= expiryAlertDays;
+              const expiringSoon =
+                c.status === 'active' && rem !== null && rem >= 1 && rem <= expiryAlertDays;
+              const tone = getStatusTone(c.status);
+              const displayName = c.employeeName || c.employeeEmail || 'Nhân sự';
               return (
                 <Card key={c._id} onPress={() => setDetailContract(c)} style={styles.card}>
-                  <View style={styles.headRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.rowTitle}>
-                        {c.employeeName || c.employeeEmail || 'Nhân sự'}
+                  <View style={styles.itemRow}>
+                    <View style={[styles.avatar, { backgroundColor: tone.bg }]}>
+                      <Text style={[styles.avatarText, { color: tone.fg }]}>
+                        {getInitials(displayName)}
                       </Text>
-                      <Text style={styles.subMeta}>{c.contractType || 'Hợp đồng lao động'}</Text>
                     </View>
-                    <Text
-                      style={[
-                        styles.statusBadge,
-                        c.status === 'active' && styles.statusActive,
-                        c.status === 'expired' && styles.statusWarn,
-                        c.status === 'terminated' && styles.statusDanger,
-                      ]}
-                    >
-                      {statusLabel(c.status)}
-                    </Text>
+                    <View style={styles.itemBody}>
+                      <View style={styles.headRow}>
+                        <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
+                          {displayName}
+                        </Text>
+                        <View style={[styles.statusPill, { backgroundColor: tone.bg }]}>
+                          <View style={[styles.statusDot, { backgroundColor: tone.dot }]} />
+                          <Text style={[styles.statusPillText, { color: tone.fg }]}>
+                            {statusLabel(c.status)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text numberOfLines={1} style={styles.contractTypeText}>
+                        {c.contractType || 'Hợp đồng lao động'}
+                      </Text>
+
+                      <View style={styles.dateMetaRow}>
+                        <CalendarDays size={12.5} color="#94A3B8" strokeWidth={1.8} />
+                        <Text style={styles.dateMetaText}>{formatViDate(c.startDate)}</Text>
+                        <ArrowRight size={11} color="#CBD5E1" strokeWidth={2} />
+                        <Text style={styles.dateMetaText}>{formatViDate(c.endDate)}</Text>
+                        {expiringSoon ? (
+                          <View style={styles.expiringPill}>
+                            <AlertTriangle size={10.5} color="#B45309" strokeWidth={2} />
+                            <Text style={styles.expiringPillText}>Còn {rem} ngày</Text>
+                          </View>
+                        ) : null}
+                      </View>
+
+                      {c.note ? (
+                        <Text numberOfLines={2} style={styles.muted}>
+                          {c.note}
+                        </Text>
+                      ) : null}
+
+                      {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
+                        <View style={[styles.wrapRow, { marginTop: 4 }]}>
+                          {c.contractFileUrl ? (
+                            <Pressable
+                              onPress={() => void Linking.openURL(c.contractFileUrl!)}
+                              style={styles.fileChip}
+                            >
+                              <FileText size={11} color={colors.primary} />
+                              <Text numberOfLines={1} style={styles.fileChipText}>
+                                {c.contractFileName || 'File hợp đồng'}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          {c.signedImageUrl ? (
+                            <Pressable
+                              onPress={() => void Linking.openURL(c.signedImageUrl!)}
+                              style={styles.fileChip}
+                            >
+                              <ExternalLink size={11} color="#16885A" />
+                              <Text numberOfLines={1} style={[styles.fileChipText, { color: '#16885A' }]}>
+                                Ảnh đã ký
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          {c.electronicSignatureUrl ? (
+                            <Pressable
+                              onPress={() => void Linking.openURL(c.electronicSignatureUrl!)}
+                              style={styles.fileChip}
+                            >
+                              <ExternalLink size={11} color="#7C3AED" />
+                              <Text numberOfLines={1} style={[styles.fileChipText, { color: '#7C3AED' }]}>
+                                Chữ ký điện tử
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
-
-                  <Text style={styles.subMeta}>
-                    📅 {formatViDate(c.startDate)} → {formatViDate(c.endDate)}
-                    {expiringSoon ? ` · ⚠️ Còn ${rem} ngày` : ''}
-                  </Text>
-
-                  {c.note ? <Text style={styles.muted}>{c.note}</Text> : null}
-
-                  {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
-                    <View style={styles.wrapRow}>
-                      {c.contractFileUrl ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(c.contractFileUrl!)}
-                          style={styles.fileChip}
-                        >
-                          <FileText size={11} color={colors.primary} />
-                          <Text numberOfLines={1} style={styles.fileChipText}>
-                            {c.contractFileName || 'File hợp đồng'}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      {c.signedImageUrl ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(c.signedImageUrl!)}
-                          style={styles.fileChip}
-                        >
-                          <ExternalLink size={11} color="#16885A" />
-                          <Text numberOfLines={1} style={[styles.fileChipText, { color: '#16885A' }]}>
-                            Ảnh đã ký
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      {c.electronicSignatureUrl ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(c.electronicSignatureUrl!)}
-                          style={styles.fileChip}
-                        >
-                          <ExternalLink size={11} color="#7C3AED" />
-                          <Text numberOfLines={1} style={[styles.fileChipText, { color: '#7C3AED' }]}>
-                            Chữ ký điện tử
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ) : null}
                 </Card>
               );
             })}
           </View>
         )
-      ) : !extensions.length ? (
+      ) : !filteredExtensions.length ? (
         <View style={styles.stateCard}>
-          <IgenHrEmptyState message="Chưa có lịch sử gia hạn hợp đồng nào." />
+          <IgenHrEmptyState
+            message={
+              search.trim()
+                ? 'Không tìm thấy lịch sử gia hạn phù hợp.'
+                : 'Chưa có lịch sử gia hạn hợp đồng nào.'
+            }
+          />
         </View>
       ) : (
         <View style={styles.list}>
-          {extensions.map((ext) => (
+          {filteredExtensions.map((ext) => (
             <Card key={ext._id} onPress={() => setDetailExtension(ext)} style={styles.card}>
-              <View style={styles.headRow}>
-                <Text style={[styles.rowTitle, { flex: 1 }]}>{ext.employeeName}</Text>
-                <Text style={styles.subMeta}>Ngày GH: {formatViDate(ext.extensionDate)}</Text>
+              <View style={styles.itemRow}>
+                <View style={[styles.avatar, { backgroundColor: '#ECFDF5' }]}>
+                  <Text style={[styles.avatarText, { color: '#15803D' }]}>
+                    {getInitials(ext.employeeName)}
+                  </Text>
+                </View>
+                <View style={styles.itemBody}>
+                  <View style={styles.headRow}>
+                    <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
+                      {ext.employeeName}
+                    </Text>
+                    <View style={styles.extDatePill}>
+                      <Text style={styles.extDatePillText}>
+                        Gia hạn {formatViDate(ext.extensionDate)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.dateMetaRow}>
+                    <CalendarDays size={12.5} color="#94A3B8" strokeWidth={1.8} />
+                    <Text style={styles.dateMetaText}>{formatViDate(ext.previousEndDate)}</Text>
+                    <ArrowRight size={11.5} color="#16A34A" strokeWidth={2.2} />
+                    <Text style={styles.extNewEndText}>{formatViDate(ext.newEndDate)}</Text>
+                  </View>
+
+                  {ext.reason ? (
+                    <Text numberOfLines={2} style={styles.muted}>
+                      Lý do: {ext.reason}
+                    </Text>
+                  ) : null}
+
+                  {ext.extensionFileUrl ? (
+                    <Pressable
+                      onPress={() => void Linking.openURL(ext.extensionFileUrl!)}
+                      style={[styles.fileChip, { alignSelf: 'flex-start', marginTop: 4 }]}
+                    >
+                      <FileText size={11} color={colors.primary} />
+                      <Text style={styles.fileChipText}>
+                        {ext.extensionFileName || 'Phụ lục gia hạn'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
-              <Text style={styles.subMeta}>
-                Hạn cũ: {formatViDate(ext.previousEndDate)} →{' '}
-                <Text style={{ color: '#16885A', fontWeight: '800' }}>
-                  Hạn mới: {formatViDate(ext.newEndDate)}
-                </Text>
-              </Text>
-              {ext.reason ? <Text style={styles.muted}>Lý do: {ext.reason}</Text> : null}
-              {ext.extensionFileUrl ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(ext.extensionFileUrl!)}
-                  style={[styles.fileChip, { alignSelf: 'flex-start' }]}
-                >
-                  <FileText size={11} color={colors.primary} />
-                  <Text style={styles.fileChipText}>{ext.extensionFileName || 'Phụ lục gia hạn'}</Text>
-                </Pressable>
-              ) : null}
             </Card>
           ))}
         </View>
@@ -1140,24 +1335,121 @@ const HAIRLINE_CARD = {
 } as const;
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  segmentRow: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 10, padding: 3, marginBottom: 10 },
-  segmentBtn: { flex: 1, paddingVertical: 7.5, borderRadius: 8, alignItems: 'center' },
-  segmentBtnActive: { backgroundColor: colors.white },
-  segmentText: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
-  segmentTextActive: { color: '#111827', fontWeight: '600' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
-  iconActionBtn: { ...HAIRLINE_CARD, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 28, backgroundColor: colors.white },
+  segmentRow: {
+    flexDirection: 'row',
+    backgroundColor: '#EFF4FB',
+    borderRadius: 11,
+    padding: 3,
+    marginBottom: 10,
+  },
+  segmentBtn: { flex: 1, paddingVertical: 8, borderRadius: 8.5, alignItems: 'center' },
+  segmentBtnActive: {
+    backgroundColor: colors.white,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
+  segmentText: { color: '#64748B', fontSize: 12.5, fontWeight: '500' },
+  segmentTextActive: { color: '#0F172A', fontWeight: '600' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F6F8FC',
+    borderColor: '#DCE5F2',
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 13,
+    height: 40,
+  },
+  searchField: { flex: 1, fontSize: 13.5, color: '#111827', paddingVertical: 0 },
+  iconActionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterScroll: { flexGrow: 0, marginHorizontal: -14, marginBottom: 10 },
+  filterRow: { paddingHorizontal: 14, gap: 6 },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: '#F8FAFC',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+  },
+  filterPillActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  filterPillText: { color: '#64748B', fontSize: 12, fontWeight: '500' },
+  filterPillTextActive: { color: colors.primary, fontWeight: '600' },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
   alertBanner: { ...HAIRLINE_CARD, backgroundColor: '#FFFBEB', borderColor: '#FDE68A', padding: 12, marginBottom: 10, gap: 4 },
   alertTitle: { color: '#92400E', fontSize: 12.5, fontWeight: '600', flex: 1 },
   alertItem: { color: '#92400E', fontSize: 11.5 },
-  missingBanner: { ...HAIRLINE_CARD, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', padding: 12, marginBottom: 10 },
-  missingTitle: { color: '#111827', fontSize: 12.5, fontWeight: '600' },
-  missingChip: { backgroundColor: colors.white, borderColor: '#DCE5F2', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99 },
-  missingChipText: { color: colors.primary, fontSize: 11.5, fontWeight: '500' },
+  missingBanner: {
+    backgroundColor: '#F6FAFF',
+    borderColor: '#DCE8FA',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  missingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  missingHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  missingTitle: { color: '#0F172A', fontSize: 12.5, fontWeight: '600' },
+  missingCountBadge: {
+    backgroundColor: '#DBEAFE',
+    borderRadius: 99,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  missingCountText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
+  missingHint: { color: '#64748B', fontSize: 11, fontWeight: '500' },
+  missingChipsRow: { gap: 6, marginTop: 8, paddingRight: 4 },
+  missingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.white,
+    borderColor: '#D6E4F7',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5.5,
+    borderRadius: 99,
+    maxWidth: 170,
+  },
+  missingChipText: { color: colors.primary, fontSize: 12, fontWeight: '500' },
+  missingMoreChip: {
+    backgroundColor: '#EAF2FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5.5,
+    borderRadius: 99,
+    justifyContent: 'center',
+  },
+  missingMoreText: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },
 
   stateCard: { ...HAIRLINE_CARD, padding: 22, alignItems: 'center', gap: 10 },
   errorText: { color: '#B91C1C', fontSize: 12.5, textAlign: 'center' },
@@ -1179,18 +1471,61 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     shadowOffset: { width: 0, height: 0 },
     elevation: 0,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 4,
   },
+  itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  avatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  avatarText: { fontSize: 12.5, fontWeight: '700' },
+  itemBody: { flex: 1, minWidth: 0, gap: 3 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
-  muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
-  subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400' },
-  statusBadge: { color: '#475569', backgroundColor: '#F1F5F9', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
-  statusActive: { color: '#16885A', backgroundColor: '#E9F8F1' },
-  statusWarn: { color: '#B45309', backgroundColor: '#FFF3E5' },
-  statusDanger: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  contractTypeText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
+  dateMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
+  dateMetaText: { color: '#64748B', fontSize: 12, fontWeight: '400' },
+  expiringPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 99,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    marginLeft: 2,
+  },
+  expiringPillText: { color: '#B45309', fontSize: 10.5, fontWeight: '600' },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
+    borderRadius: 99,
+    flexShrink: 0,
+  },
+  statusDot: { width: 5.5, height: 5.5, borderRadius: 3 },
+  statusPillText: { fontSize: 11, fontWeight: '600' },
+  extDatePill: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    flexShrink: 0,
+  },
+  extDatePillText: { color: '#475569', fontSize: 11, fontWeight: '500' },
+  extNewEndText: { color: '#15803D', fontSize: 12, fontWeight: '700' },
+  muted: { color: '#64748B', fontSize: 12, fontWeight: '400', lineHeight: 17, marginTop: 1 },
+  subMeta: { color: '#64748B', fontSize: 12, fontWeight: '400' },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5 },
   fileChipText: { color: colors.primary, fontSize: 11, fontWeight: '500', maxWidth: 150 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
