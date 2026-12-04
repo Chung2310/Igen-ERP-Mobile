@@ -111,26 +111,6 @@ const INTERVIEW_STATUS_LABELS = {
   cancelled: 'Đã hủy',
 } as const;
 
-const JOB_STATUS_COLORS: Record<string, string> = {
-  open: '#059669',
-  draft: '#64748B',
-  paused: '#D97706',
-  closed: '#DC2626',
-};
-
-const INTERVIEW_STATUS_COLORS: Record<string, string> = {
-  scheduled: '#2463EB',
-  completed: '#059669',
-  cancelled: '#DC2626',
-};
-
-const OUTCOME_COLORS: Record<string, string> = {
-  active: '#2463EB',
-  hired: '#059669',
-  rejected: '#DC2626',
-  withdrawn: '#64748B',
-};
-
 function formatDateTime(val?: string | null): string {
   if (!val) return '—';
   const d = new Date(val);
@@ -1299,37 +1279,27 @@ export function HrRecruitmentPanel({
             </View>
           ) : (
             <View style={styles.list}>
-              {filteredJobs.map((job) => {
-                const stKey = job.status || 'open';
-                const stColor = JOB_STATUS_COLORS[stKey] || '#64748B';
-                return (
-                  <Pressable
-                    key={job.id}
-                    onPress={() => setSelectedJob(job)}
-                    style={({ pressed }) => [styles.listItem, pressed && styles.listItemPressed]}
-                  >
-                    <Text numberOfLines={2} style={styles.rowTitle}>
-                      {job.title}
-                    </Text>
-                    <Text numberOfLines={1} style={styles.subMeta}>
-                      {job.department || 'Chung'} · {job.location || 'Văn phòng'}
-                      {job.workplaceType ? ` · ${WORKPLACE_LABELS[job.workplaceType]}` : ''}
-                    </Text>
-                    <Text numberOfLines={1} style={styles.subMeta}>
-                      Số lượng: {job.headcount ?? 1}
-                      {job.showSalary && (job.salaryMin || job.salaryMax)
-                        ? ` · Lương: ${formatCompactMoney(job.salaryMin ?? 0)}–${formatCompactMoney(job.salaryMax ?? 0)}`
-                        : ''}
-                    </Text>
-                    <View style={styles.statusInline}>
-                      <View style={[styles.statusDot, { backgroundColor: stColor }]} />
-                      <Text style={[styles.statusInlineText, { color: stColor }]}>
-                        {JOB_STATUS_LABELS[stKey] || stKey}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+              {filteredJobs.map((job) => (
+                <Pressable
+                  key={job.id}
+                  onPress={() => setSelectedJob(job)}
+                  style={({ pressed }) => [styles.listItem, pressed && styles.listItemPressed]}
+                >
+                  <Text numberOfLines={2} style={styles.rowTitle}>
+                    {job.title}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.subMeta}>
+                    {job.department || 'Chung'} · {job.location || 'Văn phòng'}
+                    {job.workplaceType ? ` · ${WORKPLACE_LABELS[job.workplaceType]}` : ''}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.subMeta}>
+                    Số lượng: {job.headcount ?? 1}
+                    {job.showSalary && (job.salaryMin || job.salaryMax)
+                      ? ` · Lương: ${formatCompactMoney(job.salaryMin ?? 0)}–${formatCompactMoney(job.salaryMax ?? 0)}`
+                      : ''}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
           )
         ) : view === 'applicants' ? (
@@ -1341,9 +1311,6 @@ export function HrRecruitmentPanel({
             <View style={styles.list}>
               {filteredApplicants.map((app) => {
                 const job = app.jobId ? jobMap.get(app.jobId) : undefined;
-                const stage = app.stageId ? stageMap.get(app.stageId) : undefined;
-                const outcomeColor = OUTCOME_COLORS[app.outcome || 'active'] || '#64748B';
-                const statusText = stage?.name || OUTCOME_LABELS[app.outcome || 'active'] || 'Đang xử lý';
                 return (
                   <Pressable
                     key={app.id}
@@ -1360,12 +1327,6 @@ export function HrRecruitmentPanel({
                     <Text numberOfLines={1} style={styles.subMeta}>
                       {[app.phone, app.email].filter(Boolean).join(' · ') || 'Chưa có liên hệ'}
                     </Text>
-                    <View style={styles.statusInline}>
-                      <View style={[styles.statusDot, { backgroundColor: outcomeColor }]} />
-                      <Text style={[styles.statusInlineText, { color: outcomeColor }]}>
-                        {statusText}
-                      </Text>
-                    </View>
                   </Pressable>
                 );
               })}
@@ -1380,9 +1341,6 @@ export function HrRecruitmentPanel({
             {filteredInterviews.map((iv) => {
               const app = appMap.get(iv.applicantId);
               const job = jobMap.get(iv.jobId);
-              const ivColor = INTERVIEW_STATUS_COLORS[iv.status] || '#64748B';
-              const ivStatusText =
-                INTERVIEW_STATUS_LABELS[iv.status as keyof typeof INTERVIEW_STATUS_LABELS] || iv.status;
               return (
                 <Pressable
                   key={iv.id}
@@ -1435,13 +1393,6 @@ export function HrRecruitmentPanel({
                       {iv.notes}
                     </Text>
                   ) : null}
-
-                  <View style={styles.statusInline}>
-                    <View style={[styles.statusDot, { backgroundColor: ivColor }]} />
-                    <Text style={[styles.statusInlineText, { color: ivColor }]}>
-                      {ivStatusText}
-                    </Text>
-                  </View>
                 </Pressable>
               );
             })}
@@ -1832,9 +1783,6 @@ const styles = StyleSheet.create({
   inlineLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingVertical: 1 },
   inlineLinkText: { color: colors.primary, fontSize: 12.5, fontWeight: '500' },
   noteLine: { color: '#475569', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
-  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusInlineText: { fontSize: 12, fontWeight: '500' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
   badge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
