@@ -969,41 +969,49 @@ export function HrLeavesPanel({
         visible={templatesModalOpen}
         title={`Biểu mẫu đơn từ (${templates.length})`}
         onClose={() => setTemplatesModalOpen(false)}
-        rightAction={
-          canApprove ? (
-            <Pressable onPress={openTemplateEditor} style={styles.primaryBtn}>
-              <Plus size={13} color={colors.white} />
-              <Text style={styles.primaryBtnText}>Thêm</Text>
-            </Pressable>
-          ) : undefined
-        }
+        onSave={canApprove ? openTemplateEditor : undefined}
+        saveLabel="Thêm"
       >
-        <View style={{ gap: 10, paddingBottom: 12 }}>
+        <View style={{ paddingBottom: 12 }}>
           {!templates.length ? (
             <IgenHrEmptyState compact message="Chưa có biểu mẫu nào được tải lên." />
           ) : (
-            templates.map((tpl) => (
-              <View key={tpl.id} style={styles.tplCard}>
-                <View style={styles.headRow}>
-                  <View style={{ flex: 1 }}>
+            <View style={styles.tplList}>
+              {templates.map((tpl, idx) => (
+                <Pressable
+                  key={tpl.id}
+                  onPress={() => {
+                    if (tpl.fileUrl) void Linking.openURL(tpl.fileUrl);
+                  }}
+                  style={({ pressed }) => [
+                    styles.tplRow,
+                    idx === templates.length - 1 && { borderBottomWidth: 0 },
+                    pressed && tpl.fileUrl && { opacity: 0.65 },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.rowTitle}>{tpl.name}</Text>
                     <Text style={styles.subMeta}>{getKindLabel(tpl.requestKind)}</Text>
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                     {tpl.fileUrl ? (
-                      <Pressable onPress={() => void Linking.openURL(tpl.fileUrl!)}>
-                        <ExternalLink size={15} color={colors.primary} />
-                      </Pressable>
+                      <ExternalLink size={16} color={colors.primary} />
                     ) : null}
                     {canApprove ? (
-                      <Pressable onPress={() => onDeleteTemplate(tpl)}>
-                        <Trash2 size={15} color="#B91C1C" />
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          onDeleteTemplate(tpl);
+                        }}
+                        hitSlop={8}
+                      >
+                        <Trash2 size={16} color="#DC2626" />
                       </Pressable>
                     ) : null}
                   </View>
-                </View>
-              </View>
-            ))
+                </Pressable>
+              ))}
+            </View>
           )}
         </View>
       </FullScreenFormModal>
@@ -1116,33 +1124,57 @@ export function HrLeavesPanel({
         }
       >
         {detailApp ? (
-          <View style={{ gap: 8, paddingBottom: 12 }}>
-            <Text style={styles.rowTitle}>
-              {detailApp.employeeName || detailApp.applicantName || 'Nhân viên'}
-            </Text>
-            <Text style={styles.subMeta}>
-              Nhóm yêu cầu: {getKindLabel(detailApp.requestKind)} · Loại đơn:{' '}
-              {getTypeLabel(detailApp.type || detailApp.leaveType || detailApp.templateName)}
-            </Text>
-            <Text style={styles.subMeta}>
-              Thời gian: {formatViDate(detailApp.startDate)} → {formatViDate(detailApp.endDate)}
-            </Text>
-            <Text style={styles.subMeta}>
-              Trạng thái:{' '}
-              {detailApp.status === 'approved'
-                ? 'Đã duyệt'
-                : detailApp.status === 'rejected'
-                  ? 'Từ chối'
-                  : 'Chờ duyệt'}
-            </Text>
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin đơn từ" />
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Nhân viên</Text>
+              <Text style={styles.detailValue}>
+                {detailApp.employeeName || detailApp.applicantName || 'Nhân viên'}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Trạng thái</Text>
+              <Text
+                style={[
+                  styles.statusBadge,
+                  detailApp.status === 'approved' && styles.statusApproved,
+                  detailApp.status === 'rejected' && styles.statusRejected,
+                ]}
+              >
+                {detailApp.status === 'approved'
+                  ? 'Đã duyệt'
+                  : detailApp.status === 'rejected'
+                    ? 'Từ chối'
+                    : 'Chờ duyệt'}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Nhóm yêu cầu</Text>
+              <Text style={styles.detailValue}>{getKindLabel(detailApp.requestKind)}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Loại đơn</Text>
+              <Text style={styles.detailValue}>
+                {getTypeLabel(detailApp.type || detailApp.leaveType || detailApp.templateName)}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Thời gian</Text>
+              <Text style={styles.detailValue}>
+                {formatViDate(detailApp.startDate)} → {formatViDate(detailApp.endDate)}
+                {formatDurationDays(detailApp.startDate, detailApp.endDate)
+                  ? ` (${formatDurationDays(detailApp.startDate, detailApp.endDate)})`
+                  : ''}
+              </Text>
+            </View>
             {detailApp.reason ? (
-              <>
-                <Text style={styles.label}>Lý do / Nội dung</Text>
-                <Text style={styles.muted}>{detailApp.reason}</Text>
-              </>
+              <View style={styles.detailBlock}>
+                <Text style={styles.detailLabel}>Lý do / Nội dung</Text>
+                <Text style={styles.detailParagraph}>{detailApp.reason}</Text>
+              </View>
             ) : null}
             {detailApp.status === 'rejected' && detailApp.rejectReason ? (
-              <View style={styles.rejectBox}>
+              <View style={[styles.rejectBox, { marginTop: 12 }]}>
                 <Text style={styles.rejectBoxText}>
                   Lý do từ chối: {detailApp.rejectReason}
                 </Text>
@@ -1150,8 +1182,8 @@ export function HrLeavesPanel({
             ) : null}
             {((detailApp.attachments && detailApp.attachments.length > 0) ||
               detailApp.uploadedFileUrl) ? (
-              <>
-                <Text style={styles.label}>Tệp đính kèm</Text>
+              <View style={styles.detailBlock}>
+                <Text style={styles.detailLabel}>Tệp đính kèm</Text>
                 <View style={styles.attachWrap}>
                   {(detailApp.attachments?.length
                     ? detailApp.attachments
@@ -1174,7 +1206,7 @@ export function HrLeavesPanel({
                     </Pressable>
                   ))}
                 </View>
-              </>
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -1387,6 +1419,38 @@ const styles = StyleSheet.create({
   datePickerActions: { flexDirection: 'row', justifyContent: 'flex-end', alignSelf: 'stretch', gap: 8, marginTop: 8 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tplCard: { backgroundColor: '#F6F8FC', borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12 },
+  tplList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#EEF2F7',
+  },
+  tplRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  detailLabel: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  detailValue: { color: '#111827', fontSize: 13.5, fontWeight: '500', textAlign: 'right', flexShrink: 1 },
+  detailBlock: {
+    gap: 6,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  detailParagraph: { color: '#111827', fontSize: 13.5, lineHeight: 20 },
   submitBtn: { backgroundColor: colors.primary, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   disabled: { opacity: 0.45 },
