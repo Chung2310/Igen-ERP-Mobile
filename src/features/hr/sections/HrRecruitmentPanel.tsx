@@ -23,10 +23,12 @@ import {
   Plus,
   Trash2,
   Users,
+  XCircle,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
-import { FullScreenFormModal, SlideInPage } from '@/components/FullScreenFormModal';
+import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrApproveIcon, HrEditIcon, HrRejectIcon, HrScheduleIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -655,410 +657,421 @@ export function HrRecruitmentPanel({
     [branchId],
   );
 
-  // ================= FULL PAGE: CHI TIẾT LỊCH PHỎNG VẤN =================
-  if (selectedInterview) {
-    const ivApp = appMap.get(selectedInterview.applicantId);
-    const ivJob = jobMap.get(selectedInterview.jobId);
-    return (
-      <SlideInPage key={selectedInterview.id}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.detailHeader}>
-          <Pressable onPress={() => setSelectedInterview(null)} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>← Lịch phỏng vấn</Text>
-          </Pressable>
-          <Text
-            style={[
-              styles.badge,
-              selectedInterview.status === 'completed' && styles.badgeGreen,
-              selectedInterview.status === 'cancelled' && styles.badgeRed,
-            ]}
-          >
-            {INTERVIEW_STATUS_LABELS[selectedInterview.status]}
-          </Text>
-        </View>
-
-        <Card style={[styles.card, { marginBottom: 10 }]}>
-          <Text style={styles.sheetTitle}>{ivApp?.fullName || 'Ứng viên'}</Text>
-          <Text style={styles.subMeta}>
-            Vị trí ứng tuyển: {ivJob?.title || ivApp?.jobTitle || '—'}
-          </Text>
-          {ivApp ? (
-            <Pressable
-              onPress={() => {
+  // ================= DETAIL MODALS: LỊCH PHỎNG VẤN & ỨNG VIÊN =================
+  function renderRecruitmentDetailModals() {
+    const ivApp = selectedInterview ? appMap.get(selectedInterview.applicantId) : undefined;
+    const ivJob = selectedInterview ? jobMap.get(selectedInterview.jobId) : undefined;
+    const interviewMenuItems =
+      selectedInterview && canManage
+        ? [
+            ...(selectedInterview.status === 'scheduled'
+              ? [
+                  {
+                    key: 'complete',
+                    label: 'Đánh dấu hoàn thành',
+                    icon: <HrApproveIcon size={20} />,
+                    onPress: () => {
+                      void onUpdateInterviewStatus(selectedInterview, 'completed');
+                      setSelectedInterview((cur) => (cur ? { ...cur, status: 'completed' } : cur));
+                    },
+                  },
+                  {
+                    key: 'cancel',
+                    label: 'Hủy lịch phỏng vấn',
+                    icon: <HrRejectIcon size={20} />,
+                    destructive: true,
+                    onPress: () => {
+                      void onUpdateInterviewStatus(selectedInterview, 'cancelled');
+                      setSelectedInterview((cur) => (cur ? { ...cur, status: 'cancelled' } : cur));
+                    },
+                  },
+                ]
+              : []),
+            {
+              key: 'delete',
+              label: 'Xóa lịch phỏng vấn',
+              icon: <HrTrashIcon size={20} />,
+              destructive: true,
+              onPress: () => {
+                onDeleteInterview(selectedInterview);
                 setSelectedInterview(null);
-                openApplicantDetail(ivApp);
-              }}
-              style={[styles.linkChip, { marginTop: 4 }]}
-            >
-              <Users size={12} color={colors.primary} />
-              <Text style={styles.linkText}>Xem hồ sơ ứng viên ›</Text>
-            </Pressable>
-          ) : null}
-        </Card>
+              },
+            },
+          ]
+        : undefined;
 
-        <Card style={[styles.card, { marginBottom: 10 }]}>
-          <Text style={styles.label}>Thông tin buổi phỏng vấn</Text>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Bắt đầu</Text>
-            <Text style={styles.infoVal}>{formatDateTime(selectedInterview.scheduledStart)}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Kết thúc</Text>
-            <Text style={styles.infoVal}>{formatDateTime(selectedInterview.scheduledEnd)}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Hình thức</Text>
-            <Text style={styles.infoVal}>{INTERVIEW_FORMAT_LABELS[selectedInterview.format]}</Text>
-          </View>
-          {selectedInterview.location ? (
-            <View style={styles.infoRow}>
-              <Text style={styles.muted}>Địa điểm</Text>
-              <Text style={styles.infoVal}>{selectedInterview.location}</Text>
-            </View>
-          ) : null}
-          {selectedInterview.interviewerIds?.length ? (
-            <View style={styles.infoRow}>
-              <Text style={styles.muted}>Người phỏng vấn</Text>
-              <Text style={styles.infoVal}>
-                {selectedInterview.interviewerIds.map((id) => employeeMap.get(id) || id).join(', ')}
-              </Text>
-            </View>
-          ) : null}
-          {selectedInterview.meetingLink ? (
-            <Pressable
-              onPress={() => void Linking.openURL(selectedInterview.meetingLink!)}
-              style={[styles.linkChip, { marginTop: 6 }]}
-            >
-              <ExternalLink size={12} color={colors.primary} />
-              <Text style={styles.linkText}>Mở link phỏng vấn online</Text>
-            </Pressable>
-          ) : null}
-        </Card>
-
-        <Card style={styles.card}>
-          <Text style={styles.label}>Đánh giá & Kết quả phỏng vấn</Text>
-          {canManage ? (
-            <>
-              <Text style={styles.subMeta}>Kết quả</Text>
-              <TextInput
-                value={ivResultDraft}
-                onChangeText={setIvResultDraft}
-                placeholder="VD: Đạt / Cần phỏng vấn vòng 2 / Không phù hợp..."
-                placeholderTextColor={colors.muted}
-                style={styles.field}
-              />
-              <Text style={styles.subMeta}>Ghi chú phỏng vấn</Text>
-              <TextInput
-                value={ivNotesDraft}
-                onChangeText={setIvNotesDraft}
-                multiline
-                placeholder="Nhận xét chi tiết về ứng viên..."
-                placeholderTextColor={colors.muted}
-                style={[styles.field, { minHeight: 74, textAlignVertical: 'top' }]}
-              />
-              <Pressable
-                disabled={saving}
-                onPress={async () => {
-                  setSaving(true);
-                  try {
-                    const updated = await updateRecruitmentInterview(
-                      selectedInterview.id,
-                      {
-                        result: ivResultDraft.trim(),
-                        notes: ivNotesDraft.trim(),
-                        version: selectedInterview.version ?? 1,
-                      },
-                      branchId,
-                    );
-                    setInterviews((prev) =>
-                      prev.map((it) => (it.id === updated.id ? updated : it)),
-                    );
-                    setSelectedInterview(updated);
-                    Alert.alert('Đã lưu', 'Cập nhật kết quả phỏng vấn thành công.');
-                  } catch (err) {
-                    Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể cập nhật.');
-                  } finally {
-                    setSaving(false);
-                  }
-                }}
-                style={[styles.submitBtn, saving && styles.disabled]}
-              >
-                <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Lưu đánh giá'}</Text>
-              </Pressable>
-
-              <View style={styles.actionRow}>
-                {selectedInterview.status === 'scheduled' ? (
-                  <>
-                    <Pressable
-                      onPress={() => {
-                        void onUpdateInterviewStatus(selectedInterview, 'completed');
-                        setSelectedInterview((cur) => (cur ? { ...cur, status: 'completed' } : cur));
-                      }}
-                      style={[styles.smallGreenBtn, { flex: 1, alignItems: 'center' }]}
-                    >
-                      <Text style={styles.smallGreenText}>Đánh dấu hoàn thành</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        void onUpdateInterviewStatus(selectedInterview, 'cancelled');
-                        setSelectedInterview((cur) => (cur ? { ...cur, status: 'cancelled' } : cur));
-                      }}
-                      style={[styles.smallRedBtn, { flex: 1, alignItems: 'center' }]}
-                    >
-                      <Text style={styles.smallRedText}>Hủy lịch</Text>
-                    </Pressable>
-                  </>
-                ) : null}
-                <Pressable
-                  onPress={() => {
-                    onDeleteInterview(selectedInterview);
-                    setSelectedInterview(null);
-                  }}
-                  style={styles.smallRedBtn}
-                >
-                  <Text style={styles.smallRedText}>Xóa</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={styles.infoRow}>
-                <Text style={styles.muted}>Kết quả</Text>
-                <Text style={styles.infoVal}>{selectedInterview.result || 'Chưa có đánh giá'}</Text>
-              </View>
-              <Text style={styles.muted}>
-                {selectedInterview.notes || 'Chưa có ghi chú phỏng vấn.'}
-              </Text>
-            </>
-          )}
-        </Card>
-      </ScrollView>
-      </SlideInPage>
-    );
-  }
-
-  // ================= FULL PAGE: CHI TIẾT ỨNG VIÊN =================
-  if (selectedApp) {
-    const currentStage = selectedApp.stageId ? stageMap.get(selectedApp.stageId) : undefined;
-    const appJob = selectedApp.jobId ? jobMap.get(selectedApp.jobId) : undefined;
-    const linkedInterviews = interviews.filter((iv) => iv.applicantId === selectedApp.id);
+    const currentStage = selectedApp?.stageId ? stageMap.get(selectedApp.stageId) : undefined;
+    const appJob = selectedApp?.jobId ? jobMap.get(selectedApp.jobId) : undefined;
+    const linkedInterviews = selectedApp
+      ? interviews.filter((iv) => iv.applicantId === selectedApp.id)
+      : [];
+    const applicantMenuItems =
+      selectedApp && canManage
+        ? [
+            {
+              key: 'edit',
+              label: 'Chỉnh sửa ứng viên',
+              icon: <HrEditIcon size={20} />,
+              onPress: () => openApplicantEditor(selectedApp),
+            },
+            {
+              key: 'schedule-iv',
+              label: 'Lên lịch phỏng vấn',
+              icon: <HrScheduleIcon size={20} />,
+              onPress: () => {
+                const targetAppId = selectedApp.id;
+                setIvApplicantId(targetAppId);
+                setSelectedApp(null);
+                setView('interviews');
+                openCreateInterview(targetAppId);
+              },
+            },
+            {
+              key: 'delete',
+              label: 'Xóa ứng viên',
+              icon: <HrTrashIcon size={20} />,
+              destructive: true,
+              onPress: () => onDeleteApplicant(selectedApp),
+            },
+          ]
+        : undefined;
 
     return (
-      <SlideInPage key={selectedApp.id}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.detailHeader}>
-          <Pressable onPress={() => setSelectedApp(null)} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>← Danh sách ứng viên</Text>
-          </Pressable>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {canManage ? (
-              <>
-                <Pressable onPress={() => openApplicantEditor(selectedApp)} style={styles.smallGreenBtn}>
-                  <Text style={styles.smallGreenText}>Sửa</Text>
-                </Pressable>
-                <Pressable onPress={() => onDeleteApplicant(selectedApp)} style={styles.smallRedBtn}>
-                  <Text style={styles.smallRedText}>Xóa</Text>
-                </Pressable>
-              </>
-            ) : (
-              <Text style={styles.badge}>
-                {currentStage?.name || selectedApp.stageName || OUTCOME_LABELS[selectedApp.outcome || 'active'] || 'Đang xử lý'}
-              </Text>
-            )}
-          </View>
-        </View>
-
-        {/* Hero Card */}
-        <Card style={[styles.card, { marginBottom: 10 }]}>
-          <Text style={styles.sheetTitle}>{selectedApp.fullName}</Text>
-          <Text style={styles.subMeta}>
-            Vị trí: {appJob?.title || selectedApp.jobTitle || 'Chưa gắn vị trí'} · Kết quả:{' '}
-            {OUTCOME_LABELS[selectedApp.outcome || 'active'] || selectedApp.outcome}
-          </Text>
-          {selectedApp.cvUrl ? (
-            <Pressable
-              onPress={() => void Linking.openURL(selectedApp.cvUrl!)}
-              style={[styles.linkChip, { marginTop: 4 }]}
-            >
-              <ExternalLink size={12} color={colors.primary} />
-              <Text style={styles.linkText}>Mở CV ứng viên</Text>
-            </Pressable>
-          ) : null}
-        </Card>
-
-        {/* Thông tin cá nhân & liên hệ */}
-        <Card style={[styles.card, { marginBottom: 10 }]}>
-          <Text style={styles.label}>Thông tin cá nhân & liên hệ</Text>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Email</Text>
-            <Text style={styles.infoVal}>{selectedApp.email || 'Chưa cập nhật'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Số điện thoại</Text>
-            <Text style={styles.infoVal}>{selectedApp.phone || 'Chưa cập nhật'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Ngày sinh</Text>
-            <Text style={styles.infoVal}>
-              {selectedApp.birthDate ? selectedApp.birthDate.slice(0, 10) : 'Chưa cập nhật'}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Địa chỉ</Text>
-            <Text style={styles.infoVal}>{selectedApp.address || 'Chưa cập nhật'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Nguồn ứng viên</Text>
-            <Text style={styles.infoVal}>{selectedApp.source || 'Khác'}</Text>
-          </View>
-          <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-            <Text style={styles.muted}>Ngày ứng tuyển</Text>
-            <Text style={styles.infoVal}>{formatDateTime(selectedApp.createdAt)}</Text>
-          </View>
-        </Card>
-
-        {/* Thông tin chuyên môn */}
-        <Card style={[styles.card, { marginBottom: 10 }]}>
-          <Text style={styles.label}>Hồ sơ chuyên môn</Text>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Kinh nghiệm</Text>
-            <Text style={styles.infoVal}>{selectedApp.experience || 'Chưa cập nhật'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Học vấn</Text>
-            <Text style={styles.infoVal}>{selectedApp.education || 'Chưa cập nhật'}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.muted}>Lương mong muốn</Text>
-            <Text style={styles.infoVal}>
-              {selectedApp.expectedSalary ? formatCompactMoney(selectedApp.expectedSalary) : 'Thỏa thuận'}
-            </Text>
-          </View>
-          <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-            <Text style={styles.muted}>Ngày nhận việc</Text>
-            <Text style={styles.infoVal}>
-              {selectedApp.availableDate ? selectedApp.availableDate.slice(0, 10) : 'Chưa cập nhật'}
-            </Text>
-          </View>
-          {selectedApp.skills && selectedApp.skills.length > 0 ? (
-            <View style={{ gap: 5, marginTop: 4 }}>
-              <Text style={styles.muted}>Kỹ năng</Text>
-              <View style={styles.wrapRow}>
-                {selectedApp.skills.map((sk) => (
-                  <Text key={sk} style={styles.skillChip}>
-                    {sk}
-                  </Text>
-                ))}
-              </View>
-            </View>
-          ) : null}
-          {selectedApp.notes ? (
-            <View style={{ gap: 3, marginTop: 4 }}>
-              <Text style={styles.muted}>Ghi chú</Text>
-              <Text style={styles.infoValLeft}>{selectedApp.notes}</Text>
-            </View>
-          ) : null}
-        </Card>
-
-        {/* Lịch phỏng vấn của ứng viên */}
-        <Card style={[styles.card, { marginBottom: 10 }]}>
-          <View style={styles.headRow}>
-            <Text style={styles.label}>Lịch phỏng vấn ({linkedInterviews.length})</Text>
-            {canManage ? (
-              <Pressable
-                onPress={() => {
-                  setIvApplicantId(selectedApp.id);
-                  const targetAppId = selectedApp.id;
-                  setSelectedApp(null);
-                  setView('interviews');
-                  openCreateInterview(targetAppId);
-                }}
-                style={styles.smallGreenBtn}
-              >
-                <Text style={styles.smallGreenText}>+ Lên lịch PV</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          {!linkedInterviews.length ? (
-            <Text style={styles.muted}>Chưa có lịch phỏng vấn nào cho ứng viên này.</Text>
-          ) : (
-            linkedInterviews.map((iv) => (
-              <Pressable
-                key={iv.id}
-                onPress={() => {
-                  setSelectedApp(null);
-                  setSelectedInterview(iv);
-                  setIvResultDraft(iv.result || '');
-                  setIvNotesDraft(iv.notes || '');
-                }}
-                style={styles.historyRow}
-              >
+      <>
+        <FullScreenFormModal
+          visible={Boolean(selectedInterview)}
+          title={ivApp?.fullName || 'Chi tiết lịch phỏng vấn'}
+          onClose={() => setSelectedInterview(null)}
+          menuItems={interviewMenuItems}
+        >
+          {selectedInterview ? (
+            <View style={{ paddingBottom: 12 }}>
+              <Card style={[styles.card, { marginBottom: 10 }]}>
                 <View style={styles.headRow}>
-                  <Text style={styles.rowTitle}>{formatDateTime(iv.scheduledStart)}</Text>
-                  <Text style={styles.badge}>{INTERVIEW_STATUS_LABELS[iv.status]}</Text>
+                  <Text style={styles.sheetTitle}>{ivApp?.fullName || 'Ứng viên'}</Text>
+                  <Text
+                    style={[
+                      styles.badge,
+                      selectedInterview.status === 'completed' && styles.badgeGreen,
+                      selectedInterview.status === 'cancelled' && styles.badgeRed,
+                    ]}
+                  >
+                    {INTERVIEW_STATUS_LABELS[selectedInterview.status]}
+                  </Text>
                 </View>
                 <Text style={styles.subMeta}>
-                  {INTERVIEW_FORMAT_LABELS[iv.format]}
-                  {iv.location ? ` · ${iv.location}` : ''}
+                  Vị trí ứng tuyển: {ivJob?.title || ivApp?.jobTitle || '—'}
                 </Text>
-              </Pressable>
-            ))
-          )}
-        </Card>
-
-        {/* Chuyển vòng tuyển dụng */}
-        {canManage && stages.length > 0 ? (
-          <Card style={[styles.card, { marginBottom: 10 }]}>
-            <Text style={styles.label}>Chuyển vòng tuyển dụng</Text>
-            <TextInput
-              value={transitionNote}
-              onChangeText={setTransitionNote}
-              placeholder="Ghi chú chuyển vòng (tùy chọn)..."
-              placeholderTextColor={colors.muted}
-              style={styles.field}
-            />
-            <View style={styles.wrapRow}>
-              {stages.map((st) => {
-                const current = selectedApp.stageId === st.id;
-                return (
+                {ivApp ? (
                   <Pressable
-                    key={st.id}
-                    disabled={current || saving}
-                    onPress={() => void onTransitionApplicant(st.id)}
-                    style={[styles.chip, current && styles.chipActive]}
+                    onPress={() => {
+                      setSelectedInterview(null);
+                      openApplicantDetail(ivApp);
+                    }}
+                    style={[styles.linkChip, { marginTop: 4 }]}
                   >
-                    <Text style={[styles.chipText, current && styles.chipTextActive]}>
-                      {st.name}
-                    </Text>
+                    <Users size={12} color={colors.primary} />
+                    <Text style={styles.linkText}>Xem hồ sơ ứng viên ›</Text>
                   </Pressable>
-                );
-              })}
+                ) : null}
+              </Card>
+
+              <Card style={[styles.card, { marginBottom: 10 }]}>
+                <Text style={styles.label}>Thông tin buổi phỏng vấn</Text>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Bắt đầu</Text>
+                  <Text style={styles.infoVal}>{formatDateTime(selectedInterview.scheduledStart)}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Kết thúc</Text>
+                  <Text style={styles.infoVal}>{formatDateTime(selectedInterview.scheduledEnd)}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Hình thức</Text>
+                  <Text style={styles.infoVal}>{INTERVIEW_FORMAT_LABELS[selectedInterview.format]}</Text>
+                </View>
+                {selectedInterview.location ? (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.muted}>Địa điểm</Text>
+                    <Text style={styles.infoVal}>{selectedInterview.location}</Text>
+                  </View>
+                ) : null}
+                {selectedInterview.interviewerIds?.length ? (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.muted}>Người phỏng vấn</Text>
+                    <Text style={styles.infoVal}>
+                      {selectedInterview.interviewerIds.map((id) => employeeMap.get(id) || id).join(', ')}
+                    </Text>
+                  </View>
+                ) : null}
+                {selectedInterview.meetingLink ? (
+                  <Pressable
+                    onPress={() => void Linking.openURL(selectedInterview.meetingLink!)}
+                    style={[styles.linkChip, { marginTop: 6 }]}
+                  >
+                    <ExternalLink size={12} color={colors.primary} />
+                    <Text style={styles.linkText}>Mở link phỏng vấn online</Text>
+                  </Pressable>
+                ) : null}
+              </Card>
+
+              <Card style={styles.card}>
+                <Text style={styles.label}>Đánh giá & Kết quả phỏng vấn</Text>
+                {canManage ? (
+                  <>
+                    <Text style={styles.subMeta}>Kết quả</Text>
+                    <TextInput
+                      value={ivResultDraft}
+                      onChangeText={setIvResultDraft}
+                      placeholder="VD: Đạt / Cần phỏng vấn vòng 2 / Không phù hợp..."
+                      placeholderTextColor={colors.muted}
+                      style={styles.field}
+                    />
+                    <Text style={styles.subMeta}>Ghi chú phỏng vấn</Text>
+                    <TextInput
+                      value={ivNotesDraft}
+                      onChangeText={setIvNotesDraft}
+                      multiline
+                      placeholder="Nhận xét chi tiết về ứng viên..."
+                      placeholderTextColor={colors.muted}
+                      style={[styles.field, { minHeight: 74, textAlignVertical: 'top' }]}
+                    />
+                    <Pressable
+                      disabled={saving}
+                      onPress={async () => {
+                        setSaving(true);
+                        try {
+                          const updated = await updateRecruitmentInterview(
+                            selectedInterview.id,
+                            {
+                              result: ivResultDraft.trim(),
+                              notes: ivNotesDraft.trim(),
+                              version: selectedInterview.version ?? 1,
+                            },
+                            branchId,
+                          );
+                          setInterviews((prev) =>
+                            prev.map((it) => (it.id === updated.id ? updated : it)),
+                          );
+                          setSelectedInterview(updated);
+                          Alert.alert('Đã lưu', 'Cập nhật kết quả phỏng vấn thành công.');
+                        } catch (err) {
+                          Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể cập nhật.');
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                      style={[styles.submitBtn, saving && styles.disabled]}
+                    >
+                      <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Lưu đánh giá'}</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.muted}>Kết quả</Text>
+                      <Text style={styles.infoVal}>{selectedInterview.result || 'Chưa có đánh giá'}</Text>
+                    </View>
+                    <Text style={styles.muted}>
+                      {selectedInterview.notes || 'Chưa có ghi chú phỏng vấn.'}
+                    </Text>
+                  </>
+                )}
+              </Card>
             </View>
-          </Card>
-        ) : null}
+          ) : null}
+        </FullScreenFormModal>
 
-        {/* Lịch sử chuyển vòng */}
-        <Card style={styles.card}>
-          <Text style={styles.label}>Lịch sử chuyển vòng ({appHistory.length})</Text>
-          {!appHistory.length ? (
-            <Text style={styles.muted}>Chưa có lịch sử chuyển vòng.</Text>
-          ) : (
-            appHistory.map((h) => (
-              <View key={h._id} style={styles.historyRow}>
+        <FullScreenFormModal
+          visible={Boolean(selectedApp) && !appModalOpen && !ivModalOpen}
+          title={selectedApp?.fullName || 'Hồ sơ ứng viên'}
+          onClose={() => setSelectedApp(null)}
+          menuItems={applicantMenuItems}
+        >
+          {selectedApp ? (
+            <View style={{ paddingBottom: 12 }}>
+              {/* Hero Card */}
+              <Card style={[styles.card, { marginBottom: 10 }]}>
+                <View style={styles.headRow}>
+                  <Text style={styles.sheetTitle}>{selectedApp.fullName}</Text>
+                  <Text style={styles.badge}>
+                    {currentStage?.name || selectedApp.stageName || OUTCOME_LABELS[selectedApp.outcome || 'active'] || 'Đang xử lý'}
+                  </Text>
+                </View>
                 <Text style={styles.subMeta}>
-                  {h.fromStageName ? `${h.fromStageName} → ` : ''}
-                  <Text style={{ color: colors.ink, fontWeight: '700' }}>{h.toStageName}</Text>
+                  Vị trí: {appJob?.title || selectedApp.jobTitle || 'Chưa gắn vị trí'} · Kết quả:{' '}
+                  {OUTCOME_LABELS[selectedApp.outcome || 'active'] || selectedApp.outcome}
                 </Text>
-                {h.note ? <Text style={styles.muted}>{h.note}</Text> : null}
-                <Text style={styles.subMeta}>{formatDateTime(h.createdAt)}</Text>
-              </View>
-            ))
-          )}
-        </Card>
+                {selectedApp.cvUrl ? (
+                  <Pressable
+                    onPress={() => void Linking.openURL(selectedApp.cvUrl!)}
+                    style={[styles.linkChip, { marginTop: 4 }]}
+                  >
+                    <ExternalLink size={12} color={colors.primary} />
+                    <Text style={styles.linkText}>Mở CV ứng viên</Text>
+                  </Pressable>
+                ) : null}
+              </Card>
 
-        {renderApplicantModal()}
-      </ScrollView>
-      </SlideInPage>
+              {/* Thông tin cá nhân & liên hệ */}
+              <Card style={[styles.card, { marginBottom: 10 }]}>
+                <Text style={styles.label}>Thông tin cá nhân & liên hệ</Text>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Email</Text>
+                  <Text style={styles.infoVal}>{selectedApp.email || 'Chưa cập nhật'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Số điện thoại</Text>
+                  <Text style={styles.infoVal}>{selectedApp.phone || 'Chưa cập nhật'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Ngày sinh</Text>
+                  <Text style={styles.infoVal}>
+                    {selectedApp.birthDate ? selectedApp.birthDate.slice(0, 10) : 'Chưa cập nhật'}
+                  </Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Địa chỉ</Text>
+                  <Text style={styles.infoVal}>{selectedApp.address || 'Chưa cập nhật'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Nguồn ứng viên</Text>
+                  <Text style={styles.infoVal}>{selectedApp.source || 'Khác'}</Text>
+                </View>
+                <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.muted}>Ngày ứng tuyển</Text>
+                  <Text style={styles.infoVal}>{formatDateTime(selectedApp.createdAt)}</Text>
+                </View>
+              </Card>
+
+              {/* Thông tin chuyên môn */}
+              <Card style={[styles.card, { marginBottom: 10 }]}>
+                <Text style={styles.label}>Hồ sơ chuyên môn</Text>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Kinh nghiệm</Text>
+                  <Text style={styles.infoVal}>{selectedApp.experience || 'Chưa cập nhật'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Học vấn</Text>
+                  <Text style={styles.infoVal}>{selectedApp.education || 'Chưa cập nhật'}</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.muted}>Lương mong muốn</Text>
+                  <Text style={styles.infoVal}>
+                    {selectedApp.expectedSalary ? formatCompactMoney(selectedApp.expectedSalary) : 'Thỏa thuận'}
+                  </Text>
+                </View>
+                <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.muted}>Ngày nhận việc</Text>
+                  <Text style={styles.infoVal}>
+                    {selectedApp.availableDate ? selectedApp.availableDate.slice(0, 10) : 'Chưa cập nhật'}
+                  </Text>
+                </View>
+                {selectedApp.skills && selectedApp.skills.length > 0 ? (
+                  <View style={{ gap: 5, marginTop: 4 }}>
+                    <Text style={styles.muted}>Kỹ năng</Text>
+                    <View style={styles.wrapRow}>
+                      {selectedApp.skills.map((sk) => (
+                        <Text key={sk} style={styles.skillChip}>
+                          {sk}
+                        </Text>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+                {selectedApp.notes ? (
+                  <View style={{ gap: 3, marginTop: 4 }}>
+                    <Text style={styles.muted}>Ghi chú</Text>
+                    <Text style={styles.infoValLeft}>{selectedApp.notes}</Text>
+                  </View>
+                ) : null}
+              </Card>
+
+              {/* Lịch phỏng vấn của ứng viên */}
+              <Card style={[styles.card, { marginBottom: 10 }]}>
+                <View style={styles.headRow}>
+                  <Text style={styles.label}>Lịch phỏng vấn ({linkedInterviews.length})</Text>
+                </View>
+                {!linkedInterviews.length ? (
+                  <Text style={styles.muted}>Chưa có lịch phỏng vấn nào cho ứng viên này.</Text>
+                ) : (
+                  linkedInterviews.map((iv) => (
+                    <Pressable
+                      key={iv.id}
+                      onPress={() => {
+                        setSelectedApp(null);
+                        setSelectedInterview(iv);
+                        setIvResultDraft(iv.result || '');
+                        setIvNotesDraft(iv.notes || '');
+                      }}
+                      style={styles.historyRow}
+                    >
+                      <View style={styles.headRow}>
+                        <Text style={styles.rowTitle}>{formatDateTime(iv.scheduledStart)}</Text>
+                        <Text style={styles.badge}>{INTERVIEW_STATUS_LABELS[iv.status]}</Text>
+                      </View>
+                      <Text style={styles.subMeta}>
+                        {INTERVIEW_FORMAT_LABELS[iv.format]}
+                        {iv.location ? ` · ${iv.location}` : ''}
+                      </Text>
+                    </Pressable>
+                  ))
+                )}
+              </Card>
+
+              {/* Chuyển vòng tuyển dụng */}
+              {canManage && stages.length > 0 ? (
+                <Card style={[styles.card, { marginBottom: 10 }]}>
+                  <Text style={styles.label}>Chuyển vòng tuyển dụng</Text>
+                  <TextInput
+                    value={transitionNote}
+                    onChangeText={setTransitionNote}
+                    placeholder="Ghi chú chuyển vòng (tùy chọn)..."
+                    placeholderTextColor={colors.muted}
+                    style={styles.field}
+                  />
+                  <View style={styles.wrapRow}>
+                    {stages.map((st) => {
+                      const current = selectedApp.stageId === st.id;
+                      return (
+                        <Pressable
+                          key={st.id}
+                          disabled={current || saving}
+                          onPress={() => void onTransitionApplicant(st.id)}
+                          style={[styles.chip, current && styles.chipActive]}
+                        >
+                          <Text style={[styles.chipText, current && styles.chipTextActive]}>
+                            {st.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </Card>
+              ) : null}
+
+              {/* Lịch sử chuyển vòng */}
+              <Card style={styles.card}>
+                <Text style={styles.label}>Lịch sử chuyển vòng ({appHistory.length})</Text>
+                {!appHistory.length ? (
+                  <Text style={styles.muted}>Chưa có lịch sử chuyển vòng.</Text>
+                ) : (
+                  appHistory.map((h) => (
+                    <View key={h._id} style={styles.historyRow}>
+                      <Text style={styles.subMeta}>
+                        {h.fromStageName ? `${h.fromStageName} → ` : ''}
+                        <Text style={{ color: colors.ink, fontWeight: '700' }}>{h.toStageName}</Text>
+                      </Text>
+                      {h.note ? <Text style={styles.muted}>{h.note}</Text> : null}
+                      <Text style={styles.subMeta}>{formatDateTime(h.createdAt)}</Text>
+                    </View>
+                  ))
+                )}
+              </Card>
+            </View>
+          ) : null}
+        </FullScreenFormModal>
+      </>
     );
   }
 
@@ -1355,12 +1368,24 @@ export function HrRecruitmentPanel({
           visible={Boolean(selectedJob) && !jobModalMode}
           title={selectedJob?.title || 'Chi tiết tin tuyển dụng'}
           onClose={() => setSelectedJob(null)}
-          rightAction={
-            selectedJob && canManage ? (
-              <Pressable onPress={() => openJobEditor(selectedJob)} hitSlop={8} style={{ padding: 4 }}>
-                <Pencil size={19} color="#526071" strokeWidth={1.9} />
-              </Pressable>
-            ) : undefined
+          menuItems={
+            selectedJob && canManage
+              ? [
+                  {
+                    key: 'edit',
+                    label: 'Chỉnh sửa tin tuyển dụng',
+                    icon: <HrEditIcon size={20} />,
+                    onPress: () => openJobEditor(selectedJob),
+                  },
+                  {
+                    key: 'delete',
+                    label: 'Xóa tin tuyển dụng',
+                    icon: <HrTrashIcon size={20} />,
+                    destructive: true,
+                    onPress: () => onDeleteJob(selectedJob),
+                  },
+                ]
+              : undefined
           }
         >
           {selectedJob ? (
@@ -1416,23 +1441,6 @@ export function HrRecruitmentPanel({
                         </Text>
                       </Pressable>
                     ))}
-                  </View>
-                  <View style={styles.actionRow}>
-                    <Pressable
-                      onPress={() => openJobEditor(selectedJob)}
-                      style={[styles.submitBtn, { flex: 1, marginTop: 0 }]}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                        <Pencil size={13} color={colors.white} />
-                        <Text style={styles.submitBtnText}>Chỉnh sửa</Text>
-                      </View>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => onDeleteJob(selectedJob)}
-                      style={styles.deleteBtn}
-                    >
-                      <Text style={styles.smallRedText}>Xóa</Text>
-                    </Pressable>
                   </View>
                 </>
               ) : null}
@@ -1673,6 +1681,7 @@ export function HrRecruitmentPanel({
           }}
         />
       ) : null}
+      {renderRecruitmentDetailModals()}
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { PopupError } from '@/components/PopupError';
-import { FullScreenFormModal, SlideInPage } from '@/components/FullScreenFormModal';
+import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -23,18 +23,13 @@ import {
   View,
 } from 'react-native';
 import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
   Check,
   Circle,
   CircleCheck,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ClipboardList,
   Clock3,
-  Ellipsis,
   Eye,
   FileText,
   Paperclip,
@@ -45,10 +40,10 @@ import {
   UserRound,
   Video,
 } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
+import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { HrNoticeHost, showHrNotice } from '@/features/hr/components/HrNoticeModal';
@@ -180,10 +175,9 @@ export function HrTrainingPanel({
   const [monitorModalOpen, setMonitorModalOpen] = useState(false);
 
   // Study / Detail screen state
-  const insets = useSafeAreaInsets();
   const [selectedCourse, setSelectedCourse] = useState<HrTrainingCourse | null>(null);
   const [activeIndex, setActiveIndex] = useState<number>(-1); // -1 = intro, 0..n-1 = lesson, n = quiz
-  const [actionSheetOpen, setActionSheetOpen] = useState(false);
+  const [studyDirection, setStudyDirection] = useState<'forward' | 'back'>('forward');
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [quizErrors, setQuizErrors] = useState<Record<number, boolean>>({});
@@ -367,8 +361,10 @@ export function HrTrainingPanel({
         }
 
         if (lessonIdx < lessons.length - 1) {
+          setStudyDirection('forward');
           setActiveIndex(lessonIdx + 1);
         } else if (hasQuiz) {
+          setStudyDirection('forward');
           setActiveIndex(lessons.length);
         } else {
           if (!alreadyCourseDone) {
@@ -663,11 +659,13 @@ export function HrTrainingPanel({
     [selectedCourse?.id],
   );
 
-  // ================= DETAIL / STUDY ROOM SCREEN =================
-  if (selectedCourse) {
-    const lessons = selectedCourse.lessons || [];
-    const quizzes = selectedCourse.quizzes || [];
-    const enroll = myEnrollments.find((e) => e.courseId === selectedCourse.id && e.uid === currentUid);
+  // ================= DETAIL / STUDY ROOM MODAL =================
+  function renderCourseDetailModal() {
+    const lessons = selectedCourse?.lessons || [];
+    const quizzes = selectedCourse?.quizzes || [];
+    const enroll = selectedCourse
+      ? myEnrollments.find((e) => e.courseId === selectedCourse.id && e.uid === currentUid)
+      : undefined;
     const progress = enroll?.progress ?? 0;
     const completedLessons = enroll?.completedLessons || [];
     const isLessonsDone = lessons.every((_, idx) => completedLessons.includes(`lesson_${idx}`));
@@ -675,470 +673,400 @@ export function HrTrainingPanel({
     const isCourseDone = progress >= 100 || enroll?.status === 'completed';
     const isQuizReviewed = isQuizPassed || isCourseDone;
     const canEditThis = isSupervisor;
+    const isViewingLesson = Boolean(selectedCourse) && activeIndex >= 0 && activeIndex < lessons.length;
+    const isViewingQuiz = Boolean(selectedCourse) && activeIndex === lessons.length && quizzes.length > 0;
+
+    const detailTitle = isViewingLesson
+      ? lessons[activeIndex]?.title || `Bài ${activeIndex + 1}`
+      : isViewingQuiz
+        ? 'Bài thi cuối khóa'
+        : selectedCourse?.title || selectedCourse?.name || 'Chi tiết khóa học';
+
+    const handleCloseDetail = () => {
+      if (isViewingLesson) {
+        setStudyDirection('back');
+        setActiveIndex((prev) => prev - 1);
+        return;
+      }
+      if (isViewingQuiz) {
+        setStudyDirection('back');
+        setActiveIndex(lessons.length > 0 ? lessons.length - 1 : -1);
+        return;
+      }
+      setSelectedCourse(null);
+    };
+
+    const detailRightAction = isViewingLesson ? (
+      <Pressable
+        accessibilityRole="button"
+        disabled={submittingProgress}
+        onPress={() => void handleMarkLessonComplete(activeIndex)}
+        hitSlop={8}
+        style={({ pressed }) => [
+          styles.lessonNextBtn,
+          submittingProgress && styles.disabled,
+          pressed && { opacity: 0.65 },
+        ]}
+      >
+        <Text style={styles.lessonNextText}>
+          {submittingProgress
+            ? 'Đang lưu...'
+            : isCourseDone && activeIndex === lessons.length - 1 && quizzes.length === 0
+              ? 'Hoàn thành'
+              : 'Tiếp theo'}
+        </Text>
+        {!submittingProgress ? (
+          <ChevronRight size={18} strokeWidth={1.8} color={colors.primary} />
+        ) : null}
+      </Pressable>
+    ) : isViewingQuiz ? (
+      isQuizReviewed ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setSelectedCourse(null);
+            void load(true);
+          }}
+          hitSlop={8}
+          style={({ pressed }) => [styles.lessonNextBtn, pressed && { opacity: 0.65 }]}
+        >
+          <Text style={styles.lessonNextText}>Hoàn thành</Text>
+          <ChevronRight size={18} strokeWidth={1.8} color={colors.primary} />
+        </Pressable>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          disabled={submittingProgress}
+          onPress={() => void handleSubmitQuiz()}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.lessonNextBtn,
+            submittingProgress && styles.disabled,
+            pressed && { opacity: 0.65 },
+          ]}
+        >
+          <Text style={styles.lessonNextText}>
+            {submittingProgress ? 'Đang chấm...' : 'Nộp bài'}
+          </Text>
+          {!submittingProgress ? (
+            <ChevronRight size={18} strokeWidth={1.8} color={colors.primary} />
+          ) : null}
+        </Pressable>
+      )
+    ) : undefined;
+
+    const detailMenuItems =
+      !isViewingLesson && !isViewingQuiz && selectedCourse && canEditThis
+        ? [
+            {
+              key: 'edit',
+              label: 'Sửa khóa học',
+              icon: <HrEditIcon size={20} />,
+              onPress: () => openEditCourse(selectedCourse),
+            },
+            {
+              key: 'delete',
+              label: 'Xóa khóa học',
+              icon: <HrTrashIcon size={20} />,
+              destructive: true,
+              onPress: () => handleDeleteCourse(selectedCourse),
+            },
+          ]
+        : undefined;
 
     return (
-      <SlideInPage key={selectedCourse.id}>
-      <View style={{ flex: 1 }}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 108 }]}
-        showsVerticalScrollIndicator={false}
+      <FullScreenFormModal
+        visible={Boolean(selectedCourse) && !formOpen}
+        title={detailTitle}
+        pageKey={`${selectedCourse?.id ?? ''}:${activeIndex}`}
+        pageDirection={studyDirection}
+        onClose={handleCloseDetail}
+        rightAction={detailRightAction}
+        menuItems={detailMenuItems}
       >
-        {/* Course Header, Syllabus & Overview (hidden once learning starts) */}
-        {activeIndex === -1 ? (
+        {selectedCourse ? (
           <>
-            <Card style={styles.heroCard}>
-              <View style={styles.badgeRow}>
-                <Text style={styles.categoryBadge}>{selectedCourse.category || 'Đào tạo'}</Text>
-                {selectedCourse.isRequired ? <Text style={styles.requiredBadge}>Bắt buộc</Text> : null}
-              </View>
-              <Text style={styles.heroTitle}>{selectedCourse.title || selectedCourse.name}</Text>
-              <View style={styles.headRow}>
-                <View style={[styles.courseMetaRow, { flex: 1 }]}>
-                  <UserRound size={13} color={colors.muted} />
-                  <Text numberOfLines={1} style={[styles.subMeta, { flexShrink: 1 }]}>
-                    Giảng viên: {selectedCourse.instructor || 'Chưa cập nhật'}
-                  </Text>
-                </View>
-                {selectedCourse.duration ? (
-                  <View style={styles.courseMetaRow}>
-                    <Clock3 size={13} color={colors.muted} />
-                    <Text style={styles.subMeta}>{selectedCourse.duration}</Text>
+            {/* Course Header, Syllabus & Overview (hidden once learning starts) */}
+            {activeIndex === -1 ? (
+              <>
+                <Card style={styles.heroCard}>
+                  <View style={styles.badgeRow}>
+                    <Text style={styles.categoryBadge}>{selectedCourse.category || 'Đào tạo'}</Text>
+                    {selectedCourse.isRequired ? <Text style={styles.requiredBadge}>Bắt buộc</Text> : null}
                   </View>
-                ) : null}
-              </View>
+                  <Text style={styles.heroTitle}>{selectedCourse.title || selectedCourse.name}</Text>
+                  <View style={styles.headRow}>
+                    <View style={[styles.courseMetaRow, { flex: 1 }]}>
+                      <UserRound size={13} color={colors.muted} />
+                      <Text numberOfLines={1} style={[styles.subMeta, { flexShrink: 1 }]}>
+                        Giảng viên: {selectedCourse.instructor || 'Chưa cập nhật'}
+                      </Text>
+                    </View>
+                    {selectedCourse.duration ? (
+                      <View style={styles.courseMetaRow}>
+                        <Clock3 size={13} color={colors.muted} />
+                        <Text style={styles.subMeta}>{selectedCourse.duration}</Text>
+                      </View>
+                    ) : null}
+                  </View>
 
-              <View style={styles.progressSection}>
-                <View style={styles.headRow}>
-                  <Text style={styles.progressLabel}>Tiến độ hoàn thành</Text>
-                  <Text style={styles.progressPct}>{progress}%</Text>
-                </View>
-                <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${Math.min(100, progress)}%` }]} />
-                </View>
-              </View>
+                  <View style={styles.progressSection}>
+                    <View style={styles.headRow}>
+                      <Text style={styles.progressLabel}>Tiến độ hoàn thành</Text>
+                      <Text style={styles.progressPct}>{progress}%</Text>
+                    </View>
+                    <View style={styles.progressTrack}>
+                      <View style={[styles.progressFill, { width: `${Math.min(100, progress)}%` }]} />
+                    </View>
+                  </View>
 
-              {isSupervisor && progress < 100 ? (
-                <Pressable
-                  disabled={submittingProgress}
-                  onPress={() => void handleCompleteDirectly()}
-                  style={({ pressed }) => [styles.startCourseBtn, pressed && { opacity: 0.72 }]}
-                >
-                  <Text style={styles.startCourseBtnText}>Bỏ qua</Text>
-                </Pressable>
-              ) : null}
-            </Card>
+                  {isSupervisor && progress < 100 ? (
+                    <Pressable
+                      disabled={submittingProgress}
+                      onPress={() => void handleCompleteDirectly()}
+                      style={({ pressed }) => [styles.startCourseBtn, pressed && { opacity: 0.72 }]}
+                    >
+                      <Text style={styles.startCourseBtnText}>Bỏ qua</Text>
+                    </Pressable>
+                  ) : null}
+                </Card>
 
-            {/* Full inline syllabus list (read-only overview; use "Bắt đầu học" to start) */}
-            <Text style={styles.sectionTitle}>Mục lục khóa học</Text>
-            <View style={styles.syllabusCard}>
-              <View style={styles.syllabusListRow}>
-                <IntroCourseIcon size={17} color={colors.ink} />
-                <Text
-                  numberOfLines={1}
-                  style={styles.syllabusSheetRowText}
-                >
-                  Giới thiệu
-                </Text>
-              </View>
-
-              {lessons.map((les, idx) => {
-                const done = completedLessons.includes(`lesson_${idx}`);
-                const isLast = idx === lessons.length - 1 && quizzes.length === 0;
-                return (
-                  <View
-                    key={idx}
-                    style={[
-                      styles.syllabusListRow,
-                      isLast && styles.syllabusListRowLast,
-                    ]}
-                  >
-                    {done ? (
-                      <CircleCheck size={17} strokeWidth={1.6} color="#16885A" />
-                    ) : les.type === 'video' || les.type === 'youtube' ? (
-                      <Video size={17} strokeWidth={1.6} color={colors.ink} />
-                    ) : (
-                      <FileText size={17} strokeWidth={1.6} color={colors.ink} />
-                    )}
+                {/* Full inline syllabus list (read-only overview; use "Bắt đầu học" to start) */}
+                <Text style={styles.sectionTitle}>Mục lục khóa học</Text>
+                <View style={styles.syllabusCard}>
+                  <View style={styles.syllabusListRow}>
+                    <IntroCourseIcon size={17} color={colors.ink} />
                     <Text
-                      numberOfLines={2}
+                      numberOfLines={1}
                       style={styles.syllabusSheetRowText}
                     >
-                      Bài {idx + 1}: {les.title}
+                      Giới thiệu
                     </Text>
                   </View>
-                );
-              })}
 
-              {quizzes.length > 0 ? (
-                <View
-                  style={[
-                    styles.syllabusListRow,
-                    styles.syllabusListRowLast,
-                    !isLessonsDone && styles.disabled,
-                  ]}
-                >
-                  {isQuizPassed ? (
-                    <CircleCheck size={17} strokeWidth={1.6} color="#16885A" />
-                  ) : (
-                    <ClipboardList size={17} strokeWidth={1.6} color={colors.ink} />
-                  )}
-                  <Text
-                    numberOfLines={1}
-                    style={styles.syllabusSheetRowText}
-                  >
-                    Thi trắc nghiệm ({quizzes.length})
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
-            {/* Section 1: Overview / Intro */}
-            <Card style={styles.studyCard}>
-              <Text style={styles.studyHeading}>Giới thiệu khóa học</Text>
-              <Text style={styles.studyBody}>
-                {selectedCourse.description || 'Khóa học chưa có mô tả chi tiết.'}
-              </Text>
-
-              <View style={styles.overviewBox}>
-                <Text style={styles.overviewTitle}>Nội dung học</Text>
-                <View style={styles.overviewBulletRow}>
-                  <Circle size={5} color={colors.primary} fill={colors.primary} />
-                  <Text style={styles.overviewBullet}>{lessons.length} bài giảng</Text>
-                </View>
-                <View style={styles.overviewBulletRow}>
-                  <Circle size={5} color={colors.primary} fill={colors.primary} />
-                  <Text style={styles.overviewBullet}>
-                    {quizzes.length > 0
-                      ? `Đạt 100% bài kiểm tra trắc nghiệm (${quizzes.length} câu)`
-                      : 'Hoàn thành tất cả bài giảng'}
-                  </Text>
-                </View>
-              </View>
-
-              <Pressable
-                onPress={() => {
-                  if (lessons.length > 0) {
-                    setActiveIndex(0);
-                  } else if (quizzes.length > 0) {
-                    setActiveIndex(0);
-                  } else {
-                    showHrNotice('Thông báo', 'Khóa học chưa có nội dung bài giảng.');
-                  }
-                }}
-                style={({ pressed }) => [styles.startCourseBtn, pressed && { opacity: 0.72 }]}
-              >
-                <View style={styles.iconButtonContent}>
-                  {isCourseDone ? (
-                    <>
-                      <Eye size={14} color={colors.ink} />
-                      <Text style={styles.startCourseBtnText}>Xem kết quả</Text>
-                    </>
-                  ) : (
-                    <>
-                      <Play size={14} color={colors.ink} />
-                      <Text style={styles.startCourseBtnText}>Bắt đầu học</Text>
-                    </>
-                  )}
-                </View>
-              </Pressable>
-            </Card>
-          </>
-        ) : null}
-
-        {/* Section 2: Active Lesson */}
-        {activeIndex >= 0 && activeIndex < lessons.length ? (() => {
-          const les = lessons[activeIndex];
-          const isVideo = les.type === 'video' || les.type === 'youtube';
-          const youtubeThumb = les.url ? getYoutubeThumbnailUrl(les.url) : null;
-          const showVideoCard = isVideo || Boolean(youtubeThumb);
-          const openLessonLink = () => {
-            if (!les.url) return;
-            void Linking.openURL(les.url).catch(() =>
-              showHrNotice('Không mở được liên kết', 'Vui lòng kiểm tra lại đường dẫn bài giảng.', 'error'),
-            );
-          };
-          return (
-            <View style={styles.lessonFlatWrap}>
-              <View style={styles.lessonHeaderBar}>
-                <View style={styles.lessonHeaderLeft}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Quay lại bài trước"
-                    onPress={() => setActiveIndex((prev) => prev - 1)}
-                    hitSlop={10}
-                    style={({ pressed }) => [styles.lessonBackBtn, pressed && { opacity: 0.6 }]}
-                  >
-                    <ChevronLeft size={18} strokeWidth={1.8} color={colors.ink} />
-                  </Pressable>
-                  <Text numberOfLines={2} style={styles.lessonHeaderTitle}>
-                    {les.title}
-                  </Text>
-                </View>
-
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={submittingProgress}
-                  onPress={() => void handleMarkLessonComplete(activeIndex)}
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.lessonNextBtn,
-                    submittingProgress && styles.disabled,
-                    pressed && { opacity: 0.65 },
-                  ]}
-                >
-                  <Text style={styles.lessonNextText}>
-                    {submittingProgress
-                      ? 'Đang lưu...'
-                      : isCourseDone && activeIndex === lessons.length - 1 && quizzes.length === 0
-                        ? 'Hoàn thành'
-                        : 'Tiếp theo'}
-                  </Text>
-                  {!submittingProgress ? (
-                    <ChevronRight size={18} strokeWidth={1.8} color={colors.primary} />
-                  ) : null}
-                </Pressable>
-              </View>
-
-              {les.url ? (
-                showVideoCard ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Mở video bài giảng"
-                    onPress={openLessonLink}
-                    style={({ pressed }) => [styles.videoThumbWrap, pressed && { opacity: 0.9 }]}
-                  >
-                    {youtubeThumb ? (
-                      <Image
-                        source={{ uri: youtubeThumb }}
-                        style={styles.videoThumbImage}
-                        resizeMode="cover"
-                      />
-                    ) : null}
-                    <View style={styles.videoThumbOverlay}>
-                      <View style={styles.videoPlayCircle}>
-                        <Play size={22} color={colors.white} fill={colors.white} />
+                  {lessons.map((les, idx) => {
+                    const done = completedLessons.includes(`lesson_${idx}`);
+                    const isLast = idx === lessons.length - 1 && quizzes.length === 0;
+                    return (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.syllabusListRow,
+                          isLast && styles.syllabusListRowLast,
+                        ]}
+                      >
+                        {done ? (
+                          <CircleCheck size={17} strokeWidth={1.6} color="#16885A" />
+                        ) : les.type === 'video' || les.type === 'youtube' ? (
+                          <Video size={17} strokeWidth={1.6} color={colors.ink} />
+                        ) : (
+                          <FileText size={17} strokeWidth={1.6} color={colors.ink} />
+                        )}
+                        <Text
+                          numberOfLines={2}
+                          style={styles.syllabusSheetRowText}
+                        >
+                          Bài {idx + 1}: {les.title}
+                        </Text>
                       </View>
+                    );
+                  })}
+
+                  {quizzes.length > 0 ? (
+                    <View
+                      style={[
+                        styles.syllabusListRow,
+                        styles.syllabusListRowLast,
+                        !isLessonsDone && styles.disabled,
+                      ]}
+                    >
+                      {isQuizPassed ? (
+                        <CircleCheck size={17} strokeWidth={1.6} color="#16885A" />
+                      ) : (
+                        <ClipboardList size={17} strokeWidth={1.6} color={colors.ink} />
+                      )}
+                      <Text
+                        numberOfLines={1}
+                        style={styles.syllabusSheetRowText}
+                      >
+                        Thi trắc nghiệm ({quizzes.length})
+                      </Text>
                     </View>
-                  </Pressable>
-                ) : (
-                  <Pressable onPress={openLessonLink} style={styles.resourceBox}>
-                    <View style={styles.iconButtonContent}>
-                      <Paperclip size={15} color={colors.primary} />
-                      <Text style={styles.resourceTitle}>Mở tài liệu đính kèm</Text>
-                    </View>
-                    <Text numberOfLines={2} style={styles.resourceUrl}>
-                      {les.fileName || les.url}
-                    </Text>
-                  </Pressable>
-                )
-              ) : null}
-
-              {les.content ? (
-                <Text style={styles.lessonBodyText}>{les.content}</Text>
-              ) : !les.url ? (
-                <Text style={styles.muted}>Bài giảng này chưa có nội dung hoặc tài liệu đính kèm.</Text>
-              ) : null}
-            </View>
-          );
-        })() : null}
-
-        {/* Section 3: Quiz */}
-        {activeIndex === lessons.length && quizzes.length > 0 ? (
-          <View style={styles.lessonFlatWrap}>
-            <View style={styles.lessonHeaderBar}>
-              <View style={styles.lessonHeaderLeft}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Quay lại"
-                  onPress={() => setActiveIndex(lessons.length > 0 ? lessons.length - 1 : -1)}
-                  hitSlop={10}
-                  style={({ pressed }) => [styles.lessonBackBtn, pressed && { opacity: 0.6 }]}
-                >
-                  <ChevronLeft size={18} strokeWidth={1.8} color={colors.ink} />
-                </Pressable>
-                <Text numberOfLines={2} style={styles.lessonHeaderTitle}>
-                  Bài thi cuối khóa
-                </Text>
-              </View>
-
-              {isQuizReviewed ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setSelectedCourse(null);
-                    void load(true);
-                  }}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.lessonNextBtn, pressed && { opacity: 0.65 }]}
-                >
-                  <Text style={styles.lessonNextText}>Hoàn thành</Text>
-                  <ChevronRight size={18} strokeWidth={1.8} color={colors.primary} />
-                </Pressable>
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={submittingProgress}
-                  onPress={() => void handleSubmitQuiz()}
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.lessonNextBtn,
-                    submittingProgress && styles.disabled,
-                    pressed && { opacity: 0.65 },
-                  ]}
-                >
-                  <Text style={styles.lessonNextText}>
-                    {submittingProgress ? 'Đang chấm...' : 'Nộp bài'}
-                  </Text>
-                  {!submittingProgress ? (
-                    <ChevronRight size={18} strokeWidth={1.8} color={colors.primary} />
                   ) : null}
-                </Pressable>
-              )}
-            </View>
+                </View>
 
-            <Text style={styles.muted}>
-              {isQuizReviewed
-                ? `Đã hoàn thành bài kiểm tra (${quizzes.length}/${quizzes.length} câu đúng).`
-                : `Trả lời đúng 100% số câu hỏi (${quizzes.length} câu) để hoàn thành khóa học.`}
-            </Text>
+                {/* Section 1: Overview / Intro */}
+                <Card style={styles.studyCard}>
+                  <Text style={styles.studyHeading}>Giới thiệu khóa học</Text>
+                  <Text style={styles.studyBody}>
+                    {selectedCourse.description || 'Khóa học chưa có mô tả chi tiết.'}
+                  </Text>
 
-            <View style={{ gap: 4 }}>
-              {quizzes.map((q, qIdx) => {
-                const isErr = !isQuizReviewed && quizSubmitted && quizErrors[qIdx];
-                const isLast = qIdx === quizzes.length - 1;
-                return (
-                  <View
-                    key={qIdx}
-                    style={[styles.quizFlatItem, isLast && styles.quizFlatItemLast]}
-                  >
-                    <Text style={[styles.quizQuestion, isErr && { color: '#B91C1C' }]}>
-                      Câu {qIdx + 1}: {q.question}
-                    </Text>
-                    <View style={{ gap: 6, marginTop: 8 }}>
-                      {q.options.map((opt, oIdx) => {
-                        const chosen = isQuizReviewed
-                          ? oIdx === q.correctOptionIndex
-                          : quizAnswers[qIdx] === oIdx;
-                        return (
-                          <Pressable
-                            key={oIdx}
-                            disabled={isQuizReviewed}
-                            onPress={() => {
-                              setQuizAnswers((prev) => ({ ...prev, [qIdx]: oIdx }));
-                              if (quizSubmitted) {
-                                setQuizErrors((prev) => ({ ...prev, [qIdx]: false }));
-                              }
-                            }}
-                            style={[styles.quizOption, chosen && styles.quizOptionActive]}
-                          >
-                            <View style={[styles.radioOuter, chosen && styles.radioOuterActive]}>
-                              {chosen ? <View style={styles.radioInner} /> : null}
-                            </View>
-                            <Text style={[styles.quizOptionText, chosen && styles.quizOptionTextActive]}>
-                              {opt}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
+                  <View style={styles.overviewBox}>
+                    <Text style={styles.overviewTitle}>Nội dung học</Text>
+                    <View style={styles.overviewBulletRow}>
+                      <Circle size={5} color={colors.primary} fill={colors.primary} />
+                      <Text style={styles.overviewBullet}>{lessons.length} bài giảng</Text>
                     </View>
-                    {isErr ? (
-                      <Text style={styles.quizErrorText}>Câu trả lời chưa đúng</Text>
-                    ) : null}
+                    <View style={styles.overviewBulletRow}>
+                      <Circle size={5} color={colors.primary} fill={colors.primary} />
+                      <Text style={styles.overviewBullet}>
+                        {quizzes.length > 0
+                          ? `Đạt 100% bài kiểm tra trắc nghiệm (${quizzes.length} câu)`
+                          : 'Hoàn thành tất cả bài giảng'}
+                      </Text>
+                    </View>
                   </View>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
 
-        {renderCourseFormModal()}
-        <HrNoticeHost />
-      </ScrollView>
-
-      {/* Floating action widget for course actions */}
-      <HrFab
-        label="Tùy chọn khóa học"
-        icon={<Ellipsis size={24} strokeWidth={2.2} color={colors.white} />}
-        onPress={() => setActionSheetOpen(true)}
-      />
-
-      {/* Bottom Sheet: Thao tác khóa học (Quay lại danh sách / Sửa / Xóa) */}
-      <Modal
-        visible={actionSheetOpen}
-        transparent
-        statusBarTranslucent
-        animationType="slide"
-        onRequestClose={() => setActionSheetOpen(false)}
-      >
-        <Pressable
-          style={styles.bottomSheetBackdrop}
-          onPress={() => setActionSheetOpen(false)}
-        >
-          <Pressable
-            style={[
-              styles.bottomSheetCard,
-              { paddingBottom: Math.max(insets.bottom + 14, 24) },
-            ]}
-            onPress={() => {}}
-          >
-            <View style={styles.bottomSheetHandle} />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Quay lại danh sách"
-              onPress={() => {
-                setActionSheetOpen(false);
-                setSelectedCourse(null);
-              }}
-              style={({ pressed }) => [
-                styles.actionSheetRow,
-                pressed && styles.actionSheetRowPressed,
-              ]}
-            >
-              <ArrowLeft size={18} strokeWidth={1.6} color={colors.ink} />
-              <Text style={styles.actionSheetRowText}>Quay lại danh sách</Text>
-            </Pressable>
-
-            {canEditThis ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Sửa khóa học"
-                  onPress={() => {
-                    setActionSheetOpen(false);
-                    openEditCourse(selectedCourse);
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionSheetRow,
-                    pressed && styles.actionSheetRowPressed,
-                  ]}
-                >
-                  <Pencil size={18} strokeWidth={1.6} color={colors.ink} />
-                  <Text style={styles.actionSheetRowText}>Sửa khóa học</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Xóa khóa học"
-                  onPress={() => {
-                    setActionSheetOpen(false);
-                    handleDeleteCourse(selectedCourse);
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionSheetRow,
-                    pressed && styles.actionSheetRowPressed,
-                  ]}
-                >
-                  <Trash2 size={18} strokeWidth={1.6} color={colors.ink} />
-                  <Text style={styles.actionSheetRowText}>Xóa khóa học</Text>
-                </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      if (lessons.length > 0) {
+                        setStudyDirection('forward');
+                        setActiveIndex(0);
+                      } else if (quizzes.length > 0) {
+                        setStudyDirection('forward');
+                        setActiveIndex(0);
+                      } else {
+                        showHrNotice('Thông báo', 'Khóa học chưa có nội dung bài giảng.');
+                      }
+                    }}
+                    style={({ pressed }) => [styles.startCourseBtn, pressed && { opacity: 0.72 }]}
+                  >
+                    <View style={styles.iconButtonContent}>
+                      {isCourseDone ? (
+                        <>
+                          <Eye size={14} color={colors.ink} />
+                          <Text style={styles.startCourseBtnText}>Xem kết quả</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Play size={14} color={colors.ink} />
+                          <Text style={styles.startCourseBtnText}>Bắt đầu học</Text>
+                        </>
+                      )}
+                    </View>
+                  </Pressable>
+                </Card>
               </>
             ) : null}
-          </Pressable>
-        </Pressable>
-      </Modal>
-      </View>
-      </SlideInPage>
+
+            {/* Section 2: Active Lesson */}
+            {isViewingLesson ? (() => {
+              const les = lessons[activeIndex];
+              const isVideo = les.type === 'video' || les.type === 'youtube';
+              const youtubeThumb = les.url ? getYoutubeThumbnailUrl(les.url) : null;
+              const showVideoCard = isVideo || Boolean(youtubeThumb);
+              const openLessonLink = () => {
+                if (!les.url) return;
+                void Linking.openURL(les.url).catch(() =>
+                  showHrNotice('Không mở được liên kết', 'Vui lòng kiểm tra lại đường dẫn bài giảng.', 'error'),
+                );
+              };
+              return (
+                <View style={styles.lessonFlatWrap}>
+                  {les.url ? (
+                    showVideoCard ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Mở video bài giảng"
+                        onPress={openLessonLink}
+                        style={({ pressed }) => [styles.videoThumbWrap, pressed && { opacity: 0.9 }]}
+                      >
+                        {youtubeThumb ? (
+                          <Image
+                            source={{ uri: youtubeThumb }}
+                            style={styles.videoThumbImage}
+                            resizeMode="cover"
+                          />
+                        ) : null}
+                        <View style={styles.videoThumbOverlay}>
+                          <View style={styles.videoPlayCircle}>
+                            <Play size={22} color={colors.white} fill={colors.white} />
+                          </View>
+                        </View>
+                      </Pressable>
+                    ) : (
+                      <Pressable onPress={openLessonLink} style={styles.resourceBox}>
+                        <View style={styles.iconButtonContent}>
+                          <Paperclip size={15} color={colors.primary} />
+                          <Text style={styles.resourceTitle}>Mở tài liệu đính kèm</Text>
+                        </View>
+                        <Text numberOfLines={2} style={styles.resourceUrl}>
+                          {les.fileName || les.url}
+                        </Text>
+                      </Pressable>
+                    )
+                  ) : null}
+
+                  {les.content ? (
+                    <Text style={styles.lessonBodyText}>{les.content}</Text>
+                  ) : !les.url ? (
+                    <Text style={styles.muted}>Bài giảng này chưa có nội dung hoặc tài liệu đính kèm.</Text>
+                  ) : null}
+                </View>
+              );
+            })() : null}
+
+            {/* Section 3: Quiz */}
+            {isViewingQuiz ? (
+              <View style={styles.lessonFlatWrap}>
+                <Text style={styles.muted}>
+                  {isQuizReviewed
+                    ? `Đã hoàn thành bài kiểm tra (${quizzes.length}/${quizzes.length} câu đúng).`
+                    : `Trả lời đúng 100% số câu hỏi (${quizzes.length} câu) để hoàn thành khóa học.`}
+                </Text>
+
+                <View style={{ gap: 4 }}>
+                  {quizzes.map((q, qIdx) => {
+                    const isErr = !isQuizReviewed && quizSubmitted && quizErrors[qIdx];
+                    const isLast = qIdx === quizzes.length - 1;
+                    return (
+                      <View
+                        key={qIdx}
+                        style={[styles.quizFlatItem, isLast && styles.quizFlatItemLast]}
+                      >
+                        <Text style={[styles.quizQuestion, isErr && { color: '#B91C1C' }]}>
+                          Câu {qIdx + 1}: {q.question}
+                        </Text>
+                        <View style={{ gap: 6, marginTop: 8 }}>
+                          {q.options.map((opt, oIdx) => {
+                            const chosen = isQuizReviewed
+                              ? oIdx === q.correctOptionIndex
+                              : quizAnswers[qIdx] === oIdx;
+                            return (
+                              <Pressable
+                                key={oIdx}
+                                disabled={isQuizReviewed}
+                                onPress={() => {
+                                  setQuizAnswers((prev) => ({ ...prev, [qIdx]: oIdx }));
+                                  if (quizSubmitted) {
+                                    setQuizErrors((prev) => ({ ...prev, [qIdx]: false }));
+                                  }
+                                }}
+                                style={[styles.quizOption, chosen && styles.quizOptionActive]}
+                              >
+                                <View style={[styles.radioOuter, chosen && styles.radioOuterActive]}>
+                                  {chosen ? <View style={styles.radioInner} /> : null}
+                                </View>
+                                <Text style={[styles.quizOptionText, chosen && styles.quizOptionTextActive]}>
+                                  {opt}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        {isErr ? (
+                          <Text style={styles.quizErrorText}>Câu trả lời chưa đúng</Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+          </>
+        ) : null}
+      </FullScreenFormModal>
     );
   }
 
@@ -1617,10 +1545,11 @@ export function HrTrainingPanel({
         </Pressable>
       </Modal>
 
-      {renderCourseFormModal()}
-      <HrNoticeHost />
     </ScrollView>
     {isSupervisor ? <HrFab label="Thêm khóa học" onPress={openCreateCourse} /> : null}
+    {renderCourseDetailModal()}
+    {renderCourseFormModal()}
+    <HrNoticeHost />
     </View>
   );
 }
@@ -1962,6 +1891,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   startCourseBtnText: { color: colors.ink, fontSize: 12.5, fontWeight: '500' },
+  deleteCourseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    minHeight: 42,
+    borderRadius: 10,
+    marginTop: 14,
+    paddingHorizontal: 14,
+  },
+  deleteCourseBtnText: { color: '#DC2626', fontSize: 13.5, fontWeight: '600' },
   cancelBtn: { backgroundColor: '#F1F5F9', minHeight: 44, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   cancelBtnText: { color: '#374151', fontSize: 13, fontWeight: '600' },
   disabled: { opacity: 0.45 },

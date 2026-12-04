@@ -34,6 +34,7 @@ import { Card } from '@/components/Card';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrApproveIcon, HrRejectIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -1018,6 +1019,36 @@ export function HrLeavesPanel({
         visible={Boolean(detailApp)}
         title="Chi tiết đơn từ"
         onClose={() => setDetailApp(null)}
+        menuItems={
+          detailApp && canApprove && (detailApp.status || 'pending') === 'pending'
+            ? [
+                {
+                  key: 'approve',
+                  label: 'Phê duyệt',
+                  icon: <HrApproveIcon size={20} />,
+                  onPress: () => {
+                    if (decidingId === detailApp.id) return;
+                    const target = detailApp;
+                    setDetailApp(null);
+                    void onApprove(target);
+                  },
+                },
+                {
+                  key: 'reject',
+                  label: 'Từ chối',
+                  icon: <HrRejectIcon size={20} />,
+                  destructive: true,
+                  onPress: () => {
+                    if (decidingId === detailApp.id) return;
+                    const target = detailApp;
+                    setDetailApp(null);
+                    setRejectTarget(target);
+                    setRejectReason('');
+                  },
+                },
+              ]
+            : undefined
+        }
       >
         {detailApp ? (
           <View style={{ gap: 8, paddingBottom: 12 }}>
@@ -1079,36 +1110,6 @@ export function HrLeavesPanel({
                   ))}
                 </View>
               </>
-            ) : null}
-
-            {canApprove && (detailApp.status || 'pending') === 'pending' ? (
-              <View style={styles.decideRow}>
-                <Pressable
-                  disabled={decidingId === detailApp.id}
-                  onPress={() => {
-                    const target = detailApp;
-                    setDetailApp(null);
-                    void onApprove(target);
-                  }}
-                  style={styles.approveBtn}
-                >
-                  <Check size={14} color={colors.white} />
-                  <Text style={styles.decideBtnText}>Phê duyệt</Text>
-                </Pressable>
-                <Pressable
-                  disabled={decidingId === detailApp.id}
-                  onPress={() => {
-                    const target = detailApp;
-                    setDetailApp(null);
-                    setRejectTarget(target);
-                    setRejectReason('');
-                  }}
-                  style={styles.rejectBtn}
-                >
-                  <XCircle size={14} color={colors.white} />
-                  <Text style={styles.decideBtnText}>Từ chối</Text>
-                </Pressable>
-              </View>
             ) : null}
           </View>
         ) : null}

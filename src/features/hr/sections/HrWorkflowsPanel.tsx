@@ -19,12 +19,13 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Ellipsis, Folder, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Folder, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
-import { FullScreenFormModal, SlideInPage } from '@/components/FullScreenFormModal';
+import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrAddStepIcon, HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -92,8 +93,6 @@ export function HrWorkflowsPanel({
   const [selectedStep, setSelectedStep] = useState<{ step: HrWorkflowStep; index: number } | null>(
     null,
   );
-  const [actionSheetOpen, setActionSheetOpen] = useState(false);
-  const [stepActionSheetOpen, setStepActionSheetOpen] = useState(false);
   const [expandedStepIds, setExpandedStepIds] = useState<Record<string, boolean>>({});
 
   const toggleStepSubTasks = useCallback((stepKey: string) => {
@@ -572,258 +571,243 @@ export function HrWorkflowsPanel({
     );
   }
 
-  // --- Workflow Detail Screen ---
-  if (selectedWorkflow) {
-    const steps = selectedWorkflow.steps ?? [];
+  // --- Workflow Detail, Step Detail & Step Editor Full-Screen Modals ---
+  function renderWorkflowDetailModals() {
+    const steps = selectedWorkflow?.steps ?? [];
+    const workflowMenuItems =
+      selectedWorkflow && canManage
+        ? [
+            {
+              key: 'add-step',
+              label: 'Thêm bước',
+              icon: <HrAddStepIcon size={20} />,
+              onPress: openAddStep,
+            },
+            {
+              key: 'edit-workflow',
+              label: 'Sửa quy trình',
+              icon: <HrEditIcon size={20} />,
+              onPress: () => openEditWorkflow(selectedWorkflow),
+            },
+            {
+              key: 'delete-workflow',
+              label: 'Xóa quy trình',
+              icon: <HrTrashIcon size={20} />,
+              destructive: true,
+              onPress: () => onDeleteWorkflow(selectedWorkflow),
+            },
+          ]
+        : undefined;
+
+    const stepMenuItems =
+      selectedStep && canManage
+        ? [
+            {
+              key: 'edit-step',
+              label: 'Chỉnh sửa bước',
+              icon: <HrEditIcon size={20} />,
+              onPress: () => openEditStep(selectedStep.step),
+            },
+            {
+              key: 'delete-step',
+              label: 'Xóa bước',
+              icon: <HrTrashIcon size={20} />,
+              destructive: true,
+              onPress: () => onDeleteStep(selectedStep.step),
+            },
+          ]
+        : undefined;
+
     return (
-      <SlideInPage key={selectedWorkflow.id}>
-      <View style={{ flex: 1 }}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 108 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <Card style={styles.detailHero}>
-          <Text style={styles.detailTitle}>
-            {selectedWorkflow.name || selectedWorkflow.title || 'Quy trình nội bộ'}
-          </Text>
-          {selectedWorkflow.description ? (
-            <Text style={styles.detailDesc}>{selectedWorkflow.description}</Text>
-          ) : null}
-        </Card>
+      <>
+        <FullScreenFormModal
+          visible={Boolean(selectedWorkflow) && !selectedStep && !stepModalOpen && !createOpen}
+          title={selectedWorkflow?.name || selectedWorkflow?.title || 'Quy trình nội bộ'}
+          onClose={() => {
+            setExpandedStepIds({});
+            setSelectedWorkflow(null);
+          }}
+          menuItems={workflowMenuItems}
+        >
+          {selectedWorkflow ? (
+            <View style={{ paddingBottom: 12 }}>
+              {selectedWorkflow.description ? (
+                <Card style={styles.detailHero}>
+                  <Text style={styles.detailDesc}>{selectedWorkflow.description}</Text>
+                </Card>
+              ) : null}
 
-        <View style={styles.sectionHeadingRow}>
-          <Text style={styles.sectionHeading}>Sơ đồ các bước thực hiện</Text>
-          {selectedWorkflow.category ? (
-            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.sectionCategoryBadge}>
-              {selectedWorkflow.category}
-            </Text>
-          ) : null}
-        </View>
+              <View style={styles.sectionHeadingRow}>
+                <Text style={styles.sectionHeading}>Sơ đồ các bước thực hiện</Text>
+                {selectedWorkflow.category ? (
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.sectionCategoryBadge}>
+                    {selectedWorkflow.category}
+                  </Text>
+                ) : null}
+              </View>
 
-        {steps.length === 0 ? (
-          <Card style={styles.stateCard}>
-            <Text style={styles.muted}>Quy trình này chưa có bước nào.</Text>
-            {canManage ? (
-              <Pressable onPress={openAddStep} style={styles.primaryBtn}>
-                <View style={styles.iconButtonContent}><Plus size={13} color={colors.white} /><Text style={styles.primaryBtnText}>Thêm bước đầu tiên</Text></View>
-              </Pressable>
-            ) : null}
-          </Card>
-        ) : (
-          <View style={styles.flowWrap}>
-            {steps.map((step, idx) => {
-              const isLast = idx === steps.length - 1;
-              const stepKey = step.id || String(idx);
-              const subTasks = step.subTasks ?? [];
-              const hasSubTasks = subTasks.length > 0;
-              const hasDetails = Boolean(
-                step.description?.trim() || step.deliverable?.trim() || step.note?.trim() || hasSubTasks,
-              );
-              const isExpanded = Boolean(expandedStepIds[stepKey]);
-              return (
-                <View key={step.id || idx} style={styles.flowItem}>
-                  <View style={styles.flowRail}>
-                    <View style={styles.stepNumCircle}>
-                      <Text style={styles.stepNumText}>{idx + 1}</Text>
-                    </View>
-                    {!isLast ? <View style={styles.flowLine} /> : null}
-                  </View>
-                  <Card
-                    onPress={() => setSelectedStep({ step, index: idx })}
-                    style={styles.stepCard}
-                  >
-                    <View style={styles.stepCardTop}>
-                      <Text numberOfLines={2} style={styles.stepTitle}>
-                        {step.title || `Bước ${idx + 1}`}
-                      </Text>
-                      {hasDetails ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={isExpanded ? 'Thu gọn chi tiết bước' : 'Xem chi tiết bước'}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            toggleStepSubTasks(stepKey);
-                          }}
-                          hitSlop={10}
-                          style={({ pressed }) => [styles.stepExpandBtn, pressed && { opacity: 0.6 }]}
+              {steps.length === 0 ? (
+                <Card style={styles.stateCard}>
+                  <Text style={styles.muted}>Quy trình này chưa có bước nào.</Text>
+                  {canManage ? (
+                    <Pressable onPress={openAddStep} style={styles.primaryBtn}>
+                      <View style={styles.iconButtonContent}><Plus size={13} color={colors.white} /><Text style={styles.primaryBtnText}>Thêm bước đầu tiên</Text></View>
+                    </Pressable>
+                  ) : null}
+                </Card>
+              ) : (
+                <View style={styles.flowWrap}>
+                  {steps.map((step, idx) => {
+                    const isLast = idx === steps.length - 1;
+                    const stepKey = step.id || String(idx);
+                    const subTasks = step.subTasks ?? [];
+                    const hasSubTasks = subTasks.length > 0;
+                    const hasDetails = Boolean(
+                      step.description?.trim() || step.deliverable?.trim() || step.note?.trim() || hasSubTasks,
+                    );
+                    const isExpanded = Boolean(expandedStepIds[stepKey]);
+                    return (
+                      <View key={step.id || idx} style={styles.flowItem}>
+                        <View style={styles.flowRail}>
+                          <View style={styles.stepNumCircle}>
+                            <Text style={styles.stepNumText}>{idx + 1}</Text>
+                          </View>
+                          {!isLast ? <View style={styles.flowLine} /> : null}
+                        </View>
+                        <Card
+                          onPress={() => setSelectedStep({ step, index: idx })}
+                          style={styles.stepCard}
                         >
-                          {isExpanded ? (
-                            <ChevronUp size={17} strokeWidth={1.8} color={colors.primary} />
-                          ) : (
-                            <ChevronDown size={17} strokeWidth={1.8} color="#64748B" />
-                          )}
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    {isExpanded && hasDetails ? (
-                      <View style={styles.stepSubTasksWrap}>
-                        {step.description ? (
-                          <Text style={styles.muted}>
-                            {step.description}
-                          </Text>
-                        ) : null}
-                        {step.deliverable || step.note ? (
-                          <View style={styles.stepMetaRow}>
-                            {step.deliverable ? (
-                              <View style={styles.stepTagRow}><Check size={12} color="#15803D" /><Text style={styles.stepTagGreen}>Có kết quả đầu ra</Text></View>
+                          <View style={styles.stepCardTop}>
+                            <Text numberOfLines={2} style={styles.stepTitle}>
+                              {step.title || `Bước ${idx + 1}`}
+                            </Text>
+                            {hasDetails ? (
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={isExpanded ? 'Thu gọn chi tiết bước' : 'Xem chi tiết bước'}
+                                onPress={(e) => {
+                                  e.stopPropagation();
+                                  toggleStepSubTasks(stepKey);
+                                }}
+                                hitSlop={10}
+                                style={({ pressed }) => [styles.stepExpandBtn, pressed && { opacity: 0.6 }]}
+                              >
+                                {isExpanded ? (
+                                  <ChevronUp size={17} strokeWidth={1.8} color={colors.primary} />
+                                ) : (
+                                  <ChevronDown size={17} strokeWidth={1.8} color="#64748B" />
+                                )}
+                              </Pressable>
                             ) : null}
-                            {step.note ? <Text style={styles.stepTagAmber}>! Có lưu ý</Text> : null}
                           </View>
-                        ) : null}
-                        {hasSubTasks ? (
-                          <View style={{ gap: 6 }}>
-                            {subTasks.map((sub, subIdx) => (
-                              <View key={sub.id || subIdx} style={styles.stepSubTaskItem}>
-                                <View style={styles.subDot} />
-                                <Text style={styles.stepSubTaskText}>{sub.title}</Text>
-                              </View>
-                            ))}
-                          </View>
-                        ) : null}
+                          {isExpanded && hasDetails ? (
+                            <View style={styles.stepSubTasksWrap}>
+                              {step.description ? (
+                                <Text style={styles.muted}>
+                                  {step.description}
+                                </Text>
+                              ) : null}
+                              {step.deliverable || step.note ? (
+                                <View style={styles.stepMetaRow}>
+                                  {step.deliverable ? (
+                                    <View style={styles.stepTagRow}><Check size={12} color="#15803D" /><Text style={styles.stepTagGreen}>Có kết quả đầu ra</Text></View>
+                                  ) : null}
+                                  {step.note ? <Text style={styles.stepTagAmber}>! Có lưu ý</Text> : null}
+                                </View>
+                              ) : null}
+                              {hasSubTasks ? (
+                                <View style={{ gap: 6 }}>
+                                  {subTasks.map((sub, subIdx) => (
+                                    <View key={sub.id || subIdx} style={styles.stepSubTaskItem}>
+                                      <View style={styles.subDot} />
+                                      <Text style={styles.stepSubTaskText}>{sub.title}</Text>
+                                    </View>
+                                  ))}
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </Card>
                       </View>
-                    ) : null}
-                  </Card>
+                    );
+                  })}
                 </View>
-              );
-            })}
-          </View>
-        )}
+              )}
+            </View>
+          ) : null}
+        </FullScreenFormModal>
 
         {/* Step Detail Full-Screen Page */}
         <FullScreenFormModal
-          visible={Boolean(selectedStep)}
+          visible={Boolean(selectedStep) && !stepModalOpen}
           title={
             selectedStep
               ? `Bước ${selectedStep.index + 1}: ${selectedStep.step.title || `Bước ${selectedStep.index + 1}`}`
               : 'Chi tiết bước'
           }
-          scrollable={false}
-          onClose={() => {
-            setStepActionSheetOpen(false);
-            setSelectedStep(null);
-          }}
+          onClose={() => setSelectedStep(null)}
+          menuItems={stepMenuItems}
         >
           {selectedStep ? (
-            <View style={{ flex: 1 }}>
-              <ScrollView
-                contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 108, gap: 12 }}
-                showsVerticalScrollIndicator={false}
-              >
-                {selectedStep.step.description ? (
-                  <Text style={styles.bodyText}>{selectedStep.step.description}</Text>
-                ) : (
-                  <Text style={styles.muted}>Chưa có mô tả chi tiết cho bước này.</Text>
-                )}
+            <View style={{ gap: 12, paddingBottom: 12 }}>
+              {selectedStep.step.description ? (
+                <Text style={styles.bodyText}>{selectedStep.step.description}</Text>
+              ) : (
+                <Text style={styles.muted}>Chưa có mô tả chi tiết cho bước này.</Text>
+              )}
 
-                {selectedStep.step.note ? (
-                  <View style={styles.noteBox}>
-                    <Text style={styles.noteTitle}>Lưu ý</Text>
-                    <Text style={styles.noteText}>{selectedStep.step.note}</Text>
-                  </View>
-                ) : null}
-
-                {selectedStep.step.deliverable ? (
-                  <View style={styles.deliverableBox}>
-                    <Text style={styles.deliverableTitle}>Kết quả cần đạt</Text>
-                    <Text style={styles.deliverableText}>
-                      {selectedStep.step.deliverable}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {selectedStep.step.subTasks?.length ? (
-                  <View style={{ gap: 6 }}>
-                    <Text style={styles.subSectionLabel}>
-                      Công việc con ({selectedStep.step.subTasks.length})
-                    </Text>
-                    {selectedStep.step.subTasks.map((sub, i) => (
-                      <View key={sub.id || i} style={styles.subTaskRow}>
-                        <View style={styles.subDot} />
-                        <Text style={styles.subTaskText}>{sub.title}</Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-
-                {selectedStep.step.attachments?.length ? (
-                  <View style={{ gap: 6 }}>
-                    <Text style={styles.subSectionLabel}>
-                      Tệp đính kèm ({selectedStep.step.attachments.length})
-                    </Text>
-                    {selectedStep.step.attachments.map((att, i) => (
-                      <Pressable
-                        key={att.id || i}
-                        onPress={() => {
-                          if (att.url) void Linking.openURL(att.url);
-                        }}
-                        style={styles.attachBtn}
-                      >
-                        <View style={styles.attachBtnContent}>
-                          <Paperclip size={14} color={colors.primary} />
-                          <Text numberOfLines={1} style={styles.attachBtnText}>{att.name || 'Mở tệp đính kèm'}</Text>
-                          <ChevronRight size={14} color={colors.primary} />
-                        </View>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </ScrollView>
-
-              {canManage ? (
-                <HrFab
-                  label="Tùy chọn bước"
-                  icon={<Ellipsis size={24} strokeWidth={2.2} color={colors.white} />}
-                  onPress={() => setStepActionSheetOpen(true)}
-                />
+              {selectedStep.step.note ? (
+                <View style={styles.noteBox}>
+                  <Text style={styles.noteTitle}>Lưu ý</Text>
+                  <Text style={styles.noteText}>{selectedStep.step.note}</Text>
+                </View>
               ) : null}
 
-              {stepActionSheetOpen ? (
-                <Pressable
-                  style={styles.inlineSheetBackdrop}
-                  onPress={() => setStepActionSheetOpen(false)}
-                >
-                  <Pressable
-                    style={[
-                      styles.bottomSheetCard,
-                      { paddingBottom: Math.max(insets.bottom + 14, 24) },
-                    ]}
-                    onPress={() => {}}
-                  >
-                    <View style={styles.bottomSheetHandle} />
+              {selectedStep.step.deliverable ? (
+                <View style={styles.deliverableBox}>
+                  <Text style={styles.deliverableTitle}>Kết quả cần đạt</Text>
+                  <Text style={styles.deliverableText}>
+                    {selectedStep.step.deliverable}
+                  </Text>
+                </View>
+              ) : null}
 
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Chỉnh sửa bước"
-                      onPress={() => {
-                        setStepActionSheetOpen(false);
-                        openEditStep(selectedStep.step);
-                      }}
-                      style={({ pressed }) => [
-                        styles.actionSheetRow,
-                        pressed && styles.actionSheetRowPressed,
-                      ]}
-                    >
-                      <Pencil size={18} strokeWidth={1.6} color={colors.ink} />
-                      <Text style={styles.actionSheetRowText}>Chỉnh sửa bước</Text>
-                    </Pressable>
+              {selectedStep.step.subTasks?.length ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.subSectionLabel}>
+                    Công việc con ({selectedStep.step.subTasks.length})
+                  </Text>
+                  {selectedStep.step.subTasks.map((sub, i) => (
+                    <View key={sub.id || i} style={styles.subTaskRow}>
+                      <View style={styles.subDot} />
+                      <Text style={styles.subTaskText}>{sub.title}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
 
+              {selectedStep.step.attachments?.length ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.subSectionLabel}>
+                    Tệp đính kèm ({selectedStep.step.attachments.length})
+                  </Text>
+                  {selectedStep.step.attachments.map((att, i) => (
                     <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Xóa bước"
+                      key={att.id || i}
                       onPress={() => {
-                        setStepActionSheetOpen(false);
-                        onDeleteStep(selectedStep.step);
+                        if (att.url) void Linking.openURL(att.url);
                       }}
-                      style={({ pressed }) => [
-                        styles.actionSheetRow,
-                        pressed && styles.actionSheetRowPressed,
-                      ]}
+                      style={styles.attachBtn}
                     >
-                      <Trash2 size={18} strokeWidth={1.6} color={colors.ink} />
-                      <Text style={styles.actionSheetRowText}>Xóa bước</Text>
+                      <View style={styles.attachBtnContent}>
+                        <Paperclip size={14} color={colors.primary} />
+                        <Text numberOfLines={1} style={styles.attachBtnText}>{att.name || 'Mở tệp đính kèm'}</Text>
+                        <ChevronRight size={14} color={colors.primary} />
+                      </View>
                     </Pressable>
-                  </Pressable>
-                </Pressable>
+                  ))}
+                </View>
               ) : null}
             </View>
           ) : null}
@@ -943,110 +927,7 @@ export function HrWorkflowsPanel({
             </HrFormCustomRow>
           </View>
         </FullScreenFormModal>
-        {renderWorkflowFormModal()}
-      </ScrollView>
-
-      {/* Floating action widget for workflow actions */}
-      <HrFab
-        label="Tùy chọn quy trình"
-        icon={<Ellipsis size={24} strokeWidth={2.2} color={colors.white} />}
-        onPress={() => setActionSheetOpen(true)}
-      />
-
-      {/* Bottom Sheet: Thao tác quy trình (Quay lại danh sách / Thêm bước / Sửa / Xóa) */}
-      <Modal
-        visible={actionSheetOpen}
-        transparent
-        statusBarTranslucent
-        animationType="slide"
-        onRequestClose={() => setActionSheetOpen(false)}
-      >
-        <Pressable
-          style={styles.bottomSheetBackdrop}
-          onPress={() => setActionSheetOpen(false)}
-        >
-          <Pressable
-            style={[
-              styles.bottomSheetCard,
-              { paddingBottom: Math.max(insets.bottom + 14, 24) },
-            ]}
-            onPress={() => {}}
-          >
-            <View style={styles.bottomSheetHandle} />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Quay lại danh sách"
-              onPress={() => {
-                setActionSheetOpen(false);
-                setExpandedStepIds({});
-                setSelectedWorkflow(null);
-              }}
-              style={({ pressed }) => [
-                styles.actionSheetRow,
-                pressed && styles.actionSheetRowPressed,
-              ]}
-            >
-              <ArrowLeft size={18} strokeWidth={1.6} color={colors.ink} />
-              <Text style={styles.actionSheetRowText}>Quay lại danh sách</Text>
-            </Pressable>
-
-            {canManage ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Thêm bước"
-                  onPress={() => {
-                    setActionSheetOpen(false);
-                    openAddStep();
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionSheetRow,
-                    pressed && styles.actionSheetRowPressed,
-                  ]}
-                >
-                  <Plus size={18} strokeWidth={1.6} color={colors.ink} />
-                  <Text style={styles.actionSheetRowText}>Thêm bước</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Sửa quy trình"
-                  onPress={() => {
-                    setActionSheetOpen(false);
-                    openEditWorkflow(selectedWorkflow);
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionSheetRow,
-                    pressed && styles.actionSheetRowPressed,
-                  ]}
-                >
-                  <Pencil size={18} strokeWidth={1.6} color={colors.ink} />
-                  <Text style={styles.actionSheetRowText}>Sửa quy trình</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Xóa quy trình"
-                  onPress={() => {
-                    setActionSheetOpen(false);
-                    onDeleteWorkflow(selectedWorkflow);
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionSheetRow,
-                    pressed && styles.actionSheetRowPressed,
-                  ]}
-                >
-                  <Trash2 size={18} strokeWidth={1.6} color={colors.ink} />
-                  <Text style={styles.actionSheetRowText}>Xóa quy trình</Text>
-                </Pressable>
-              </>
-            ) : null}
-          </Pressable>
-        </Pressable>
-      </Modal>
-      </View>
-      </SlideInPage>
+      </>
     );
   }
 
@@ -1182,7 +1063,6 @@ export function HrWorkflowsPanel({
         </Pressable>
       </Modal>
 
-      {renderWorkflowFormModal()}
       <Modal
         visible={categoryManagerOpen}
         transparent
@@ -1310,6 +1190,8 @@ export function HrWorkflowsPanel({
       </Modal>
     </ScrollView>
     {canManage ? <HrFab label="Thêm quy trình" onPress={openCreateWorkflow} /> : null}
+    {renderWorkflowDetailModals()}
+    {renderWorkflowFormModal()}
     </View>
   );
 }
@@ -1418,6 +1300,7 @@ const styles = StyleSheet.create({
   errorText: { color: '#B91C1C', fontSize: 12.5, textAlign: 'center' },
 
   // Detail screen
+  detailModalContent: { paddingHorizontal: 16, paddingTop: 14, backgroundColor: colors.white },
   detailTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   backBtn: { ...HAIRLINE_CARD, paddingHorizontal: 12, paddingVertical: 8 },
   backText: { color: '#111827', fontSize: 12.5, fontWeight: '600' },
@@ -1562,6 +1445,20 @@ const styles = StyleSheet.create({
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   deleteBtn: { backgroundColor: '#FCEBEC', minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   deleteBtnText: { color: '#C74848', fontSize: 13, fontWeight: '600' },
+  deleteWorkflowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    minHeight: 42,
+    borderRadius: 10,
+    marginTop: 14,
+    paddingHorizontal: 14,
+  },
+  deleteWorkflowBtnText: { color: '#DC2626', fontSize: 13.5, fontWeight: '600' },
   disabled: { opacity: 0.45 },
 });
 

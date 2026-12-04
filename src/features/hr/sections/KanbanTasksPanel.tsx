@@ -2130,8 +2130,8 @@ const HAIRLINE_CARD = {
 } as const;
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 28, backgroundColor: colors.white },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  content: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 28, backgroundColor: colors.white },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   search: {
     flex: 1,
     backgroundColor: '#F6F8FC',

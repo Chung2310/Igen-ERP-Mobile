@@ -31,6 +31,7 @@ import {
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrEditIcon, HrRenewIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -976,6 +977,32 @@ export function HrContractsPanel({
         visible={Boolean(detailContract)}
         title="Chi tiết hợp đồng"
         onClose={() => setDetailContract(null)}
+        menuItems={
+          detailContract && canManage
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa hợp đồng',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: () => {
+                    const target = detailContract;
+                    setDetailContract(null);
+                    openContractModal(target);
+                  },
+                },
+                {
+                  key: 'extend',
+                  label: 'Gia hạn hợp đồng',
+                  icon: <HrRenewIcon size={20} />,
+                  onPress: () => {
+                    const target = detailContract;
+                    setDetailContract(null);
+                    openExtendModal(target);
+                  },
+                },
+              ]
+            : undefined
+        }
       >
         {detailContract ? (
           <View style={{ gap: 8, paddingBottom: 12 }}>
@@ -1041,30 +1068,6 @@ export function HrContractsPanel({
                   ) : null}
                 </View>
               </>
-            ) : null}
-            {canManage ? (
-              <View style={styles.actionRow}>
-                <Pressable
-                  onPress={() => {
-                    const target = detailContract;
-                    setDetailContract(null);
-                    openContractModal(target);
-                  }}
-                  style={[styles.submitBtn, { flex: 1, marginTop: 0 }]}
-                >
-                  <Text style={styles.submitBtnText}>Chỉnh sửa</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const target = detailContract;
-                    setDetailContract(null);
-                    openExtendModal(target);
-                  }}
-                  style={[styles.submitBtn, { flex: 1, marginTop: 0, backgroundColor: '#16885A' }]}
-                >
-                  <Text style={styles.submitBtnText}>Gia hạn</Text>
-                </Pressable>
-              </View>
             ) : null}
           </View>
         ) : null}

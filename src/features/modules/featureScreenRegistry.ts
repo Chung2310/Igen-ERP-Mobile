@@ -18,6 +18,7 @@ import { StudentManagementScreen } from '@/features/StudentManagementScreen';
 import { RepairModuleScreen } from '@/features/RepairModuleScreen';
 import { RetailModuleScreen } from '@/features/retail/RetailModuleScreen';
 import { CustomerManagementScreen } from '@/features/CustomerManagementScreen';
+import { AiPlansScreen } from '@/features/aiPlans/AiPlansScreen';
 
 export type FeatureScreenProps = { module: ModuleDefinition };
 
@@ -41,6 +42,7 @@ const featureScreens: Partial<Record<string, ComponentType<FeatureScreenProps>>>
   'repair-warranty': RepairModuleScreen,
   'retail-sales': RetailModuleScreen,
   'customer-management': CustomerManagementScreen,
+  'ai-plans': AiPlansScreen,
 };
 
 export function getFeatureScreen(slug: string) {
