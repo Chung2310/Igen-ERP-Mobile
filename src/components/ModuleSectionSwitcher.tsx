@@ -279,11 +279,11 @@ export function ModuleSectionSwitcher<T extends string>({
             ]}
           >
             <View style={styles.titleRow}>
-              {activeItem.renderIcon(22)}
+              {activeItem.renderIcon(24)}
               <Text numberOfLines={1} style={styles.title}>
                 {activeItem.label}
               </Text>
-              {canSwitch ? <ChevronDown size={13} color={colors.muted} /> : null}
+              {canSwitch ? <ChevronDown size={14} color={colors.muted} /> : null}
             </View>
             {activeItem.subtitle ? (
               <Text numberOfLines={1} style={styles.subtitle}>
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#E5EAF2',
     paddingHorizontal: 6,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   navBtn: {
     width: 30,
@@ -394,14 +394,14 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.ink,
-    fontSize: 14.5,
+    fontSize: 16,
     fontWeight: '700',
     flexShrink: 1,
   },
   subtitle: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 2,
+    fontSize: 12,
+    marginTop: 2.5,
     textAlign: 'center',
   },
   modalBackdrop: {
@@ -461,12 +461,12 @@ const styles = StyleSheet.create({
   },
   modalRowTitle: {
     color: colors.ink,
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
   },
   modalRowSub: {
     color: colors.muted,
-    fontSize: 10,
+    fontSize: 12,
     marginTop: 2,
   },
 });
