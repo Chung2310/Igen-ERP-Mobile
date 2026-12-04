@@ -1250,20 +1250,9 @@ export function HrRecruitmentPanel({
             <View style={styles.list}>
               {filteredJobs.map((job) => (
                 <Card key={job.id} onPress={() => setSelectedJob(job)} style={styles.listItem}>
-                  <View style={styles.headRow}>
-                    <Text numberOfLines={2} style={[styles.rowTitle, { flex: 1 }]}>
-                      {job.title}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.badge,
-                        job.status === 'open' && styles.badgeGreen,
-                        job.status === 'closed' && styles.badgeGray,
-                      ]}
-                    >
-                      {JOB_STATUS_LABELS[job.status || 'open'] || job.status}
-                    </Text>
-                  </View>
+                  <Text numberOfLines={2} style={styles.rowTitle}>
+                    {job.title}
+                  </Text>
                   <Text style={styles.subMeta}>
                     {job.department || 'Chung'} · {job.location || 'Văn phòng'}
                     {job.workplaceType ? ` · ${WORKPLACE_LABELS[job.workplaceType]}` : ''}
@@ -1286,18 +1275,12 @@ export function HrRecruitmentPanel({
           ) : (
             <View style={styles.list}>
               {filteredApplicants.map((app) => {
-                const stage = app.stageId ? stageMap.get(app.stageId) : undefined;
                 const job = app.jobId ? jobMap.get(app.jobId) : undefined;
                 return (
                   <Card key={app.id} onPress={() => openApplicantDetail(app)} style={styles.listItem}>
-                    <View style={styles.headRow}>
-                      <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
-                        {app.fullName}
-                      </Text>
-                      <Text style={styles.badge}>
-                        {stage?.name || app.stageName || OUTCOME_LABELS[app.outcome || 'active'] || 'Đang xử lý'}
-                      </Text>
-                    </View>
+                    <Text numberOfLines={1} style={styles.rowTitle}>
+                      {app.fullName}
+                    </Text>
                     <Text style={styles.subMeta}>
                       {job?.title || app.jobTitle || 'Vị trí tuyển dụng'}
                       {app.source ? ` · Nguồn: ${app.source}` : ''}
@@ -1329,20 +1312,9 @@ export function HrRecruitmentPanel({
                   }}
                   style={styles.listItem}
                 >
-                  <View style={styles.headRow}>
-                    <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
-                      {app?.fullName || 'Ứng viên'}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.badge,
-                        iv.status === 'completed' && styles.badgeGreen,
-                        iv.status === 'cancelled' && styles.badgeRed,
-                      ]}
-                    >
-                      {INTERVIEW_STATUS_LABELS[iv.status]}
-                    </Text>
-                  </View>
+                  <Text numberOfLines={1} style={styles.rowTitle}>
+                    {app?.fullName || 'Ứng viên'}
+                  </Text>
                   <Text style={styles.subMeta}>{job?.title || 'Vị trí tuyển dụng'}</Text>
                   <Text style={styles.subMeta}>
                     🕒 {formatDateTime(iv.scheduledStart)} · {INTERVIEW_FORMAT_LABELS[iv.format]}
