@@ -1,4 +1,5 @@
 import { PopupError } from '@/components/PopupError';
+import { AppSwitch } from '@/components/AppSwitch';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import {
   HrFormCustomRow,
@@ -18,7 +19,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -1988,10 +1988,9 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
                     {day.source === 'system' ? 'Hệ thống' : 'Admin'}
                   </Text>
                 </View>
-                <Switch
+                <AppSwitch
                   value={day.isApplied}
                   onValueChange={() => void onToggle(day)}
-                  trackColor={{ true: colors.primary, false: '#CBD5E1' }}
                 />
               </View>
               {day.source === 'admin' ? (

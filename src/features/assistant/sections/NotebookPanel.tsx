@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, FilePlus2, Heart, Link2, Plus, Send, Trash2 } from 'lucide-react-native';
+import { AppSwitch } from '@/components/AppSwitch';
 import { Card } from '@/components/Card';
 import { PopupError } from '@/components/PopupError';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
@@ -226,7 +227,7 @@ export function NotebookPanel() {
       <Text style={styles.sectionTitle}>Nguồn trong sổ ({activeNotebook.sources.length})</Text>
       {activeNotebook.sources.map((source) => (
         <Card key={source.id} style={styles.sourceRow}>
-          <Switch value={source.selected} onValueChange={(selected) => updateNotebook(activeNotebook.id, { sources: activeNotebook.sources.map((item) => item.id === source.id ? { ...item, selected } : item) })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={source.selected} onValueChange={(selected) => updateNotebook(activeNotebook.id, { sources: activeNotebook.sources.map((item) => item.id === source.id ? { ...item, selected } : item) })} />
           <View style={styles.sourceCopy}><Text numberOfLines={1} style={styles.cardTitle}>{source.title}</Text><Text style={styles.muted}>{source.kind === 'file' ? 'Tệp' : source.kind === 'link' ? 'Liên kết' : 'Ghi chú'} · {source.content.length.toLocaleString()} ký tự</Text></View>
           <Pressable accessibilityLabel={`Xóa nguồn ${source.title}`} onPress={() => updateNotebook(activeNotebook.id, { sources: activeNotebook.sources.filter((item) => item.id !== source.id) })}><Trash2 size={15} color="#C74848" /></Pressable>
         </Card>

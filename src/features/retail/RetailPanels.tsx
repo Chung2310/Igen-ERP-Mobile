@@ -7,7 +7,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -15,6 +14,7 @@ import {
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Check, ChevronDown, Coins, Gift, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, User, X } from 'lucide-react-native';
+import { AppSwitch } from '@/components/AppSwitch';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { colors } from '@/theme/colors';
 import { DEFAULT_LOAD_MORE_LIMIT, isCloseToBottom } from '@/utils/scrollLoadMore';
@@ -1901,11 +1901,9 @@ function SettingsPanel({ scope }: { scope: RetailScope }) {
           <>
             <View style={s.switchRow}>
               <Text style={s.switchLabel}>Cho phép tồn kho âm</Text>
-              <Switch
+              <AppSwitch
                 value={settings.allowNegativeStock}
                 onValueChange={(v) => update('allowNegativeStock', v)}
-                trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                thumbColor={settings.allowNegativeStock ? colors.primary : '#F8FAFC'}
               />
             </View>
             <View style={s.row}>
@@ -2445,7 +2443,7 @@ function CouponsPanel({ scope, canManagePoints }: { scope: RetailScope; canManag
                   <View style={s.formBox}>
                     <View style={s.switchRow}>
                       <Text style={s.switchLabel}>Dành riêng cho một khách hàng</Text>
-                      <Switch
+                      <AppSwitch
                         value={couponCustomerId !== null}
                         disabled={Boolean(editing)}
                         onValueChange={(enabled) => {
@@ -2456,8 +2454,6 @@ function CouponsPanel({ scope, canManagePoints }: { scope: RetailScope; canManag
                           setCouponCustomerError('');
                           setUsageLimit(enabled ? '1' : '');
                         }}
-                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                        thumbColor={couponCustomerId !== null ? colors.primary : '#F8FAFC'}
                       />
                     </View>
                     {couponCustomerId !== null && (couponCustomerId ? (
@@ -2544,7 +2540,7 @@ function CouponsPanel({ scope, canManagePoints }: { scope: RetailScope; canManag
 
                   <View style={s.switchRow}>
                     <Text style={s.switchLabel}>Cho phép sử dụng</Text>
-                    <Switch value={couponActive} onValueChange={setCouponActive} trackColor={{ false: '#CBD5E1', true: '#93C5FD' }} thumbColor={couponActive ? colors.primary : '#F8FAFC'} />
+                    <AppSwitch value={couponActive} onValueChange={setCouponActive} />
                   </View>
 
                   <View style={s.row}>
@@ -2677,7 +2673,7 @@ function CouponsPanel({ scope, canManagePoints }: { scope: RetailScope; canManag
                   <View style={s.formBox}>
                     <View style={s.switchRow}>
                       <Text style={s.switchLabel}>Bật chương trình tự động</Text>
-                      <Switch value={automationEnabled} onValueChange={setAutomationEnabled} trackColor={{ false: '#CBD5E1', true: '#93C5FD' }} thumbColor={automationEnabled ? colors.primary : '#F8FAFC'} />
+                      <AppSwitch value={automationEnabled} onValueChange={setAutomationEnabled} />
                     </View>
                     <Text style={s.copy}>Áp dụng tại chi nhánh hiện tại. Mã tặng chỉ dùng một lần bởi đúng người nhận và hiển thị tại POS khi chọn khách.</Text>
                   </View>
@@ -2705,7 +2701,7 @@ function CouponsPanel({ scope, canManagePoints }: { scope: RetailScope; canManag
                     <Text style={s.subHeading}>Gửi mã cho khách hàng</Text>
                     <View style={s.switchRow}>
                       <Text style={s.switchLabel}>Gửi email tự động</Text>
-                      <Switch value={automationEmailDelivery} onValueChange={setAutomationEmailDelivery} trackColor={{ false: '#CBD5E1', true: '#93C5FD' }} thumbColor={automationEmailDelivery ? colors.primary : '#F8FAFC'} />
+                      <AppSwitch value={automationEmailDelivery} onValueChange={setAutomationEmailDelivery} />
                     </View>
                     <Text style={s.copy}>Email được gửi đến địa chỉ trong hồ sơ khách bằng cấu hình SMTP của công ty. Cần cấu hình SMTP trước khi bật; khách chưa có email vẫn được cấp mã tại POS.</Text>
                     <Text style={s.copy}>Zalo và SMS đang phát triển. Chỉ gửi email cho mã mới được cấp; nếu không bật email, mã chỉ hiển thị tại POS.</Text>
@@ -2733,11 +2729,9 @@ function CouponsPanel({ scope, canManagePoints }: { scope: RetailScope; canManag
             <Section
               title="Chính sách tích & tiêu điểm"
               right={
-                <Switch
+                <AppSwitch
                   value={policy.enabled}
                   onValueChange={(v) => setPolicy({ ...policy, enabled: v })}
-                  trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                  thumbColor={policy.enabled ? colors.primary : '#F8FAFC'}
                 />
               }
             >

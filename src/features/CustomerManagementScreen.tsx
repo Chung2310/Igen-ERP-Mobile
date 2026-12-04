@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps } from 'react';
+import { AppSwitch } from '@/components/AppSwitch';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import {
   ActivityIndicator,
@@ -10,7 +11,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -1868,12 +1868,10 @@ function CustomerSettings({
             <Text style={styles.muted}>Áp dụng tích & tiêu điểm tại POS.</Text>
           </View>
           {policy && (
-            <Switch
+            <AppSwitch
               disabled={!canManagePoints}
               value={policy.enabled}
               onValueChange={(v) => setPolicy((current) => current && { ...current, enabled: v })}
-              trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-              thumbColor={policy.enabled ? colors.primary : '#F8FAFC'}
             />
           )}
         </View>

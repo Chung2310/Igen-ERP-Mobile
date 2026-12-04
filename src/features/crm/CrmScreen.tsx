@@ -1,10 +1,11 @@
 import { PopupError } from '@/components/PopupError';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { LucideIcon } from 'lucide-react-native';
 import { Camera, ChevronLeft, ChevronRight, Ellipsis, Info, MessageCircle, MessagesSquare, Music2, Paperclip, Plus, ScanLine, Send, Sparkles, Users, UserRound } from 'lucide-react-native';
+import { AppSwitch } from '@/components/AppSwitch';
 import { Card } from '@/components/Card';
 import { createErpLead, loadConversationMessages, loadCrmWorkspace, markConversationRead, resumeConversationAI, sendConversationReply } from '@/features/crm/crmApi';
 import type { ConversationMode, CrmConversation, CrmLead, CrmLeadDraft, CrmMessage } from '@/features/crm/types';
@@ -440,12 +441,12 @@ function AutomationPanel({
       <Card style={styles.automationMaster}>
         <View style={styles.automationIcon}><Sparkles size={18} color={colors.primary} /></View>
         <View style={styles.automationCopy}><Text style={styles.automationTitle}>AI trả lời tự động</Text><Text style={styles.automationHint}>Bật cho hội thoại chưa có nhân viên tiếp quản</Text></View>
-        <Switch value={enabled} onValueChange={onEnabledChange} trackColor={{ false: '#DCE2EB', true: '#A9C5FF' }} thumbColor={enabled ? colors.primary : '#FFFFFF'} />
+        <AppSwitch value={enabled} onValueChange={onEnabledChange} />
       </Card>
       <Text style={styles.sectionLabel}>NGUỒN TRẢ LỜI</Text>
-      <Card style={styles.settingRow}><View style={styles.settingCopy}><Text style={styles.settingTitle}>Kho tri thức</Text><Text style={styles.settingHint}>Dùng tài liệu doanh nghiệp làm căn cứ trả lời</Text></View><Switch value={useKnowledge} onValueChange={onKnowledgeChange} disabled={!enabled} /></Card>
+      <Card style={styles.settingRow}><View style={styles.settingCopy}><Text style={styles.settingTitle}>Kho tri thức</Text><Text style={styles.settingHint}>Dùng tài liệu doanh nghiệp làm căn cứ trả lời</Text></View><AppSwitch value={useKnowledge} onValueChange={onKnowledgeChange} disabled={!enabled} /></Card>
       <Card style={styles.scenarioCard}><Text style={styles.scenarioText}>Tài liệu được quản lý trong Kho tri thức ERP. Tùy chọn áp dụng tri thức trong màn hình này hiện là bản xem trước.</Text></Card>
-      <Card style={styles.settingRow}><View style={styles.settingCopy}><Text style={styles.settingTitle}>Quy tắc và kịch bản</Text><Text style={styles.settingHint}>Áp dụng cách xưng hô, điều kiện và luồng chuyển nhân viên</Text></View><Switch value={useRules} onValueChange={onRulesChange} disabled={!enabled} /></Card>
+      <Card style={styles.settingRow}><View style={styles.settingCopy}><Text style={styles.settingTitle}>Quy tắc và kịch bản</Text><Text style={styles.settingHint}>Áp dụng cách xưng hô, điều kiện và luồng chuyển nhân viên</Text></View><AppSwitch value={useRules} onValueChange={onRulesChange} disabled={!enabled} /></Card>
       <Text style={styles.sectionLabel}>KỊCH BẢN ĐANG DÙNG</Text>
       <Card style={styles.scenarioCard}><Text style={styles.scenarioTitle}>Tư vấn sản phẩm</Text><Text style={styles.scenarioText}>Trả lời câu hỏi thường gặp bằng thông tin trong kho tri thức.</Text></Card>
       <Card style={styles.scenarioCard}><Text style={styles.scenarioTitle}>Chuyển nhân viên</Text><Text style={styles.scenarioText}>Chuyển tiếp khi khách yêu cầu gặp nhân viên hoặc câu hỏi ngoài phạm vi.</Text></Card>
