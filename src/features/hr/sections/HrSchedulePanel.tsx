@@ -1926,6 +1926,7 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   const [loading, setLoading] = useState(true);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [detailDay, setDetailDay] = useState<HrWorkCalendarDay | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [fDate, setFDate] = useState(`${new Date().getFullYear()}-01-01`);
   const [fName, setFName] = useState('');
@@ -2062,7 +2063,11 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
       ) : (
         <View style={styles.list}>
           {days.map((day) => (
-            <Card key={day._id} style={[styles.listItem, !day.isApplied && { opacity: 0.55 }]}>
+            <Card
+              key={day._id}
+              onPress={() => setDetailDay(day)}
+              style={[styles.listItem, !day.isApplied && { opacity: 0.55 }]}
+            >
               <View style={styles.headRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>{day.name}</Text>
@@ -2076,28 +2081,89 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
                   onValueChange={() => void onToggle(day)}
                 />
               </View>
-              {day.source === 'admin' ? (
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                  <Pressable
-                    onPress={() => {
-                      setEditingId(day._id);
-                      setFDate(day.date);
-                      setFName(day.name);
-                      setFType(day.dayType);
-                      setFormOpen(true);
-                    }}
-                  >
-                    <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>Sửa</Text>
-                  </Pressable>
-                  <Pressable onPress={() => onDeleteDay(day)}>
-                    <Text style={{ color: '#B91C1C', fontSize: 11, fontWeight: '700' }}>Xóa</Text>
-                  </Pressable>
-                </View>
-              ) : null}
             </Card>
           ))}
         </View>
       )}
+
+      {/* Holiday Detail Full-Screen Page */}
+      <FullScreenFormModal
+        visible={Boolean(detailDay)}
+        title="Chi tiết ngày nghỉ lễ"
+        onClose={() => setDetailDay(null)}
+        menuItems={
+          detailDay && detailDay.source === 'admin'
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa',
+                  icon: <Pencil size={18} color={colors.ink} />,
+                  onPress: () => {
+                    const target = detailDay;
+                    setDetailDay(null);
+                    setEditingId(target._id);
+                    setFDate(target.date);
+                    setFName(target.name);
+                    setFType(target.dayType);
+                    setFormOpen(true);
+                  },
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa ngày',
+                  icon: <Trash2 size={18} color="#DC2626" />,
+                  destructive: true,
+                  onPress: () => {
+                    const target = detailDay;
+                    setDetailDay(null);
+                    onDeleteDay(target);
+                  },
+                },
+              ]
+            : undefined
+        }
+      >
+        {detailDay ? (
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin ngày nghỉ lễ" />
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Tên ngày</Text>
+              <Text style={styles.holidayDetailValue}>{detailDay.name}</Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Ngày</Text>
+              <Text style={styles.holidayDetailValue}>{formatViDate(detailDay.date)}</Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Loại ngày</Text>
+              <Text style={styles.holidayDetailValue}>{HOLIDAY_TYPE_LABELS[detailDay.dayType]}</Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Nguồn</Text>
+              <Text style={styles.holidayDetailValue}>
+                {detailDay.source === 'system' ? 'Hệ thống' : 'Admin'}
+              </Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Trạng thái</Text>
+              <Text
+                style={[
+                  styles.holidayDetailValue,
+                  { color: detailDay.isApplied ? '#16885A' : '#64748B' },
+                ]}
+              >
+                {detailDay.isApplied ? 'Đang áp dụng' : 'Đã tắt'}
+              </Text>
+            </View>
+            {detailDay.adminReason ? (
+              <View style={styles.holidayDetailRow}>
+                <Text style={styles.holidayDetailLabel}>Lý do tắt</Text>
+                <Text style={styles.holidayDetailValue}>{detailDay.adminReason}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </FullScreenFormModal>
 
       {/* Create / Edit Holiday Modal */}
       <FullScreenFormModal
@@ -3224,7 +3290,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginTop: 8,
+    marginBottom: 14,
     paddingVertical: 2,
   },
   holidayYearPill: {
@@ -3232,15 +3299,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
     borderRadius: 99,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 7,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   holidayYearPillText: {
     fontSize: 13.5,
     fontWeight: '600',
     color: '#111827',
+  },
+  holidayDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  holidayDetailLabel: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  holidayDetailValue: {
+    color: '#111827',
+    fontSize: 13.5,
+    fontWeight: '500',
+    textAlign: 'right',
+    flexShrink: 1,
   },
 });
 
