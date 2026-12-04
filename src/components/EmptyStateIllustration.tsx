@@ -749,16 +749,26 @@ export function IgenHrEmptyState({
   );
 }
 
+export type IgenOverviewEmptyVariant =
+  | 'chart'
+  | 'breakdown'
+  | 'list'
+  | 'calendar'
+  | 'document';
+
 /**
- * Minh họa SVG phong cách pastel xanh trời (bảng điều khiển tổng quan, biểu đồ cột,
- * vòng tròn tỷ trọng, thẻ chỉ số & kính lúp) dành riêng cho trạng thái trống ở phân hệ Tổng quan.
+ * Minh họa SVG phong cách pastel xanh trời với 5 biến thể theo ngữ cảnh widget
+ * (biểu đồ cột, phân bổ tỷ trọng, danh sách, lịch hẹn/hạn mức, chứng từ/báo cáo)
+ * để các mục trống trong màn Tổng quan không bị lặp lại cùng 1 hình.
  */
 export function IgenOverviewEmptyIllustration({
-  width = 176,
-  height = 130,
+  width = 168,
+  height = 124,
+  variant = 'chart',
 }: {
   width?: number;
   height?: number;
+  variant?: IgenOverviewEmptyVariant;
 }) {
   return (
     <Svg width={width} height={height} viewBox="0 0 144 106" fill="none">
@@ -778,120 +788,312 @@ export function IgenOverviewEmptyIllustration({
       />
       <Circle cx="117" cy="25" r="2.8" fill="#A9DDFB" fillOpacity={0.72} />
       <Circle cx="123" cy="35" r="1.7" fill="#BCE6FC" fillOpacity={0.75} />
-      <Circle cx="27" cy="43" r="1.5" fill="#BCE6FC" fillOpacity={0.75} />
 
-      {/* Main Overview Dashboard Card */}
-      <Rect
-        x="34"
-        y="27"
-        width="76"
-        height="52"
-        rx="9"
-        fill="#FFFFFF"
-        fillOpacity={0.98}
-        stroke="#B5DDF7"
-        strokeWidth="1.6"
-      />
-      {/* Dashboard pastel top bar */}
-      <Path
-        d="M34.8 35.5C34.8 31.3 38.2 27.8 42.4 27.8H101.6C105.8 27.8 109.2 31.3 109.2 35.5V38.5H34.8V35.5Z"
-        fill="#EAF6FE"
-        fillOpacity={0.94}
-      />
-      {/* Window header dots & subtle period pill */}
-      <Circle cx="42.5" cy="33.2" r="1.6" fill="#8ACFF9" />
-      <Circle cx="48" cy="33.2" r="1.6" fill="#B5DDF7" />
-      <Circle cx="53.5" cy="33.2" r="1.6" fill="#CBE8FB" />
-      <Rect x="86" y="31" width="16.5" height="4.4" rx="2.2" fill="#D3ECFC" />
+      {variant === 'chart' ? (
+        <>
+          {/* Bar chart & trend card */}
+          <Rect
+            x="34"
+            y="27"
+            width="76"
+            height="52"
+            rx="9"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.6"
+          />
+          <Path
+            d="M34.8 35.5C34.8 31.3 38.2 27.8 42.4 27.8H101.6C105.8 27.8 109.2 31.3 109.2 35.5V38.5H34.8V35.5Z"
+            fill="#EAF6FE"
+            fillOpacity={0.94}
+          />
+          <Circle cx="42.5" cy="33.2" r="1.6" fill="#8ACFF9" />
+          <Circle cx="48" cy="33.2" r="1.6" fill="#B5DDF7" />
+          <Circle cx="53.5" cy="33.2" r="1.6" fill="#CBE8FB" />
+          <Rect x="86" y="31" width="16.5" height="4.4" rx="2.2" fill="#D3ECFC" />
 
-      {/* Left chart section: pastel bar chart + trend line */}
-      <Path d="M43 68.5H77" stroke="#D3ECFC" strokeWidth="1.4" strokeLinecap="round" />
-      <Rect x="45.5" y="57.5" width="5.5" height="10.5" rx="2" fill="#D3ECFC" />
-      <Rect x="53.5" y="52.5" width="5.5" height="15.5" rx="2" fill="#B5DDF7" />
-      <Rect x="61.5" y="55" width="5.5" height="13" rx="2" fill="#9FD6F9" />
-      <Rect x="69.5" y="46.5" width="5.5" height="21.5" rx="2" fill="#7AC8F8" />
-      {/* Soft rising trend line above bars */}
-      <Path
-        d="M48 53.5L56 48.2L64 50.5L72.2 43.2"
-        stroke="#5CB6EE"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeOpacity={0.78}
-      />
-      <Circle cx="72.2" cy="43.2" r="1.9" fill="#5CB6EE" />
+          {/* Grid baselines */}
+          <Path d="M44 50H100M44 60H100" stroke="#EEF7FE" strokeWidth="1.2" />
+          <Path d="M44 70H100" stroke="#CBE8FB" strokeWidth="1.5" strokeLinecap="round" />
 
-      {/* Right chart section: donut ring + summary metric lines */}
-      <Circle
-        cx="93"
-        cy="52.5"
-        r="8.8"
-        stroke="#E5F4FD"
-        strokeWidth="3.6"
-        fill="none"
-      />
-      <Path
-        d="M93 43.7A8.8 8.8 0 0 1 101.8 52.5"
-        stroke="#7AC8F8"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Path
-        d="M101.8 52.5A8.8 8.8 0 0 1 93 61.3"
-        stroke="#B5DDF7"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Path d="M84.5 66.8H101.5" stroke="#9FD6F9" strokeWidth="1.8" strokeLinecap="round" />
-      <Path d="M87.5 71.2H98.5" stroke="#CBE8FB" strokeWidth="1.7" strokeLinecap="round" />
+          {/* 5 pastel vertical bars */}
+          <Rect x="48" y="59" width="7" height="10.5" rx="2.2" fill="#D3ECFC" />
+          <Rect x="59" y="53" width="7" height="16.5" rx="2.2" fill="#B5DDF7" />
+          <Rect x="70" y="56" width="7" height="13.5" rx="2.2" fill="#9FD6F9" />
+          <Rect x="81" y="47" width="7" height="22.5" rx="2.2" fill="#7AC8F8" />
+          <Rect x="92" y="51" width="7" height="18.5" rx="2.2" fill="#9FD6F9" />
 
-      {/* Floating mini KPI card overlapping front-left */}
-      <Rect
-        x="24"
-        y="53"
-        width="28"
-        height="24"
-        rx="6.5"
-        fill="#FFFFFF"
-        fillOpacity={0.98}
-        stroke="#B5DDF7"
-        strokeWidth="1.5"
-      />
-      <Path
-        d="M29.5 67.5L34.2 63L37.8 65.5L44.5 59"
-        stroke="#66BCEF"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Circle cx="44.5" cy="59" r="1.8" fill="#5CB6EE" />
-      <Path d="M29.5 72H41" stroke="#CBE8FB" strokeWidth="1.6" strokeLinecap="round" />
+          {/* Rising trend curve */}
+          <Path
+            d="M51.5 54L62.5 48L73.5 50.5L84.5 42.5L95.5 45.5"
+            stroke="#5CB6EE"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle cx="84.5" cy="42.5" r="2.2" fill="#5CB6EE" />
+          <Circle cx="95.5" cy="45.5" r="1.8" fill="#7AC8F8" />
 
-      {/* Floating magnifying glass overlapping bottom-right */}
-      <Circle
-        cx="108"
-        cy="72"
-        r="9.2"
-        fill="#FFFFFF"
-        fillOpacity={0.98}
-        stroke="#66BCEF"
-        strokeWidth="2"
-      />
-      <Circle cx="108" cy="72" r="5.6" fill="#E5F4FD" fillOpacity={0.88} />
-      <Path
-        d="M105.3 69.3C106.1 68.4 107.3 68 108.5 68.1"
-        stroke="#FFFFFF"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <Path
-        d="M114.8 78.8L121 85"
-        stroke="#5CB6EE"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-      />
+          {/* Floating mini KPI sparkline badge bottom-left */}
+          <Rect
+            x="23"
+            y="55"
+            width="28"
+            height="22"
+            rx="6.5"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.5"
+          />
+          <Path
+            d="M28.5 68L33 64L36.5 66L43.5 60"
+            stroke="#66BCEF"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle cx="43.5" cy="60" r="1.7" fill="#5CB6EE" />
+        </>
+      ) : null}
+
+      {variant === 'breakdown' ? (
+        <>
+          {/* Donut & proportion breakdown card */}
+          <Rect
+            x="31"
+            y="29"
+            width="82"
+            height="50"
+            rx="9"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.6"
+          />
+          {/* Left large pastel donut chart */}
+          <Circle cx="56" cy="54" r="14.5" stroke="#E5F4FD" strokeWidth="6" fill="none" />
+          <Path
+            d="M56 39.5A14.5 14.5 0 0 1 70.5 54"
+            stroke="#7AC8F8"
+            strokeWidth="6"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Path
+            d="M70.5 54A14.5 14.5 0 0 1 56 68.5"
+            stroke="#A9DDFB"
+            strokeWidth="6"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Path
+            d="M56 68.5A14.5 14.5 0 0 1 43.4 61.2"
+            stroke="#CBE8FB"
+            strokeWidth="6"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Circle cx="56" cy="54" r="5" fill="#F5FBFF" />
+
+          {/* Right legend rows */}
+          <Circle cx="81" cy="43.5" r="2.8" fill="#7AC8F8" />
+          <Path d="M87.5 43.5H104" stroke="#8ACFF9" strokeWidth="2.4" strokeLinecap="round" />
+
+          <Circle cx="81" cy="54" r="2.8" fill="#A9DDFB" />
+          <Path d="M87.5 54H101" stroke="#B5DDF7" strokeWidth="2.2" strokeLinecap="round" />
+
+          <Circle cx="81" cy="64.5" r="2.8" fill="#CBE8FB" />
+          <Path d="M87.5 64.5H98" stroke="#D3ECFC" strokeWidth="2.2" strokeLinecap="round" />
+
+          {/* Floating percentage pill top-right */}
+          <Rect
+            x="92"
+            y="22"
+            width="25"
+            height="14"
+            rx="7"
+            fill="#8ACFF9"
+            fillOpacity={0.94}
+          />
+          <Path d="M99 29H110" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+        </>
+      ) : null}
+
+      {variant === 'list' ? (
+        <>
+          {/* Stacked checklist / items board */}
+          <Rect
+            x="40"
+            y="25"
+            width="64"
+            height="54"
+            rx="8.5"
+            fill="#EAF6FE"
+            fillOpacity={0.85}
+            stroke="#CBE8FB"
+            strokeWidth="1.4"
+          />
+          {/* Top floating item card */}
+          <Rect
+            x="32"
+            y="32"
+            width="76"
+            height="18"
+            rx="6.5"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.5"
+          />
+          <Circle cx="42.5" cy="41" r="4.5" fill="#D3ECFC" />
+          <Path
+            d="M40.5 41L42 42.5L45 39.5"
+            stroke="#5CB6EE"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Path d="M51.5 39H84" stroke="#7AC8F8" strokeWidth="2.2" strokeLinecap="round" />
+          <Path d="M51.5 43.8H72" stroke="#CBE8FB" strokeWidth="1.8" strokeLinecap="round" />
+          <Rect x="91" y="38.2" width="11" height="5.6" rx="2.8" fill="#E5F4FD" />
+
+          {/* Middle floating item card */}
+          <Rect
+            x="36"
+            y="53.5"
+            width="72"
+            height="18"
+            rx="6.5"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.5"
+          />
+          <Circle cx="46.5" cy="62.5" r="4.5" fill="#E5F4FD" />
+          <Circle cx="46.5" cy="62.5" r="1.8" fill="#8ACFF9" />
+          <Path d="M55.5 60.5H85" stroke="#9FD6F9" strokeWidth="2.1" strokeLinecap="round" />
+          <Path d="M55.5 65.2H74" stroke="#D3ECFC" strokeWidth="1.8" strokeLinecap="round" />
+
+          {/* Bottom soft peek line */}
+          <Path d="M46 76H94" stroke="#B5DDF7" strokeWidth="2" strokeLinecap="round" strokeDasharray="4 4" />
+        </>
+      ) : null}
+
+      {variant === 'calendar' ? (
+        <>
+          {/* Pastel calendar sheet */}
+          <Rect
+            x="36"
+            y="30"
+            width="66"
+            height="50"
+            rx="9"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.6"
+          />
+          {/* Calendar header */}
+          <Path
+            d="M36.8 38.5C36.8 34.2 40.2 30.8 44.5 30.8H93.5C97.8 30.8 101.2 34.2 101.2 38.5V43H36.8V38.5Z"
+            fill="#8ACFF9"
+            fillOpacity={0.88}
+          />
+          {/* Binding rings */}
+          <Rect x="49" y="25" width="5" height="10" rx="2.5" fill="#5CB6EE" />
+          <Rect x="84" y="25" width="5" height="10" rx="2.5" fill="#5CB6EE" />
+
+          {/* Calendar date grid */}
+          <Rect x="45" y="49" width="8.5" height="7.5" rx="2.2" fill="#E5F4FD" />
+          <Rect x="57.5" y="49" width="8.5" height="7.5" rx="2.2" fill="#E5F4FD" />
+          <Rect x="70" y="49" width="8.5" height="7.5" rx="2.2" fill="#CBE8FB" />
+          <Rect x="82.5" y="49" width="8.5" height="7.5" rx="2.2" fill="#E5F4FD" />
+
+          <Rect x="45" y="61" width="8.5" height="7.5" rx="2.2" fill="#E5F4FD" />
+          <Rect x="57.5" y="61" width="8.5" height="7.5" rx="2.2" fill="#7AC8F8" />
+          <Rect x="70" y="61" width="8.5" height="7.5" rx="2.2" fill="#E5F4FD" />
+          <Rect x="82.5" y="61" width="8.5" height="7.5" rx="2.2" fill="#E5F4FD" />
+
+          {/* Floating clock badge bottom-right */}
+          <Circle
+            cx="103"
+            cy="70"
+            r="11"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#66BCEF"
+            strokeWidth="1.9"
+          />
+          <Circle cx="103" cy="70" r="7.5" fill="#EAF6FE" />
+          <Path
+            d="M103 65.5V70L106.2 72"
+            stroke="#5CB6EE"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      ) : null}
+
+      {variant === 'document' ? (
+        <>
+          {/* Back ledger / folder sheet */}
+          <Rect
+            x="38"
+            y="28"
+            width="50"
+            height="52"
+            rx="8"
+            fill="#EAF6FE"
+            fillOpacity={0.92}
+            stroke="#B5DDF7"
+            strokeWidth="1.4"
+          />
+          {/* Front report / invoice document */}
+          <Path
+            d="M50 32C50 28.7 52.7 26 56 26H86L100 40V73C100 76.3 97.3 79 94 79H56C52.7 79 50 76.3 50 73V32Z"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#B5DDF7"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Folded page corner */}
+          <Path
+            d="M86 26V36C86 38.2 87.8 40 90 40H100L86 26Z"
+            fill="#D3ECFC"
+            stroke="#B5DDF7"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          {/* Document summary header & lines */}
+          <Rect x="58" y="36" width="20" height="5.5" rx="2.75" fill="#8ACFF9" fillOpacity={0.9} />
+          <Path d="M58 48.5H91" stroke="#9FD6F9" strokeWidth="2.1" strokeLinecap="round" />
+          <Path d="M58 55.5H87" stroke="#B5DDF7" strokeWidth="2" strokeLinecap="round" />
+          <Path d="M58 62.5H81" stroke="#CBE8FB" strokeWidth="2" strokeLinecap="round" />
+          <Path d="M58 69.5H74" stroke="#D3ECFC" strokeWidth="2" strokeLinecap="round" />
+
+          {/* Floating magnifying glass overlapping bottom-right */}
+          <Circle
+            cx="104"
+            cy="71"
+            r="9"
+            fill="#FFFFFF"
+            fillOpacity={0.98}
+            stroke="#66BCEF"
+            strokeWidth="2"
+          />
+          <Circle cx="104" cy="71" r="5.4" fill="#E5F4FD" fillOpacity={0.88} />
+          <Path
+            d="M110.6 77.6L116.5 83.5"
+            stroke="#5CB6EE"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+        </>
+      ) : null}
     </Svg>
   );
 }
@@ -899,12 +1101,14 @@ export function IgenOverviewEmptyIllustration({
 export function IgenOverviewEmptyState({
   message = 'Chưa có dữ liệu',
   compact = false,
-}: IgenEmptyStateProps) {
+  variant = 'chart',
+}: IgenEmptyStateProps & { variant?: IgenOverviewEmptyVariant }) {
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <IgenOverviewEmptyIllustration
-        width={compact ? 156 : 180}
-        height={compact ? 115 : 132}
+        width={compact ? 148 : 168}
+        height={compact ? 109 : 124}
+        variant={variant}
       />
       <Text style={styles.message}>{message}</Text>
     </View>

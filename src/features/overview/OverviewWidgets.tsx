@@ -1,5 +1,8 @@
 import { BrandLoader } from '@/components/BrandLoader';
-import { IgenOverviewEmptyState } from '@/components/EmptyStateIllustration';
+import {
+  IgenOverviewEmptyState,
+  type IgenOverviewEmptyVariant,
+} from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
@@ -85,6 +88,7 @@ export function VerticalBarChart({
   primaryColor = '#18C93A',
   secondaryColor = '#2196F3',
   emptyText = 'Chưa có phát sinh trong kỳ đã chọn.',
+  emptyVariant = 'chart',
 }: {
   data: BarDatum[];
   primaryLabel: string;
@@ -92,12 +96,13 @@ export function VerticalBarChart({
   primaryColor?: string;
   secondaryColor?: string;
   emptyText?: string;
+  emptyVariant?: IgenOverviewEmptyVariant;
 }) {
   const hasAny = data.some((d) => d.primary > 0 || (d.secondary ?? 0) > 0);
   if (!data.length || !hasAny) {
     return (
       <View style={styles.chartCard}>
-        <IgenOverviewEmptyState message={emptyText} />
+        <IgenOverviewEmptyState message={emptyText} variant={emptyVariant} />
       </View>
     );
   }
@@ -220,15 +225,17 @@ export type BreakdownRow = {
 export function BreakdownBars({
   rows,
   emptyText = 'Chưa có dữ liệu phân bổ.',
+  emptyVariant = 'breakdown',
 }: {
   rows: BreakdownRow[];
   emptyText?: string;
+  emptyVariant?: IgenOverviewEmptyVariant;
 }) {
   const total = rows.reduce((sum, r) => sum + Math.max(0, r.value), 0);
   if (!rows.length || total <= 0) {
     return (
       <View style={styles.sectionCard}>
-        <IgenOverviewEmptyState message={emptyText} />
+        <IgenOverviewEmptyState message={emptyText} variant={emptyVariant} />
       </View>
     );
   }
@@ -338,14 +345,16 @@ export type ListRowItem = {
 export function ListPanel({
   items,
   emptyText = 'Chưa có mục nào cần theo dõi.',
+  emptyVariant = 'list',
 }: {
   items: ListRowItem[];
   emptyText?: string;
+  emptyVariant?: IgenOverviewEmptyVariant;
 }) {
   if (!items.length) {
     return (
       <View style={styles.sectionCard}>
-        <IgenOverviewEmptyState message={emptyText} />
+        <IgenOverviewEmptyState message={emptyText} variant={emptyVariant} />
       </View>
     );
   }
