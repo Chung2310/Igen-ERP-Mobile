@@ -613,7 +613,7 @@ export function HrLeavesPanel({
             </Text>
           </Text>
           <Text style={styles.balanceLineSub}>
-            Dùng {myBalance.used ?? 0} · Chờ {myBalance.pending ?? 0}
+            Đã dùng {myBalance.used ?? 0}
           </Text>
         </View>
       ) : null}
