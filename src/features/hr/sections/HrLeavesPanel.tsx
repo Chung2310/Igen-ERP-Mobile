@@ -17,16 +17,16 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CalendarDays,
   Check,
-  ChevronRight,
+  ChevronDown,
   ExternalLink,
   FileText,
+  Folder,
   Paperclip,
   Plus,
-  Search,
-  Send,
   Trash2,
   Upload,
   X,
@@ -113,14 +113,6 @@ function formatDurationDays(start?: string, end?: string): string | null {
   return `${days} ngày`;
 }
 
-function getInitials(name?: string): string {
-  const clean = (name || '').trim();
-  if (!clean) return 'NV';
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
-}
-
 function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -135,6 +127,7 @@ export function HrLeavesPanel({
   canApprove: boolean;
 }) {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const currentUid = user?._id || user?.id || '';
 
   const [apps, setApps] = useState<HrLeaveApplication[]>([]);
@@ -151,6 +144,7 @@ export function HrLeavesPanel({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [kindFilter, setKindFilter] = useState<'' | HrRequestKind>('');
+  const [kindFilterOpen, setKindFilterOpen] = useState(false);
 
   // Detail modal
   const [detailApp, setDetailApp] = useState<HrLeaveApplication | null>(null);
@@ -573,71 +567,58 @@ export function HrLeavesPanel({
         />
       }
     >
-      {/* Top search & actions */}
-      <View style={styles.searchRow}>
-        <View style={styles.searchBox}>
-          <Search size={15} color="#94A3B8" />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Tìm nhân viên, loại đơn, lý do..."
-            placeholderTextColor="#94A3B8"
-            style={styles.searchInput}
-          />
-          {search.length > 0 ? (
-            <Pressable onPress={() => setSearch('')} hitSlop={8}>
-              <X size={14} color="#94A3B8" />
-            </Pressable>
-          ) : null}
-        </View>
-        <Pressable onPress={() => setTemplatesModalOpen(true)} style={styles.outlineBtn}>
-          <FileText size={13} color={colors.primary} />
-          <Text style={styles.outlineBtnText}>Mẫu ({templates.length})</Text>
+      {/* Top inline filter & templates bar (matching Workflows & Training style) */}
+      <View style={styles.topInlineBar}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setKindFilterOpen(true)}
+          style={({ pressed }) => [styles.topTriggerBtn, pressed && { opacity: 0.65 }]}
+        >
+          <Folder size={17} strokeWidth={1.6} color={colors.ink} />
+          <Text numberOfLines={1} style={styles.topTriggerText}>
+            {kindFilter ? getKindLabel(kindFilter) : 'Tất cả loại đơn'}
+          </Text>
+          <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setTemplatesModalOpen(true)}
+          hitSlop={8}
+          style={({ pressed }) => [styles.topActionBtn, pressed && { opacity: 0.65 }]}
+        >
+          <FileText size={16} strokeWidth={1.6} color={colors.ink} />
+          <Text style={styles.topActionText}>Mẫu ({templates.length})</Text>
         </Pressable>
       </View>
 
-      {/* Personal Leave Balance Banner (compact executive strip) */}
+      {/* Search bar (matching HR Branches / Workflows / Training) */}
+      <View style={styles.searchRow}>
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Tìm nhân viên, loại đơn, lý do..."
+          placeholderTextColor="#94A3B8"
+          style={styles.searchField}
+        />
+      </View>
+
+      {/* Subtle 1-line personal leave balance info */}
       {myBalance ? (
-        <Card style={styles.balanceCard}>
-          <View style={styles.balanceTopRow}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.balanceTitle}>
-                Phép năm {myBalance.year || new Date().getFullYear()}
-              </Text>
-              <Text style={styles.subMeta}>
-                Đã dùng {myBalance.used ?? 0} · Chờ duyệt {myBalance.pending ?? 0} ngày
-              </Text>
-            </View>
-            <View style={styles.balancePill}>
-              <Text style={styles.balancePillValue}>{myBalance.remaining ?? 0}</Text>
-              <Text style={styles.balancePillTotal}>/{myBalance.entitlement ?? 0} ngày</Text>
-            </View>
-          </View>
-          {(myBalance.entitlement ?? 0) > 0 ? (
-            <View style={styles.balanceTrack}>
-              <View
-                style={[
-                  styles.balanceFill,
-                  {
-                    width: `${Math.min(
-                      100,
-                      Math.max(
-                        0,
-                        Math.round(
-                          ((myBalance.remaining ?? 0) / Math.max(1, myBalance.entitlement ?? 1)) *
-                            100,
-                        ),
-                      ),
-                    )}%`,
-                  },
-                ]}
-              />
-            </View>
-          ) : null}
-        </Card>
+        <View style={styles.balanceLine}>
+          <Text style={styles.balanceLineText}>
+            Phép năm {myBalance.year || new Date().getFullYear()}: Còn{' '}
+            <Text style={styles.balanceHighlight}>
+              {myBalance.remaining ?? 0}/{myBalance.entitlement ?? 0} ngày
+            </Text>
+          </Text>
+          <Text style={styles.balanceLineSub}>
+            Dùng {myBalance.used ?? 0} · Chờ {myBalance.pending ?? 0}
+          </Text>
+        </View>
       ) : null}
 
-      {/* Status filter tabs (primary underline axis) */}
+      {/* Single status underline tab bar */}
       <CenteringChipBar
         items={[
           { key: 'all', label: `Tất cả (${counts.all})` },
@@ -649,32 +630,6 @@ export function HrLeavesPanel({
         onSelect={setStatusFilter}
         style={{ marginHorizontal: -14, marginBottom: 8 }}
       />
-
-      {/* Request Kind filter pills (secondary pill axis — distinct visual hierarchy) */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.kindFilterRow}
-        style={styles.kindFilterScroll}
-      >
-        {[
-          { value: '' as '' | HrRequestKind, label: 'Tất cả loại' },
-          ...REQUEST_KINDS,
-        ].map((item) => {
-          const active = kindFilter === item.value;
-          return (
-            <Pressable
-              key={item.value || 'all-kind'}
-              onPress={() => setKindFilter(item.value)}
-              style={[styles.kindChip, active && styles.kindChipActive]}
-            >
-              <Text style={[styles.kindChipText, active && styles.kindChipTextActive]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
 
       <AnimatedFilterContent transitionKey={`${statusFilter}:${kindFilter}`}>
       {loading ? (
@@ -708,55 +663,35 @@ export function HrLeavesPanel({
 
             const durationLabel = formatDurationDays(app.startDate, app.endDate);
             const applicant = app.employeeName || app.applicantName || 'Nhân viên';
+            const kindLabel = getKindLabel(app.requestKind);
+            const typeLabel = getTypeLabel(app.type || app.leaveType || app.templateName);
 
             return (
               <Card key={app.id} onPress={() => setDetailApp(app)} style={styles.card}>
                 <View style={styles.headRow}>
-                  <View style={styles.applicantRow}>
-                    <View style={styles.avatarCircle}>
-                      <Text style={styles.avatarText}>{getInitials(applicant)}</Text>
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text numberOfLines={1} style={styles.rowTitle}>
-                        {applicant}
-                      </Text>
-                      <View style={styles.badgeRow}>
-                        <Text style={styles.kindBadge}>{getKindLabel(app.requestKind)}</Text>
-                        <Text numberOfLines={1} style={styles.typeSubtle}>
-                          {getTypeLabel(app.type || app.leaveType || app.templateName)}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={styles.cardRightCol}>
-                    <Text
-                      style={[
-                        styles.statusBadge,
-                        isApproved && styles.statusApproved,
-                        isRejected && styles.statusRejected,
-                      ]}
-                    >
-                      {isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt'}
-                    </Text>
-                    {isPending && (isOwner || canApprove) ? (
-                      <Pressable onPress={() => onDeleteApp(app)} hitSlop={8}>
-                        <Trash2 size={14} color="#DC2626" />
-                      </Pressable>
-                    ) : (
-                      <ChevronRight size={15} color="#CBD5E1" />
-                    )}
-                  </View>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.rowTitle, { flex: 1 }]}>
+                    {applicant}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.statusBadge,
+                      isApproved && styles.statusApproved,
+                      isRejected && styles.statusRejected,
+                    ]}
+                  >
+                    {isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt'}
+                  </Text>
                 </View>
 
-                <View style={styles.dateRow}>
-                  <CalendarDays size={13} color="#64748B" />
-                  <Text style={styles.dateText}>
+                <View style={styles.metaRow}>
+                  <CalendarDays size={13} color={colors.muted} />
+                  <Text numberOfLines={1} style={styles.subMeta}>
                     {formatViDate(app.startDate)} → {formatViDate(app.endDate)}
+                    {durationLabel ? ` · ${durationLabel}` : ''} · {kindLabel}
+                    {typeLabel && typeLabel !== kindLabel && typeLabel !== 'Đơn khác'
+                      ? ` (${typeLabel})`
+                      : ''}
                   </Text>
-                  {durationLabel ? (
-                    <Text style={styles.durationBadge}>{durationLabel}</Text>
-                  ) : null}
                 </View>
 
                 {app.reason ? (
@@ -1246,6 +1181,46 @@ export function HrLeavesPanel({
       </FullScreenFormModal>
     </ScrollView>
     <HrFab label="Nộp đơn mới" onPress={openCreateModal} />
+
+    {/* Request kind filter bottom sheet (matching HrWorkflowsPanel) */}
+    <Modal
+      visible={kindFilterOpen}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => setKindFilterOpen(false)}
+    >
+      <View style={styles.kindSheetBackdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setKindFilterOpen(false)}
+        />
+        <View style={[styles.kindSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
+          <View style={styles.kindSheetHandle} />
+          {[
+            { value: '' as '' | HrRequestKind, label: 'Tất cả loại đơn' },
+            ...REQUEST_KINDS,
+          ].map((item) => {
+            const active = kindFilter === item.value;
+            return (
+              <Pressable
+                key={item.value || 'all-kind'}
+                onPress={() => {
+                  setKindFilter(item.value);
+                  setKindFilterOpen(false);
+                }}
+                style={[styles.kindSheetRow, active && styles.kindSheetRowActive]}
+              >
+                <Text style={[styles.kindSheetRowText, active && styles.kindSheetRowTextActive]}>
+                  {item.label}
+                </Text>
+                {active ? <Check size={16} color={colors.primary} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
     </View>
   );
 }
@@ -1263,30 +1238,85 @@ const HAIRLINE_CARD = {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  searchBox: {
-    flex: 1,
+  topInlineBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 8,
+  },
+  topTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    flexShrink: 1,
+  },
+  topTriggerText: { color: colors.ink, fontSize: 14, fontWeight: '500', flexShrink: 1 },
+  topActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  topActionText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  searchField: {
+    flex: 1,
     backgroundColor: '#F6F8FC',
     borderColor: '#DCE5F2',
     borderWidth: 1,
     borderRadius: 99,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     height: 40,
+    fontSize: 13.5,
+    color: '#111827',
   },
-  searchInput: { flex: 1, fontSize: 13.5, color: '#111827', paddingVertical: 0 },
-  balanceCard: { ...HAIRLINE_CARD, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', gap: 7 },
-  balanceTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  balanceTitle: { color: '#111827', fontSize: 13, fontWeight: '600' },
-  balancePill: { flexDirection: 'row', alignItems: 'baseline', backgroundColor: colors.white, borderColor: '#DCE7F7', borderWidth: 1, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
-  balancePillValue: { color: colors.primary, fontSize: 14, fontWeight: '700' },
-  balancePillTotal: { color: '#64748B', fontSize: 11.5, fontWeight: '500' },
-  balanceTrack: { height: 4, borderRadius: 99, backgroundColor: '#DCE7F7', overflow: 'hidden' },
-  balanceFill: { height: '100%', borderRadius: 99, backgroundColor: colors.primary },
-  kindFilterScroll: { marginHorizontal: -14, marginBottom: 10 },
-  kindFilterRow: { paddingHorizontal: 14, gap: 7, alignItems: 'center' },
+  balanceLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    marginBottom: 4,
+  },
+  balanceLineText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
+  balanceHighlight: { color: colors.primary, fontWeight: '600' },
+  balanceLineSub: { color: '#94A3B8', fontSize: 11.5, fontWeight: '400' },
+  kindSheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  kindSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  kindSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  kindSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  kindSheetRowActive: { backgroundColor: '#F0F6FF' },
+  kindSheetRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
+  kindSheetRowTextActive: { color: colors.primary, fontWeight: '500' },
   inlineBalance: { backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
@@ -1316,32 +1346,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 5,
   },
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  applicantRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
-  avatarCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#EAF2FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  cardRightCol: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  typeSubtle: { color: '#64748B', fontSize: 11.5, fontWeight: '400', flexShrink: 1 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  dateText: { color: '#475569', fontSize: 12, fontWeight: '500' },
-  durationBadge: {
-    color: '#0369A1',
-    backgroundColor: '#F0F9FF',
-    fontSize: 10.5,
-    fontWeight: '600',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kindBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusApproved: { color: '#16885A', backgroundColor: '#E9F8F1' },
