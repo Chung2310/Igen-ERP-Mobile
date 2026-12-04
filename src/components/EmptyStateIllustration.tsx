@@ -272,7 +272,7 @@ export function IgenInboxEmptyIllustration({
 }
 
 /**
- * Minh họa SVG mờ lấy cảm hứng từ mascot robot iGen đội mũ cử nhân bên quyển sách mở
+ * Minh họa SVG phong cách pastel xanh trời (giáo trình khóa học, mũ cử nhân, sách mở & kính lúp)
  * dành riêng cho trạng thái trống / không tìm thấy dữ liệu ở phân hệ Học viên & Đào tạo.
  */
 export function IgenStudentEmptyIllustration({
@@ -292,115 +292,125 @@ export function IgenStudentEmptyIllustration({
         fillOpacity={0.78}
       />
 
-      {/* Subtle floating sparkles & dots */}
+      {/* Subtle floating sparkles & accent dots */}
       <Path
-        d="M24 27L25.3 30.4L28.7 31.7L25.3 33L24 36.4L22.7 33L19.3 31.7L22.7 30.4L24 27Z"
+        d="M113 21L114.3 24.4L117.7 25.7L114.3 27L113 30.4L111.7 27L108.3 25.7L111.7 24.4L113 21Z"
         fill="#9FD8FA"
-        fillOpacity={0.78}
+        fillOpacity={0.82}
       />
-      <Circle cx="116" cy="28" r="2.8" fill="#A9DDFB" fillOpacity={0.7} />
-      <Circle cx="122" cy="37" r="1.7" fill="#BCE6FC" fillOpacity={0.72} />
-      <Circle cx="33" cy="44" r="1.5" fill="#BCE6FC" fillOpacity={0.72} />
+      <Circle cx="23" cy="23" r="2.5" fill="#A9DDFB" fillOpacity={0.72} />
+      <Circle cx="122" cy="36" r="1.8" fill="#BCE6FC" fillOpacity={0.75} />
+      <Circle cx="26" cy="46" r="1.6" fill="#BCE6FC" fillOpacity={0.75} />
 
-      {/* Open study book / notebook on the right */}
+      {/* Back course syllabus / curriculum card on the left */}
+      <Rect
+        x="36"
+        y="31"
+        width="50"
+        height="48"
+        rx="8"
+        fill="#FFFFFF"
+        fillOpacity={0.96}
+        stroke="#B5DDF7"
+        strokeWidth="1.5"
+      />
+      {/* Syllabus card pastel header strip */}
+      <Path
+        d="M36.8 38.5C36.8 34.8 39.8 31.8 43.5 31.8H78.5C82.2 31.8 85.2 34.8 85.2 38.5V41H36.8V38.5Z"
+        fill="#EAF6FE"
+        fillOpacity={0.92}
+      />
+      <Circle cx="68.5" cy="36.4" r="1.5" fill="#9FD6F9" />
+      <Circle cx="73.5" cy="36.4" r="1.5" fill="#B5DDF7" />
+      <Circle cx="78.5" cy="36.4" r="1.5" fill="#CBE8FB" />
+
+      {/* Lesson outline rows on syllabus card */}
+      <Rect x="42.5" y="45.5" width="5.2" height="5.2" rx="1.6" fill="#CBE8FB" />
+      <Path d="M51.5 48.1H72" stroke="#9FD6F9" strokeWidth="1.9" strokeLinecap="round" />
+      <Rect x="42.5" y="54.2" width="5.2" height="5.2" rx="1.6" fill="#CBE8FB" />
+      <Path d="M51.5 56.8H66" stroke="#B5DDF7" strokeWidth="1.8" strokeLinecap="round" />
+      <Rect x="42.5" y="62.9" width="5.2" height="5.2" rx="1.6" fill="#D3ECFC" />
+      <Path d="M51.5 65.5H61" stroke="#CBE8FB" strokeWidth="1.8" strokeLinecap="round" />
+
+      {/* Graduation cap (mortarboard) resting on top-left corner of syllabus card */}
+      <Path
+        d="M46 19.5L28 26.3L46 33.1L64 26.3L46 19.5Z"
+        fill="#7AC8F8"
+        fillOpacity={0.94}
+        stroke="#5CB6EE"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M36.5 29.5V34.1C36.5 35.8 40.8 37.3 46 37.3C51.2 37.3 55.5 35.8 55.5 34.1V29.5L46 33.1L36.5 29.5Z"
+        fill="#9FD6F9"
+        fillOpacity={0.94}
+      />
+      {/* Cap button & hanging tassel */}
+      <Circle cx="46" cy="26.1" r="1.6" fill="#FFFFFF" fillOpacity={0.94} />
+      <Path
+        d="M31.5 27.8V36.8"
+        stroke="#5CB6EE"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <Circle cx="31.5" cy="38.2" r="2" fill="#7AC8F8" />
+
+      {/* Open course textbook / notebook in front-right */}
       {/* Book back cover */}
       <Path
-        d="M66 56C66 53.8 67.8 52 70 52H112C114.2 52 116 53.8 116 56V78C116 80.2 114.2 82 112 82H70C67.8 82 66 80.2 66 78V56Z"
+        d="M56 54C56 51.8 57.8 50 60 50H108C110.2 50 112 51.8 112 54V78C112 80.2 110.2 82 108 82H60C57.8 82 56 80.2 56 78V54Z"
         fill="#D3ECFC"
-        fillOpacity={0.85}
+        fillOpacity={0.88}
       />
       {/* Left open page */}
       <Path
-        d="M69 51.5C75.5 51.5 85 52.8 91 56V78.5C85 75.5 75.5 74.5 69 74.5V51.5Z"
+        d="M59.5 48.5C67 48.5 77.5 50 84 53.5V77.5C77.5 74.2 67 73 59.5 73V48.5Z"
         fill="#FFFFFF"
-        fillOpacity={0.96}
+        fillOpacity={0.98}
         stroke="#B5DDF7"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
       {/* Right open page */}
       <Path
-        d="M113 51.5C106.5 51.5 97 52.8 91 56V78.5C97 75.5 106.5 74.5 113 74.5V51.5Z"
+        d="M108.5 48.5C101 48.5 90.5 50 84 53.5V77.5C90.5 74.2 101 73 108.5 73V48.5Z"
         fill="#F5FBFF"
-        fillOpacity={0.96}
+        fillOpacity={0.98}
         stroke="#B5DDF7"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
       {/* Soft text lines on pages */}
-      <Path d="M74 58.5H85.5M74 63.5H83.5M74 68.5H81" stroke="#9FD6F9" strokeWidth="1.6" strokeLinecap="round" strokeOpacity={0.8} />
-      <Path d="M96.5 58.5H107.5M96.5 63.5H105.5M96.5 68.5H103" stroke="#9FD6F9" strokeWidth="1.6" strokeLinecap="round" strokeOpacity={0.72} />
+      <Path d="M64.5 56H77.5" stroke="#7AC8F8" strokeWidth="1.9" strokeLinecap="round" strokeOpacity={0.85} />
+      <Path d="M64.5 61.5H76M64.5 66.8H73.5" stroke="#9FD6F9" strokeWidth="1.6" strokeLinecap="round" strokeOpacity={0.8} />
+      <Path d="M89.5 56H95.5M89.5 61.5H101.5M89.5 66.8H97.5" stroke="#9FD6F9" strokeWidth="1.6" strokeLinecap="round" strokeOpacity={0.75} />
       {/* Bookmark ribbon */}
-      <Path d="M103 52.5V62L105.8 59.8L108.6 62V52.5Z" fill="#7AC8F8" fillOpacity={0.85} />
+      <Path d="M97.8 49.4V59.5L100.6 57.3L103.4 59.5V49.4Z" fill="#7AC8F8" fillOpacity={0.9} />
 
-      {/* iGen robot mascot wearing a graduation cap on the left */}
-      {/* Ear-cups */}
-      <Rect x="28.5" y="47.5" width="6" height="14" rx="3" fill="#9FD6F9" fillOpacity={0.84} />
-      <Rect x="69.5" y="47.5" width="6" height="14" rx="3" fill="#9FD6F9" fillOpacity={0.84} />
-
-      {/* Rounded robot head */}
-      <Rect
-        x="32.5"
-        y="38.5"
-        width="39"
-        height="31"
-        rx="15"
+      {/* Floating magnifying glass overlapping bottom-right of textbook */}
+      <Circle
+        cx="107.5"
+        cy="72"
+        r="9"
         fill="#FFFFFF"
-        fillOpacity={0.96}
-        stroke="#B5DDF7"
+        fillOpacity={0.98}
+        stroke="#66BCEF"
+        strokeWidth="2"
+      />
+      <Circle cx="107.5" cy="72" r="5.5" fill="#E5F4FD" fillOpacity={0.88} />
+      <Path
+        d="M104.8 69.3C105.6 68.4 106.8 68 108 68.1"
+        stroke="#FFFFFF"
         strokeWidth="1.6"
-      />
-
-      {/* Soft pastel visor */}
-      <Rect
-        x="37.8"
-        y="44.5"
-        width="28.4"
-        height="18.6"
-        rx="9"
-        fill="#CBE8FB"
-        fillOpacity={0.82}
-      />
-
-      {/* Calm friendly eyes & gentle smile */}
-      <Circle cx="47.2" cy="53.1" r="2.1" fill="#5CB6EE" fillOpacity={0.88} />
-      <Circle cx="58.8" cy="53.1" r="2.1" fill="#5CB6EE" fillOpacity={0.88} />
-      <Path
-        d="M50 57.8C51.7 59.1 54.3 59.1 56 57.8"
-        stroke="#5CB6EE"
-        strokeOpacity={0.84}
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        fill="none"
-      />
-
-      {/* Graduation cap (mortarboard) tilted gently on robot's head */}
-      <Path
-        d="M52 24.5L32.5 32.2L52 39.8L71.5 32.2L52 24.5Z"
-        fill="#7AC8F8"
-        fillOpacity={0.92}
-        stroke="#5CB6EE"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M41.5 35.8V40.6C41.5 42.4 46.2 44 52 44C57.8 44 62.5 42.4 62.5 40.6V35.8L52 39.8L41.5 35.8Z"
-        fill="#9FD6F9"
-        fillOpacity={0.92}
-      />
-      {/* Cap button & hanging tassel */}
-      <Circle cx="52" cy="31.8" r="1.7" fill="#FFFFFF" fillOpacity={0.92} />
-      <Path
-        d="M68.2 33.6V43.2"
-        stroke="#5CB6EE"
-        strokeWidth="1.7"
         strokeLinecap="round"
       />
-      <Circle cx="68.2" cy="44.6" r="2.1" fill="#7AC8F8" />
-
-      {/* Little floating robot hands */}
-      <Ellipse cx="38" cy="73.5" rx="5.2" ry="3" fill="#B9E1FA" fillOpacity={0.82} />
-      <Ellipse cx="67.5" cy="71.2" rx="5.2" ry="3" fill="#9FD6F9" fillOpacity={0.88} />
+      <Path
+        d="M114.2 78.7L120.4 84.9"
+        stroke="#5CB6EE"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+      />
     </Svg>
   );
 }
