@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
   LayoutAnimation,
   Linking,
   Modal,
@@ -125,24 +124,6 @@ export function HrWorkflowsPanel({
   const [categoryEditFrom, setCategoryEditFrom] = useState<string | null>(null);
   const [categoryNameDraft, setCategoryNameDraft] = useState('');
   const [savingCategory, setSavingCategory] = useState(false);
-  const [categoryKeyboardHeight, setCategoryKeyboardHeight] = useState(0);
-
-  useEffect(() => {
-    if (!categoryManagerOpen || Platform.OS !== 'android') {
-      setCategoryKeyboardHeight(0);
-      return;
-    }
-    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
-      setCategoryKeyboardHeight(event.endCoordinates?.height ?? 0);
-    });
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setCategoryKeyboardHeight(0);
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [categoryManagerOpen]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -1094,119 +1075,113 @@ export function HrWorkflowsPanel({
           }
         }}
       >
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <Pressable
+          style={
+            categoryManagerMode === 'list'
+              ? styles.catSheetBackdrop
+              : [styles.catFormBackdrop, { paddingTop: Math.max(insets.top, 24) + 96 }]
+          }
+          onPress={() => {
+            if (savingCategory) return;
+            Keyboard.dismiss();
+            setCategoryManagerMode('list');
+            setCategoryManagerOpen(false);
+          }}
         >
-          <Pressable
-            style={[
-              styles.catSheetBackdrop,
-              Platform.OS === 'android' && categoryKeyboardHeight > 0
-                ? { paddingBottom: categoryKeyboardHeight }
-                : null,
-            ]}
-            onPress={() => {
-              if (savingCategory) return;
-              Keyboard.dismiss();
-              setCategoryManagerMode('list');
-              setCategoryManagerOpen(false);
-            }}
-          >
+          {categoryManagerMode === 'list' ? (
             <Pressable
               style={[
                 styles.catSheet,
-                {
-                  paddingBottom:
-                    Platform.OS === 'android' && categoryKeyboardHeight > 0
-                      ? 16
-                      : Math.max(insets.bottom, 16) + 12,
-                },
+                { paddingBottom: Math.max(insets.bottom, 16) + 12 },
               ]}
               onPress={() => {}}
             >
               <View style={styles.catSheetHandle} />
-              {categoryManagerMode === 'list' ? (
-                <View style={{ gap: 6 }}>
-                  <Pressable
-                    onPress={openCreateCategory}
-                    style={({ pressed }) => [styles.catSheetAddRow, pressed && { opacity: 0.65 }]}
-                  >
-                    <Plus size={17} strokeWidth={1.8} color={colors.ink} />
-                    <Text style={styles.catSheetAddRowText}>Thêm phân loại quy trình</Text>
-                  </Pressable>
-                  <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-                    <View style={{ gap: 6 }}>
-                      {categories.slice(1).length ? categories.slice(1).map((category) => {
-                        const count = workflows.filter((workflow) => workflow.category?.trim() === category).length;
-                        return (
-                          <View key={category} style={styles.categoryRow}>
-                            <View style={styles.categoryRowCopy}>
-                              <Text style={styles.rowTitle}>{category}</Text>
-                              <Text style={styles.muted}>{count} quy trình</Text>
-                            </View>
+              <View style={{ gap: 6 }}>
+                <Pressable
+                  onPress={openCreateCategory}
+                  style={({ pressed }) => [styles.catSheetAddRow, pressed && { opacity: 0.65 }]}
+                >
+                  <Plus size={17} strokeWidth={1.8} color={colors.ink} />
+                  <Text style={styles.catSheetAddRowText}>Thêm phân loại quy trình</Text>
+                </Pressable>
+                <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
+                  <View style={{ gap: 6 }}>
+                    {categories.slice(1).length ? categories.slice(1).map((category) => {
+                      const count = workflows.filter((workflow) => workflow.category?.trim() === category).length;
+                      return (
+                        <View key={category} style={styles.categoryRow}>
+                          <View style={styles.categoryRowCopy}>
+                            <Text style={styles.rowTitle}>{category}</Text>
+                            <Text style={styles.muted}>{count} quy trình</Text>
+                          </View>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Đổi tên phân loại ${category}`}
+                            onPress={() => openRenameCategory(category)}
+                            hitSlop={6}
+                            style={({ pressed }) => [styles.categoryIconBtn, pressed && { opacity: 0.6 }]}
+                          >
+                            <Pencil size={17} strokeWidth={1.6} color={colors.ink} />
+                          </Pressable>
+                          {category !== 'Chung' ? (
                             <Pressable
                               accessibilityRole="button"
-                              accessibilityLabel={`Đổi tên phân loại ${category}`}
-                              onPress={() => openRenameCategory(category)}
+                              accessibilityLabel={`Xóa phân loại ${category}`}
+                              disabled={savingCategory}
+                              onPress={() => onDeleteCategory(category)}
                               hitSlop={6}
-                              style={({ pressed }) => [styles.categoryIconBtn, pressed && { opacity: 0.6 }]}
+                              style={({ pressed }) => [styles.categoryIconBtn, pressed && { opacity: 0.6 }, savingCategory && styles.disabled]}
                             >
-                              <Pencil size={17} strokeWidth={1.6} color={colors.ink} />
+                              <Trash2 size={17} strokeWidth={1.6} color="#C74848" />
                             </Pressable>
-                            {category !== 'Chung' ? (
-                              <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel={`Xóa phân loại ${category}`}
-                                disabled={savingCategory}
-                                onPress={() => onDeleteCategory(category)}
-                                hitSlop={6}
-                                style={({ pressed }) => [styles.categoryIconBtn, pressed && { opacity: 0.6 }, savingCategory && styles.disabled]}
-                              >
-                                <Trash2 size={17} strokeWidth={1.6} color="#C74848" />
-                              </Pressable>
-                            ) : null}
-                          </View>
-                        );
-                      }) : (
-                        <Text style={styles.categoryEmpty}>Chưa có phân loại nào.</Text>
-                      )}
-                    </View>
-                  </ScrollView>
-                </View>
-              ) : (
-                <View style={{ gap: 10 }}>
-                  <Text style={styles.label}>
-                    {categoryManagerMode === 'rename' ? 'Đổi tên phân loại' : 'Tên phân loại quy trình'}{' '}
-                    <Text style={styles.requiredMark}>*</Text>
-                  </Text>
-                  <TextInput
-                    value={categoryNameDraft}
-                    onChangeText={setCategoryNameDraft}
-                    placeholderTextColor={colors.muted}
-                    style={styles.field}
-                    autoFocus
-                  />
-                  {categoryManagerMode === 'rename' ? (
-                    <Text style={styles.muted}>
-                      Sẽ cập nhật cho tất cả {workflows.filter((workflow) => workflow.category?.trim() === categoryEditFrom).length} quy trình đang dùng phân loại này.
-                    </Text>
-                  ) : null}
-                  <View style={styles.categoryFormActions}>
-                    <Pressable
-                      disabled={savingCategory}
-                      onPress={() => void onSaveCategory()}
-                      style={[styles.submitBtn, styles.categorySaveBtn, savingCategory && styles.disabled]}
-                    >
-                      <Text style={styles.submitBtnText}>
-                        {savingCategory ? 'Đang lưu...' : categoryManagerMode === 'rename' ? 'Lưu thay đổi' : 'Thêm phân loại'}
-                      </Text>
-                    </Pressable>
+                          ) : null}
+                        </View>
+                      );
+                    }) : (
+                      <Text style={styles.categoryEmpty}>Chưa có phân loại nào.</Text>
+                    )}
                   </View>
-                </View>
-              )}
+                </ScrollView>
+              </View>
             </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
+          ) : (
+            <View
+              style={styles.catFormDialog}
+              onStartShouldSetResponder={() => true}
+            >
+              <View style={{ gap: 10 }}>
+                <Text style={styles.label}>
+                  {categoryManagerMode === 'rename' ? 'Đổi tên phân loại' : 'Tên phân loại quy trình'}{' '}
+                  <Text style={styles.requiredMark}>*</Text>
+                </Text>
+                <TextInput
+                  value={categoryNameDraft}
+                  onChangeText={setCategoryNameDraft}
+                  placeholderTextColor={colors.muted}
+                  style={styles.field}
+                  autoFocus
+                />
+                {categoryManagerMode === 'rename' ? (
+                  <Text style={styles.muted}>
+                    Sẽ cập nhật cho tất cả {workflows.filter((workflow) => workflow.category?.trim() === categoryEditFrom).length} quy trình đang dùng phân loại này.
+                  </Text>
+                ) : null}
+                <View style={styles.categoryFormActions}>
+                  <Pressable
+                    disabled={savingCategory}
+                    onPress={() => void onSaveCategory()}
+                    style={[styles.submitBtn, styles.categorySaveBtn, savingCategory && styles.disabled]}
+                  >
+                    <Text style={styles.submitBtnText}>
+                      {savingCategory ? 'Đang lưu...' : categoryManagerMode === 'rename' ? 'Lưu thay đổi' : 'Thêm phân loại'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          )}
+        </Pressable>
       </Modal>
     </ScrollView>
     {canManage ? <HrFab label="Thêm quy trình" onPress={openCreateWorkflow} /> : null}
@@ -1268,7 +1243,8 @@ const styles = StyleSheet.create({
   catSheetAddRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
   catSheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
   catSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 26 },
-  catFormDialog: { borderRadius: 20, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 18 },
+  catFormBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-start', paddingHorizontal: 18 },
+  catFormDialog: { backgroundColor: colors.white, borderRadius: 20, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 18 },
   catSheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
   catSheetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, borderRadius: 12, marginBottom: 4 },
   catSheetRowActive: { backgroundColor: '#F0F6FF' },
