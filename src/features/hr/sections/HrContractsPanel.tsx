@@ -743,17 +743,9 @@ export function HrContractsPanel({
                       </Text>
                     </View>
                     <View style={styles.itemBody}>
-                      <View style={styles.headRow}>
-                        <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
-                          {displayName}
-                        </Text>
-                        <View style={[styles.statusPill, { backgroundColor: tone.bg }]}>
-                          <View style={[styles.statusDot, { backgroundColor: tone.dot }]} />
-                          <Text style={[styles.statusPillText, { color: tone.fg }]}>
-                            {statusLabel(c.status)}
-                          </Text>
-                        </View>
-                      </View>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {displayName}
+                      </Text>
 
                       <Text numberOfLines={1} style={styles.contractTypeText}>
                         {c.contractType || 'Hợp đồng lao động'}
@@ -764,12 +756,6 @@ export function HrContractsPanel({
                         <Text style={styles.dateMetaText}>{formatViDate(c.startDate)}</Text>
                         <ArrowRight size={11} color="#CBD5E1" strokeWidth={2} />
                         <Text style={styles.dateMetaText}>{formatViDate(c.endDate)}</Text>
-                        {expiringSoon ? (
-                          <View style={styles.expiringPill}>
-                            <AlertTriangle size={10.5} color="#B45309" strokeWidth={2} />
-                            <Text style={styles.expiringPillText}>Còn {rem} ngày</Text>
-                          </View>
-                        ) : null}
                       </View>
 
                       {c.note ? (
@@ -777,6 +763,21 @@ export function HrContractsPanel({
                           {c.note}
                         </Text>
                       ) : null}
+
+                      <View style={styles.badgeRow}>
+                        <View style={[styles.statusPill, { backgroundColor: tone.bg }]}>
+                          <View style={[styles.statusDot, { backgroundColor: tone.dot }]} />
+                          <Text style={[styles.statusPillText, { color: tone.fg }]}>
+                            {statusLabel(c.status)}
+                          </Text>
+                        </View>
+                        {expiringSoon ? (
+                          <View style={styles.expiringPill}>
+                            <AlertTriangle size={10.5} color="#B45309" strokeWidth={2} />
+                            <Text style={styles.expiringPillText}>Còn {rem} ngày</Text>
+                          </View>
+                        ) : null}
+                      </View>
 
                       {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
                         <View style={[styles.wrapRow, { marginTop: 4 }]}>
@@ -843,16 +844,9 @@ export function HrContractsPanel({
                   </Text>
                 </View>
                 <View style={styles.itemBody}>
-                  <View style={styles.headRow}>
-                    <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
-                      {ext.employeeName}
-                    </Text>
-                    <View style={styles.extDatePill}>
-                      <Text style={styles.extDatePillText}>
-                        Gia hạn {formatViDate(ext.extensionDate)}
-                      </Text>
-                    </View>
-                  </View>
+                  <Text numberOfLines={1} style={styles.rowTitle}>
+                    {ext.employeeName}
+                  </Text>
 
                   <View style={styles.dateMetaRow}>
                     <CalendarDays size={12.5} color="#94A3B8" strokeWidth={1.8} />
@@ -866,6 +860,14 @@ export function HrContractsPanel({
                       Lý do: {ext.reason}
                     </Text>
                   ) : null}
+
+                  <View style={styles.badgeRow}>
+                    <View style={styles.extDatePill}>
+                      <Text style={styles.extDatePillText}>
+                        Gia hạn {formatViDate(ext.extensionDate)}
+                      </Text>
+                    </View>
+                  </View>
 
                   {ext.extensionFileUrl ? (
                     <Pressable
@@ -1512,6 +1514,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3.5,
     borderRadius: 99,
     flexShrink: 0,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
   },
   statusDot: { width: 5.5, height: 5.5, borderRadius: 3 },
   statusPillText: { fontSize: 11, fontWeight: '600' },
