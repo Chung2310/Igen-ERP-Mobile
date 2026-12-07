@@ -35,7 +35,7 @@ import {
 } from '@/features/notifications/notificationsApi';
 import { colors } from '@/theme/colors';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const TYPE_FILTERS: Array<{ key: NotificationType | 'all'; label: string }> = [
   { key: 'all', label: 'Tất cả' },
   { key: 'kho', label: 'Kho' },
@@ -415,7 +415,7 @@ export function NotificationsScreen({ showBack = false }: { showBack?: boolean }
         ListEmptyComponent={
           !loading ? (
             <View style={styles.emptyWrap}>
-              <IgenInboxEmptyIllustration width={144} height={106} />
+              <IgenInboxEmptyIllustration width={176} height={130} />
               <Text style={styles.emptyTitle}>
                 {error
                   ? 'Chưa tải được thông báo'

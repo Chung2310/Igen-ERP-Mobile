@@ -154,7 +154,11 @@ export function HrOverviewView({
       <ListPanel items={activeTaskItems} emptyText="Chưa có công việc đang thực hiện." />
 
       <SectionHeading title="Hợp đồng sắp hết hạn (30 ngày)" />
-      <ListPanel items={contractItems} emptyText="Không có hợp đồng nhân sự sắp hết hạn." />
+      <ListPanel
+        items={contractItems}
+        emptyText="Không có hợp đồng nhân sự sắp hết hạn."
+        emptyVariant="calendar"
+      />
     </View>
   );
 }

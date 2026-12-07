@@ -299,7 +299,11 @@ export function HealthcareOverviewView({
       <KpiGrid items={kpis} />
 
       <SectionHeading title="Lịch hẹn hôm nay" />
-      <ListPanel items={apptItems} emptyText="Hôm nay chưa có lịch hẹn nào đang chờ." />
+      <ListPanel
+        items={apptItems}
+        emptyText="Hôm nay chưa có lịch hẹn nào đang chờ."
+        emptyVariant="calendar"
+      />
 
       <SectionHeading title="Việc chăm sóc đến hạn" />
       <ListPanel items={careItems} emptyText="Chưa có việc chăm sóc đến hạn." />

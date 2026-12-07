@@ -17,21 +17,32 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   ExternalLink,
   FileText,
+  Folder,
   Paperclip,
   Plus,
-  Send,
   Trash2,
   Upload,
   X,
   XCircle,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
+import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
+import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrApproveIcon, HrRejectIcon } from '@/features/hr/components/HrActionIcons';
+import {
+  HrFormCustomRow,
+  HrFormInputRow,
+  HrFormSectionTitle,
+  HrFormSelectRow,
+} from '@/features/hr/components/HrFormFields';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -57,14 +68,14 @@ import type {
 import { getTodayKey } from '@/features/overview/overviewPeriod';
 import { colors } from '@/theme/colors';
 
-const REQUEST_KINDS: Array<{ value: HrRequestKind; label: string }> = [
+const REQUEST_KINDS: Array<{ value: Exclude<HrRequestKind, 'event'>; label: string }> = [
   { value: 'leave', label: 'Nghỉ phép' },
   { value: 'wfh', label: 'Làm tại nhà' },
-  { value: 'event', label: 'Tạo sự kiện' },
   { value: 'exception', label: 'Ngoại lệ' },
 ];
 
 function getKindLabel(kind?: string): string {
+  if (kind === 'event') return 'Sự kiện';
   return REQUEST_KINDS.find((k) => k.value === kind)?.label || 'Nghỉ phép';
 }
 
@@ -90,8 +101,57 @@ function formatViDate(val?: string): string {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : raw;
 }
 
+function formatDurationDays(start?: string, end?: string): string | null {
+  if (!start || !end) return null;
+  const s = start.slice(0, 10);
+  const e = end.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) return null;
+  const startMs = Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
+  const endMs = Date.UTC(Number(e.slice(0, 4)), Number(e.slice(5, 7)) - 1, Number(e.slice(8, 10)));
+  if (endMs < startMs) return null;
+  const days = Math.round((endMs - startMs) / 86400000) + 1;
+  return `${days} ngày`;
+}
+
 function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatAttachmentLabel(rawName?: string, idx = 0): string {
+  const name = String(rawName ?? '').trim();
+  if (!name) return `Tệp đính kèm${idx > 0 ? ` ${idx + 1}` : ''}`;
+  // Strip leading timestamp / numeric id prefixes like "1796355801476_1779561138323361861_"
+  const stripped = name.replace(/^(?:\d{8,}[_-])+/, '');
+  const base = stripped.replace(/\.[^.]+$/, '');
+  const extMatch = name.match(/(\.[a-z0-9]{2,5})$/i);
+  const ext = extMatch ? extMatch[1].toLowerCase() : '';
+  // If what remains is still a long machine hash/id (mostly digits/hex/underscores), show a clean label
+  if (!base || base.length > 26 && /^[a-z0-9_-]+$/i.test(base) && /\d{6,}/.test(base)) {
+    return `Tệp đính kèm${idx > 0 ? ` ${idx + 1}` : ''}${ext}`;
+  }
+  return stripped || name;
+}
+
+function getLeaveInitials(name?: string): string {
+  const parts = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatShortDateRange(start?: string, end?: string): string {
+  const s = formatViDate(start);
+  const e = formatViDate(end);
+  if (!e || s === e) return s;
+  const sp = s.split('/');
+  const ep = e.split('/');
+  if (sp.length === 3 && ep.length === 3 && sp[2] === ep[2]) {
+    return `${sp[0]}/${sp[1]} – ${e}`;
+  }
+  return `${s} – ${e}`;
 }
 
 export function HrLeavesPanel({
@@ -104,6 +164,7 @@ export function HrLeavesPanel({
   canApprove: boolean;
 }) {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const currentUid = user?._id || user?.id || '';
 
   const [apps, setApps] = useState<HrLeaveApplication[]>([]);
@@ -120,6 +181,7 @@ export function HrLeavesPanel({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [kindFilter, setKindFilter] = useState<'' | HrRequestKind>('');
+  const [kindFilterOpen, setKindFilterOpen] = useState(false);
 
   // Detail modal
   const [detailApp, setDetailApp] = useState<HrLeaveApplication | null>(null);
@@ -234,16 +296,27 @@ export function HrLeavesPanel({
   }, [load]);
 
   const counts = useMemo(() => {
+    const q = search.trim().toLowerCase();
     let pending = 0;
     let approved = 0;
     let rejected = 0;
     for (const a of apps) {
+      if (kindFilter && (a.requestKind || 'leave') !== kindFilter) continue;
+      if (q) {
+        const matched =
+          (a.employeeName || a.applicantName || '').toLowerCase().includes(q) ||
+          getTypeLabel(a.type || a.leaveType || a.templateName).toLowerCase().includes(q) ||
+          getKindLabel(a.requestKind).toLowerCase().includes(q) ||
+          (a.reason || '').toLowerCase().includes(q) ||
+          (a.rejectReason || '').toLowerCase().includes(q);
+        if (!matched) continue;
+      }
       if (a.status === 'approved') approved++;
       else if (a.status === 'rejected') rejected++;
       else pending++;
     }
-    return { all: apps.length, pending, approved, rejected };
-  }, [apps]);
+    return { all: pending + approved + rejected, pending, approved, rejected };
+  }, [apps, kindFilter, search]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -266,7 +339,9 @@ export function HrLeavesPanel({
     const firstTpl = templates[0];
     setAppEmployeeId(currentUid);
     setAppType(firstTpl ? firstTpl.name : 'other');
-    setAppRequestKind(firstTpl?.requestKind || 'leave');
+    setAppRequestKind(
+      firstTpl?.requestKind && firstTpl.requestKind !== 'event' ? firstTpl.requestKind : 'leave',
+    );
     const today = getTodayKey();
     setStartDate(today);
     setEndDate(today);
@@ -517,7 +592,7 @@ export function HrLeavesPanel({
   return (
     <View style={{ flex: 1 }}>
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingBottom: 92 }]}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 84 }]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -531,7 +606,32 @@ export function HrLeavesPanel({
         />
       }
     >
-      {/* Top search & actions */}
+      {/* Top inline filter & templates bar (matching Workflows & Training style) */}
+      <View style={styles.topInlineBar}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setKindFilterOpen(true)}
+          style={({ pressed }) => [styles.topTriggerBtn, pressed && { opacity: 0.65 }]}
+        >
+          <Folder size={17} strokeWidth={1.6} color={colors.ink} />
+          <Text numberOfLines={1} style={styles.topTriggerText}>
+            {kindFilter ? getKindLabel(kindFilter) : 'Tất cả loại đơn'}
+          </Text>
+          <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setTemplatesModalOpen(true)}
+          hitSlop={8}
+          style={({ pressed }) => [styles.topActionBtn, pressed && { opacity: 0.65 }]}
+        >
+          <FileText size={16} strokeWidth={1.6} color={colors.ink} />
+          <Text style={styles.topActionText}>Mẫu ({templates.length})</Text>
+        </Pressable>
+      </View>
+
+      {/* Search bar (matching HR Branches / Workflows / Training) */}
       <View style={styles.searchRow}>
         <TextInput
           value={search}
@@ -540,83 +640,37 @@ export function HrLeavesPanel({
           placeholderTextColor="#94A3B8"
           style={styles.searchField}
         />
-        <Pressable onPress={() => setTemplatesModalOpen(true)} style={styles.outlineBtn}>
-          <FileText size={13} color={colors.primary} />
-          <Text style={styles.outlineBtnText}>Mẫu ({templates.length})</Text>
-        </Pressable>
       </View>
 
-      {/* Personal Leave Balance Banner */}
+      {/* Subtle 1-line personal leave balance info */}
       {myBalance ? (
-        <Card style={styles.balanceCard}>
-          <Text style={styles.balanceTitle}>
+        <View style={styles.balanceLine}>
+          <Text style={styles.balanceLineText}>
             Phép năm {myBalance.year || new Date().getFullYear()}: Còn{' '}
-            <Text style={{ color: colors.primary }}>{myBalance.remaining ?? 0}</Text> /{' '}
-            {myBalance.entitlement ?? 0} ngày
+            <Text style={styles.balanceHighlight}>
+              {myBalance.remaining ?? 0}/{myBalance.entitlement ?? 0} ngày
+            </Text>
           </Text>
-          <Text style={styles.subMeta}>
-            Đã dùng: {myBalance.used ?? 0} ngày · Chờ duyệt: {myBalance.pending ?? 0} ngày
+          <Text style={styles.balanceLineSub}>
+            Đã dùng {myBalance.used ?? 0}
           </Text>
-        </Card>
+        </View>
       ) : null}
 
-      {/* Status filter pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6, marginBottom: 8 }}
-      >
-        {(
-          [
-            { key: 'all', label: `Tất cả (${counts.all})` },
-            { key: 'pending', label: `Chờ duyệt (${counts.pending})` },
-            { key: 'approved', label: `Đã duyệt (${counts.approved})` },
-            { key: 'rejected', label: `Từ chối (${counts.rejected})` },
-          ] as const
-        ).map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => setStatusFilter(item.key)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      {/* Single status underline tab bar */}
+      <CenteringChipBar
+        items={[
+          { key: 'all', label: `Tất cả (${counts.all})` },
+          { key: 'pending', label: `Chờ duyệt (${counts.pending})` },
+          { key: 'approved', label: `Đã duyệt (${counts.approved})` },
+          { key: 'rejected', label: `Từ chối (${counts.rejected})` },
+        ]}
+        activeKey={statusFilter}
+        onSelect={setStatusFilter}
+        style={{ marginHorizontal: -14, marginBottom: 8 }}
+      />
 
-      {/* Request Kind filter pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6, marginBottom: 12 }}
-      >
-        <Pressable
-          onPress={() => setKindFilter('')}
-          style={[styles.kindChip, !kindFilter && styles.kindChipActive]}
-        >
-          <Text style={[styles.kindChipText, !kindFilter && styles.kindChipTextActive]}>
-            Tất cả loại
-          </Text>
-        </Pressable>
-        {REQUEST_KINDS.map((k) => {
-          const active = kindFilter === k.value;
-          return (
-            <Pressable
-              key={k.value}
-              onPress={() => setKindFilter(k.value)}
-              style={[styles.kindChip, active && styles.kindChipActive]}
-            >
-              <Text style={[styles.kindChipText, active && styles.kindChipTextActive]}>
-                {k.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
+      <AnimatedFilterContent transitionKey={`${statusFilter}:${kindFilter}`}>
       {loading ? (
         <Card style={styles.stateCard}>
           <ActivityIndicator size="small" color={colors.primary} />
@@ -629,9 +683,9 @@ export function HrLeavesPanel({
           </Pressable>
         </Card>
       ) : !filtered.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.muted}>Chưa có đơn từ phù hợp.</Text>
-        </Card>
+        <View style={styles.stateCard}>
+          <IgenHrEmptyState message="Chưa có đơn từ phù hợp." />
+        </View>
       ) : (
         <View style={styles.list}>
           {filtered.map((app) => {
@@ -646,90 +700,72 @@ export function HrLeavesPanel({
                 ? [{ url: app.uploadedFileUrl, name: app.uploadedFileName || 'Tệp đính kèm' }]
                 : [];
 
+            const durationLabel = formatDurationDays(app.startDate, app.endDate);
+            const applicant = app.employeeName || app.applicantName || 'Nhân viên';
+            const kindLabel = getKindLabel(app.requestKind);
+            const typeLabel = getTypeLabel(app.type || app.leaveType || app.templateName);
+
+            const statusColor = isApproved ? '#059669' : isRejected ? '#DC2626' : '#D97706';
+            const statusText = isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt';
+            const dateRange = formatShortDateRange(app.startDate, app.endDate);
+            const showKindSuffix =
+              typeLabel && typeLabel !== kindLabel && typeLabel !== 'Đơn khác'
+                ? `${kindLabel} (${typeLabel})`
+                : kindLabel;
+
             return (
-              <Card key={app.id} onPress={() => setDetailApp(app)} style={styles.card}>
-                <View style={styles.headRow}>
-                  <View style={styles.badgeRow}>
-                    <Text style={styles.kindBadge}>{getKindLabel(app.requestKind)}</Text>
-                    <Text
-                      style={[
-                        styles.statusBadge,
-                        isApproved && styles.statusApproved,
-                        isRejected && styles.statusRejected,
-                      ]}
-                    >
-                      {isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt'}
-                    </Text>
-                  </View>
-                  {canApprove || (isOwner && isPending) ? (
-                    <Pressable onPress={() => onDeleteApp(app)} hitSlop={8}>
-                      <Trash2 size={14} color="#B91C1C" />
-                    </Pressable>
-                  ) : null}
+              <Pressable
+                key={app.id}
+                onPress={() => setDetailApp(app)}
+                style={({ pressed }) => [styles.leaveRow, pressed && styles.leaveRowPressed]}
+              >
+                <View style={styles.leaveAvatar}>
+                  <Text style={styles.leaveAvatarText}>{getLeaveInitials(applicant)}</Text>
                 </View>
 
-                <Text style={styles.rowTitle}>
-                  {app.employeeName || app.applicantName || 'Nhân viên'} ·{' '}
-                  {getTypeLabel(app.type || app.leaveType || app.templateName)}
-                </Text>
+                <View style={styles.leaveBody}>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.leaveTitleLine}>
+                    <Text style={styles.rowTitle}>{applicant}</Text>
+                    <Text style={styles.leaveKindMuted}> · {showKindSuffix}</Text>
+                  </Text>
 
-                <Text style={styles.subMeta}>
-                  📅 {formatViDate(app.startDate)} → {formatViDate(app.endDate)}
-                </Text>
-
-                {app.reason ? <Text style={styles.muted}>{app.reason}</Text> : null}
-
-                {isRejected && app.rejectReason ? (
-                  <View style={styles.rejectBox}>
-                    <Text style={styles.rejectBoxText}>Lý do từ chối: {app.rejectReason}</Text>
+                  <View style={styles.leaveMetaLine}>
+                    <Text numberOfLines={1} style={styles.subMeta}>
+                      {dateRange}
+                      {durationLabel ? ` · ${durationLabel}` : ''}
+                    </Text>
+                    {attachments.length > 0 ? (
+                      <View style={styles.attachCount}>
+                        <Paperclip size={11.5} strokeWidth={1.8} color="#94A3B8" />
+                        <Text style={styles.attachCountText}>{attachments.length}</Text>
+                      </View>
+                    ) : null}
                   </View>
-                ) : null}
 
-                {attachments.length > 0 ? (
-                  <View style={styles.attachWrap}>
-                    {attachments.map((att, idx) => (
-                      <Pressable
-                        key={idx}
-                        onPress={() => void Linking.openURL(att.url)}
-                        style={styles.attachChip}
-                      >
-                        <Paperclip size={11} color={colors.primary} />
-                        <Text numberOfLines={1} style={styles.attachText}>
-                          {att.name || 'Xem tệp đính kèm'}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
+                  {app.reason ? (
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.reasonText}>
+                      {app.reason}
+                    </Text>
+                  ) : null}
 
-                {canApprove && isPending ? (
-                  <View style={styles.decideRow}>
-                    <Pressable
-                      disabled={decidingId === app.id}
-                      onPress={() => void onApprove(app)}
-                      style={[styles.approveBtn, decidingId === app.id && styles.disabled]}
-                    >
-                      <Check size={14} color={colors.white} />
-                      <Text style={styles.decideBtnText}>Phê duyệt</Text>
-                    </Pressable>
-                    <Pressable
-                      disabled={decidingId === app.id}
-                      onPress={() => {
-                        setRejectTarget(app);
-                        setRejectReason('');
-                      }}
-                      style={[styles.rejectBtn, decidingId === app.id && styles.disabled]}
-                    >
-                      <XCircle size={14} color={colors.white} />
-                      <Text style={styles.decideBtnText}>Từ chối</Text>
-                    </Pressable>
+                  <View style={styles.statusInline}>
+                    <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                    <Text style={[styles.statusInlineText, { color: statusColor }]}>
+                      {statusText}
+                    </Text>
+                    {isRejected && app.rejectReason ? (
+                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rejectInlineText}>
+                        · {app.rejectReason}
+                      </Text>
+                    ) : null}
                   </View>
-                ) : null}
-              </Card>
+                </View>
+              </Pressable>
             );
           })}
         </View>
       )}
+      </AnimatedFilterContent>
 
       {/* Create Application Full-Screen Page */}
       <FullScreenFormModal
@@ -741,89 +777,64 @@ export function HrLeavesPanel({
         saving={saving}
         onClose={() => setCreateOpen(false)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
+        <View>
+          <HrFormSectionTitle title="Thông tin đơn từ" />
           {canApprove && employees.length > 0 ? (
-            <>
-              <Text style={styles.label}>Nhân viên đăng ký</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {employees.slice(0, 30).map((emp) => {
-                  const uid = emp.uid || emp._id || emp.id || '';
-                  const active = appEmployeeId === uid;
-                  return (
-                    <Pressable
-                      key={uid}
-                      onPress={() => handleSelectFormEmployee(uid)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {emp.displayName}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </>
+            <HrFormSelectRow
+              label="Nhân viên đăng ký"
+              sheetTitle="Chọn nhân viên đăng ký"
+              value={appEmployeeId}
+              placeholder="Chọn nhân viên"
+              options={employees.map((emp) => ({
+                value: emp.uid || emp._id || emp.id || '',
+                label: emp.displayName,
+                subtitle: [emp.jobTitle || emp.position, emp.department].filter(Boolean).join(' · ') || undefined,
+              }))}
+              onSelect={handleSelectFormEmployee}
+            />
           ) : null}
 
           {formBalance ? (
-            <View style={styles.inlineBalance}>
+            <View style={[styles.inlineBalance, { marginVertical: 8 }]}>
               <Text style={styles.subMeta}>
                 Số dư phép năm: <Text style={{ color: colors.primary, fontWeight: '800' }}>{formBalance.remaining ?? 0}</Text> / {formBalance.entitlement ?? 0} ngày
               </Text>
             </View>
           ) : null}
 
-          <Text style={styles.label}>Nhóm yêu cầu *</Text>
-          <View style={styles.wrapRow}>
-            {REQUEST_KINDS.map((k) => {
-              const active = appRequestKind === k.value;
-              return (
-                <Pressable
-                  key={k.value}
-                  onPress={() => setAppRequestKind(k.value)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {k.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <HrFormSelectRow
+            label="Nhóm yêu cầu *"
+            sheetTitle="Chọn nhóm yêu cầu"
+            value={appRequestKind}
+            options={REQUEST_KINDS.map((k) => ({ value: k.value, label: k.label }))}
+            onSelect={(val) => setAppRequestKind(val as typeof appRequestKind)}
+          />
 
-          <Text style={styles.label}>Loại đơn / Biểu mẫu</Text>
-          <View style={styles.wrapRow}>
-            {templates.map((tpl) => {
-              const active = appType === tpl.name;
-              return (
-                <Pressable
-                  key={tpl.id}
-                  onPress={() => {
-                    setAppType(tpl.name);
-                    if (tpl.requestKind) setAppRequestKind(tpl.requestKind);
-                  }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {tpl.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-            <Pressable
-              onPress={() => setAppType('other')}
-              style={[styles.chip, appType === 'other' && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, appType === 'other' && styles.chipTextActive]}>
-                Đơn khác
-              </Text>
-            </Pressable>
-          </View>
+          <HrFormSelectRow
+            label="Loại đơn / Biểu mẫu"
+            sheetTitle="Chọn loại đơn / biểu mẫu"
+            value={appType}
+            options={[
+              ...templates.map((tpl) => ({
+                value: tpl.name,
+                label: tpl.name,
+                subtitle: tpl.requestKind ? getKindLabel(tpl.requestKind) : undefined,
+              })),
+              { value: 'other', label: 'Đơn khác' },
+            ]}
+            onSelect={(val) => {
+              setAppType(val);
+              const tpl = templates.find((t) => t.name === val);
+              if (tpl?.requestKind && tpl.requestKind !== 'event') {
+                setAppRequestKind(tpl.requestKind);
+              }
+            }}
+          />
 
           {selectedTemplate?.fileUrl ? (
             <Pressable
               onPress={() => void Linking.openURL(selectedTemplate.fileUrl!)}
-              style={styles.attachChip}
+              style={[styles.attachChip, { marginTop: 8 }]}
             >
               <ExternalLink size={12} color={colors.primary} />
               <Text style={styles.attachText}>
@@ -832,77 +843,65 @@ export function HrLeavesPanel({
             </Pressable>
           ) : null}
 
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Từ ngày *</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openApplicationDatePicker('startDate')}
-                style={styles.datePickerField}
-              >
-                <Text style={styles.datePickerText}>{formatViDate(startDate)}</Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Đến ngày *</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openApplicationDatePicker('endDate')}
-                style={styles.datePickerField}
-              >
-                <Text style={styles.datePickerText}>{formatViDate(endDate)}</Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-          </View>
+          <HrFormCustomRow label="Từ ngày *">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openApplicationDatePicker('startDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{formatViDate(startDate)}</Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
 
-          <Text style={styles.label}>Lý do / Nội dung chi tiết</Text>
-          <TextInput
+          <HrFormCustomRow label="Đến ngày *">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openApplicationDatePicker('endDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{formatViDate(endDate)}</Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+
+          <HrFormInputRow
+            label="Lý do / Nội dung chi tiết"
             value={reason}
             onChangeText={setReason}
             multiline
             placeholder="Nhập lý do xin nghỉ, WFH hoặc đề xuất..."
-            placeholderTextColor={colors.muted}
-            style={[styles.field, { minHeight: 74, textAlignVertical: 'top' }]}
           />
 
-          <Text style={styles.label}>Tệp đính kèm (PDF, ảnh, Word...)</Text>
-          <Pressable onPress={() => void pickAppFiles()} style={styles.uploadBtn}>
-            <Upload size={14} color={colors.primary} />
-            <Text style={styles.uploadBtnText}>Chọn tệp từ thiết bị</Text>
-          </Pressable>
-          {appFiles.length > 0 ? (
-            <View style={styles.attachWrap}>
-              {appFiles.map((file, idx) => (
-                <View key={`${file.uri}_${idx}`} style={styles.attachChip}>
-                  <Paperclip size={11} color={colors.primary} />
-                  <Text numberOfLines={1} style={[styles.attachText, { maxWidth: 180 }]}>
-                    {file.name}
-                  </Text>
-                  <Pressable
-                    onPress={() => setAppFiles((prev) => prev.filter((_, i) => i !== idx))}
-                    hitSlop={6}
-                  >
-                    <X size={12} color="#B91C1C" />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
-          <Pressable
-            disabled={saving}
-            onPress={() => void onCreateApp()}
-            style={[styles.submitBtn, saving && styles.disabled]}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Send size={14} color={colors.white} />
-              <Text style={styles.submitBtnText}>
-                {saving ? 'Đang tải tệp & gửi...' : 'Gửi đơn ngay'}
-              </Text>
-            </View>
-          </Pressable>
+          <HrFormCustomRow label="Tệp đính kèm (PDF, ảnh, Word...)" last>
+            <Pressable onPress={() => void pickAppFiles()} style={[styles.uploadBtn, { marginTop: 4 }]}>
+              <Upload size={14} color={colors.primary} />
+              <Text style={styles.uploadBtnText}>Chọn tệp từ thiết bị</Text>
+            </Pressable>
+            {appFiles.length > 0 ? (
+              <View style={[styles.attachWrap, { marginTop: 8 }]}>
+                {appFiles.map((file, idx) => (
+                  <View key={`${file.uri}_${idx}`} style={styles.attachChip}>
+                    <Paperclip size={11} color={colors.primary} />
+                    <Text numberOfLines={1} style={[styles.attachText, { maxWidth: 180 }]}>
+                      {file.name}
+                    </Text>
+                    <Pressable
+                      onPress={() => showHrConfirm({
+                        title: 'Xóa tệp đính kèm?',
+                        message: `Bạn có chắc muốn xóa tệp "${file.name}"?`,
+                        confirmLabel: 'Xóa tệp',
+                        onConfirm: () => setAppFiles((prev) => prev.filter((_, i) => i !== idx)),
+                      })}
+                      hitSlop={6}
+                    >
+                      <X size={12} color="#B91C1C" />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </HrFormCustomRow>
         </View>
       </FullScreenFormModal>
 
@@ -962,27 +961,22 @@ export function HrLeavesPanel({
         saving={Boolean(decidingId)}
         onClose={() => setRejectTarget(null)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.muted}>
-            Đơn của {rejectTarget?.employeeName || rejectTarget?.applicantName} (
-            {formatViDate(rejectTarget?.startDate)} → {formatViDate(rejectTarget?.endDate)})
-          </Text>
-          <Text style={styles.label}>Lý do từ chối *</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Thông tin từ chối" />
+          <View style={{ paddingVertical: 10 }}>
+            <Text style={styles.muted}>
+              Đơn của {rejectTarget?.employeeName || rejectTarget?.applicantName} (
+              {formatViDate(rejectTarget?.startDate)} → {formatViDate(rejectTarget?.endDate)})
+            </Text>
+          </View>
+          <HrFormInputRow
+            label="Lý do từ chối *"
             value={rejectReason}
             onChangeText={setRejectReason}
             multiline
             placeholder="Nhập lý do từ chối..."
-            placeholderTextColor={colors.muted}
-            style={[styles.field, { minHeight: 74, textAlignVertical: 'top' }]}
+            last
           />
-          <Pressable
-            disabled={Boolean(decidingId)}
-            onPress={() => void onConfirmReject()}
-            style={[styles.submitBtn, { backgroundColor: '#B91C1C' }, Boolean(decidingId) && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>Xác nhận từ chối</Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
 
@@ -991,41 +985,49 @@ export function HrLeavesPanel({
         visible={templatesModalOpen}
         title={`Biểu mẫu đơn từ (${templates.length})`}
         onClose={() => setTemplatesModalOpen(false)}
-        rightAction={
-          canApprove ? (
-            <Pressable onPress={openTemplateEditor} style={styles.primaryBtn}>
-              <Plus size={13} color={colors.white} />
-              <Text style={styles.primaryBtnText}>Thêm</Text>
-            </Pressable>
-          ) : undefined
-        }
+        onSave={canApprove ? openTemplateEditor : undefined}
+        saveLabel="Thêm"
       >
-        <View style={{ gap: 10, paddingBottom: 12 }}>
+        <View style={{ paddingBottom: 12 }}>
           {!templates.length ? (
-            <Text style={styles.muted}>Chưa có biểu mẫu nào được tải lên.</Text>
+            <IgenHrEmptyState compact message="Chưa có biểu mẫu nào được tải lên." />
           ) : (
-            templates.map((tpl) => (
-              <View key={tpl.id} style={styles.tplCard}>
-                <View style={styles.headRow}>
-                  <View style={{ flex: 1 }}>
+            <View style={styles.tplList}>
+              {templates.map((tpl, idx) => (
+                <Pressable
+                  key={tpl.id}
+                  onPress={() => {
+                    if (tpl.fileUrl) void Linking.openURL(tpl.fileUrl);
+                  }}
+                  style={({ pressed }) => [
+                    styles.tplRow,
+                    idx === templates.length - 1 && { borderBottomWidth: 0 },
+                    pressed && tpl.fileUrl && { opacity: 0.65 },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.rowTitle}>{tpl.name}</Text>
                     <Text style={styles.subMeta}>{getKindLabel(tpl.requestKind)}</Text>
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                     {tpl.fileUrl ? (
-                      <Pressable onPress={() => void Linking.openURL(tpl.fileUrl!)}>
-                        <ExternalLink size={15} color={colors.primary} />
-                      </Pressable>
+                      <ExternalLink size={16} color={colors.primary} />
                     ) : null}
                     {canApprove ? (
-                      <Pressable onPress={() => onDeleteTemplate(tpl)}>
-                        <Trash2 size={15} color="#B91C1C" />
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          onDeleteTemplate(tpl);
+                        }}
+                        hitSlop={8}
+                      >
+                        <Trash2 size={16} color="#DC2626" />
                       </Pressable>
                     ) : null}
                   </View>
-                </View>
-              </View>
-            ))
+                </Pressable>
+              ))}
+            </View>
           )}
         </View>
       </FullScreenFormModal>
@@ -1039,61 +1041,44 @@ export function HrLeavesPanel({
         saving={savingTpl}
         onClose={closeTemplateEditor}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.label}>Tên biểu mẫu *</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Thông tin biểu mẫu" />
+          <HrFormInputRow
+            label="Tên biểu mẫu *"
             value={tplName}
             onChangeText={setTplName}
             placeholder="VD: Đơn xin nghỉ phép năm"
-            placeholderTextColor={colors.muted}
-            style={styles.field}
           />
-          <Text style={styles.label}>Nhóm yêu cầu</Text>
-          <View style={styles.wrapRow}>
-            {REQUEST_KINDS.map((kind) => (
-              <Pressable
-                key={kind.value}
-                onPress={() => setTplKind(kind.value)}
-                style={[styles.chip, tplKind === kind.value && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, tplKind === kind.value && styles.chipTextActive]}>
-                  {kind.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.label}>Tệp biểu mẫu *</Text>
-          <Pressable onPress={() => void pickTplFile()} style={styles.uploadBtn}>
-            <Upload size={14} color={colors.primary} />
-            <Text style={styles.uploadBtnText}>
-              {tplFile ? `Đã chọn: ${tplFile.name}` : 'Chọn tệp biểu mẫu từ thiết bị'}
-            </Text>
-          </Pressable>
-          {tplFile ? (
-            <Pressable onPress={() => setTplFile(null)} style={{ alignSelf: 'flex-start' }}>
-              <Text style={{ color: '#B91C1C', fontSize: 10, fontWeight: '700' }}>
-                Bỏ tệp đã chọn
+          <HrFormSelectRow
+            label="Nhóm yêu cầu"
+            sheetTitle="Chọn nhóm yêu cầu"
+            value={tplKind}
+            options={REQUEST_KINDS.map((kind) => ({ value: kind.value, label: kind.label }))}
+            onSelect={(val) => setTplKind(val as typeof tplKind)}
+          />
+          <HrFormCustomRow label="Tệp biểu mẫu *">
+            <Pressable onPress={() => void pickTplFile()} style={[styles.uploadBtn, { marginTop: 4 }]}>
+              <Upload size={14} color={colors.primary} />
+              <Text style={styles.uploadBtnText}>
+                {tplFile ? `Đã chọn: ${tplFile.name}` : 'Chọn tệp biểu mẫu từ thiết bị'}
               </Text>
             </Pressable>
-          ) : null}
-          <Text style={styles.label}>Hoặc dán link tệp (tùy chọn)</Text>
-          <TextInput
+            {tplFile ? (
+              <Pressable onPress={() => setTplFile(null)} style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+                <Text style={{ color: '#B91C1C', fontSize: 11, fontWeight: '600' }}>
+                  Bỏ tệp đã chọn
+                </Text>
+              </Pressable>
+            ) : null}
+          </HrFormCustomRow>
+          <HrFormInputRow
+            label="Hoặc dán link tệp (tùy chọn)"
             value={tplUrl}
             onChangeText={setTplUrl}
             autoCapitalize="none"
             placeholder="https://..."
-            placeholderTextColor={colors.muted}
-            style={styles.field}
+            last
           />
-          <Pressable
-            disabled={savingTpl}
-            onPress={() => void onCreateTemplate()}
-            style={[styles.submitBtn, savingTpl && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>
-              {savingTpl ? 'Đang tải lên...' : 'Tải lên biểu mẫu'}
-            </Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
 
@@ -1102,35 +1087,110 @@ export function HrLeavesPanel({
         visible={Boolean(detailApp)}
         title="Chi tiết đơn từ"
         onClose={() => setDetailApp(null)}
+        menuItems={
+          detailApp
+            ? (() => {
+                const items = [];
+                const detailIsPending = (detailApp.status || 'pending') === 'pending';
+                const detailIsOwner = Boolean(currentUid && detailApp.employeeId === currentUid);
+                if (canApprove && detailIsPending) {
+                  items.push(
+                    {
+                      key: 'approve',
+                      label: 'Phê duyệt',
+                      icon: <HrApproveIcon size={20} />,
+                      onPress: () => {
+                        if (decidingId === detailApp.id) return;
+                        const target = detailApp;
+                        setDetailApp(null);
+                        void onApprove(target);
+                      },
+                    },
+                    {
+                      key: 'reject',
+                      label: 'Từ chối',
+                      icon: <HrRejectIcon size={20} />,
+                      destructive: true,
+                      onPress: () => {
+                        if (decidingId === detailApp.id) return;
+                        const target = detailApp;
+                        setDetailApp(null);
+                        setRejectTarget(target);
+                        setRejectReason('');
+                      },
+                    },
+                  );
+                }
+                if (canApprove || (detailIsOwner && detailIsPending)) {
+                  items.push({
+                    key: 'delete',
+                    label: 'Xóa đơn',
+                    icon: <Trash2 size={18} color="#DC2626" />,
+                    destructive: true,
+                    onPress: () => {
+                      const target = detailApp;
+                      setDetailApp(null);
+                      onDeleteApp(target);
+                    },
+                  });
+                }
+                return items.length ? items : undefined;
+              })()
+            : undefined
+        }
       >
         {detailApp ? (
-          <View style={{ gap: 8, paddingBottom: 12 }}>
-            <Text style={styles.rowTitle}>
-              {detailApp.employeeName || detailApp.applicantName || 'Nhân viên'}
-            </Text>
-            <Text style={styles.subMeta}>
-              Nhóm yêu cầu: {getKindLabel(detailApp.requestKind)} · Loại đơn:{' '}
-              {getTypeLabel(detailApp.type || detailApp.leaveType || detailApp.templateName)}
-            </Text>
-            <Text style={styles.subMeta}>
-              Thời gian: {formatViDate(detailApp.startDate)} → {formatViDate(detailApp.endDate)}
-            </Text>
-            <Text style={styles.subMeta}>
-              Trạng thái:{' '}
-              {detailApp.status === 'approved'
-                ? 'Đã duyệt'
-                : detailApp.status === 'rejected'
-                  ? 'Từ chối'
-                  : 'Chờ duyệt'}
-            </Text>
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin đơn từ" />
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Nhân viên</Text>
+              <Text style={styles.detailValue}>
+                {detailApp.employeeName || detailApp.applicantName || 'Nhân viên'}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Trạng thái</Text>
+              <Text
+                style={[
+                  styles.statusBadge,
+                  detailApp.status === 'approved' && styles.statusApproved,
+                  detailApp.status === 'rejected' && styles.statusRejected,
+                ]}
+              >
+                {detailApp.status === 'approved'
+                  ? 'Đã duyệt'
+                  : detailApp.status === 'rejected'
+                    ? 'Từ chối'
+                    : 'Chờ duyệt'}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Nhóm yêu cầu</Text>
+              <Text style={styles.detailValue}>{getKindLabel(detailApp.requestKind)}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Loại đơn</Text>
+              <Text style={styles.detailValue}>
+                {getTypeLabel(detailApp.type || detailApp.leaveType || detailApp.templateName)}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Thời gian</Text>
+              <Text style={styles.detailValue}>
+                {formatViDate(detailApp.startDate)} → {formatViDate(detailApp.endDate)}
+                {formatDurationDays(detailApp.startDate, detailApp.endDate)
+                  ? ` (${formatDurationDays(detailApp.startDate, detailApp.endDate)})`
+                  : ''}
+              </Text>
+            </View>
             {detailApp.reason ? (
-              <>
-                <Text style={styles.label}>Lý do / Nội dung</Text>
-                <Text style={styles.muted}>{detailApp.reason}</Text>
-              </>
+              <View style={styles.detailBlock}>
+                <Text style={styles.detailLabel}>Lý do / Nội dung</Text>
+                <Text style={styles.detailParagraph}>{detailApp.reason}</Text>
+              </View>
             ) : null}
             {detailApp.status === 'rejected' && detailApp.rejectReason ? (
-              <View style={styles.rejectBox}>
+              <View style={[styles.rejectBox, { marginTop: 12 }]}>
                 <Text style={styles.rejectBoxText}>
                   Lý do từ chối: {detailApp.rejectReason}
                 </Text>
@@ -1138,8 +1198,8 @@ export function HrLeavesPanel({
             ) : null}
             {((detailApp.attachments && detailApp.attachments.length > 0) ||
               detailApp.uploadedFileUrl) ? (
-              <>
-                <Text style={styles.label}>Tệp đính kèm</Text>
+              <View style={styles.detailBlock}>
+                <Text style={styles.detailLabel}>Tệp đính kèm</Text>
                 <View style={styles.attachWrap}>
                   {(detailApp.attachments?.length
                     ? detailApp.attachments
@@ -1162,36 +1222,6 @@ export function HrLeavesPanel({
                     </Pressable>
                   ))}
                 </View>
-              </>
-            ) : null}
-
-            {canApprove && (detailApp.status || 'pending') === 'pending' ? (
-              <View style={styles.decideRow}>
-                <Pressable
-                  disabled={decidingId === detailApp.id}
-                  onPress={() => {
-                    const target = detailApp;
-                    setDetailApp(null);
-                    void onApprove(target);
-                  }}
-                  style={styles.approveBtn}
-                >
-                  <Check size={14} color={colors.white} />
-                  <Text style={styles.decideBtnText}>Phê duyệt</Text>
-                </Pressable>
-                <Pressable
-                  disabled={decidingId === detailApp.id}
-                  onPress={() => {
-                    const target = detailApp;
-                    setDetailApp(null);
-                    setRejectTarget(target);
-                    setRejectReason('');
-                  }}
-                  style={styles.rejectBtn}
-                >
-                  <XCircle size={14} color={colors.white} />
-                  <Text style={styles.decideBtnText}>Từ chối</Text>
-                </Pressable>
               </View>
             ) : null}
           </View>
@@ -1199,6 +1229,46 @@ export function HrLeavesPanel({
       </FullScreenFormModal>
     </ScrollView>
     <HrFab label="Nộp đơn mới" onPress={openCreateModal} />
+
+    {/* Request kind filter bottom sheet (matching HrWorkflowsPanel) */}
+    <Modal
+      visible={kindFilterOpen}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => setKindFilterOpen(false)}
+    >
+      <View style={styles.kindSheetBackdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setKindFilterOpen(false)}
+        />
+        <View style={[styles.kindSheet, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
+          <View style={styles.kindSheetHandle} />
+          {[
+            { value: '' as '' | HrRequestKind, label: 'Tất cả loại đơn' },
+            ...REQUEST_KINDS,
+          ].map((item) => {
+            const active = kindFilter === item.value;
+            return (
+              <Pressable
+                key={item.value || 'all-kind'}
+                onPress={() => {
+                  setKindFilter(item.value);
+                  setKindFilterOpen(false);
+                }}
+                style={[styles.kindSheetRow, active && styles.kindSheetRowActive]}
+              >
+                <Text style={[styles.kindSheetRowText, active && styles.kindSheetRowTextActive]}>
+                  {item.label}
+                </Text>
+                {active ? <Check size={16} color={colors.primary} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
     </View>
   );
 }
@@ -1216,10 +1286,85 @@ const HAIRLINE_CARD = {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
-  balanceCard: { ...HAIRLINE_CARD, padding: 12, marginBottom: 10, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', gap: 3 },
-  balanceTitle: { color: '#111827', fontSize: 13, fontWeight: '600' },
+  topInlineBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 8,
+  },
+  topTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    flexShrink: 1,
+  },
+  topTriggerText: { color: colors.ink, fontSize: 14, fontWeight: '500', flexShrink: 1 },
+  topActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  topActionText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  searchField: {
+    flex: 1,
+    backgroundColor: '#F6F8FC',
+    borderColor: '#DCE5F2',
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    height: 40,
+    fontSize: 13.5,
+    color: '#111827',
+  },
+  balanceLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    marginBottom: 4,
+  },
+  balanceLineText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
+  balanceHighlight: { color: colors.primary, fontWeight: '600' },
+  balanceLineSub: { color: '#94A3B8', fontSize: 11.5, fontWeight: '400' },
+  kindSheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  kindSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  kindSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  kindSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  kindSheetRowActive: { backgroundColor: '#F0F6FF' },
+  kindSheetRowText: { color: colors.ink, fontSize: 14.5, fontWeight: '400' },
+  kindSheetRowTextActive: { color: colors.primary, fontWeight: '500' },
   inlineBalance: { backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
@@ -1250,33 +1395,117 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kindBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusApproved: { color: '#16885A', backgroundColor: '#E9F8F1' },
   statusRejected: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
-  rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
+  leaveRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  leaveRowPressed: {
+    backgroundColor: '#F8FAFC',
+  },
+  leaveAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  leaveAvatarText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  leaveBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  leaveTitleLine: {
+    flex: 1,
+    fontSize: 14,
+  },
+  leaveKindMuted: {
+    color: '#64748B',
+    fontSize: 13,
+    fontWeight: '400',
+  },
+  leaveMetaLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  attachCount: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  attachCountText: {
+    color: '#94A3B8',
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusInlineText: { fontSize: 12, fontWeight: '500' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
-  subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400' },
+  reasonText: { color: '#475569', fontSize: 13, fontWeight: '400', lineHeight: 18 },
+  subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
+  rejectInlineText: { color: '#DC2626', fontSize: 12, fontWeight: '400', lineHeight: 17 },
   rejectBox: { backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: StyleSheet.hairlineWidth, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 7 },
   rejectBoxText: { color: '#B91C1C', fontSize: 12, fontWeight: '500' },
-  attachWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  attachWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 },
+  attachLink: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
   attachChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, maxWidth: '100%' },
-  attachText: { color: colors.primary, fontSize: 11, fontWeight: '500', flexShrink: 1 },
+  attachText: { color: colors.primary, fontSize: 12.5, fontWeight: '500', flexShrink: 1 },
   uploadBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F9FF', borderColor: '#9BC5FF', borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 11, paddingHorizontal: 12 },
   uploadBtnText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
-  decideRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  approveBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#16885A', minHeight: 38, borderRadius: 9 },
-  rejectBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#B91C1C', minHeight: 38, borderRadius: 9 },
+  decideRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+  approveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    height: 30,
+    borderRadius: 99,
+  },
+  approveBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
+  rejectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+    borderColor: '#E2E8F0',
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    height: 30,
+    borderRadius: 99,
+  },
+  rejectBtnText: { color: '#DC2626', fontSize: 12.5, fontWeight: '500' },
   decideBtnText: { color: colors.white, fontSize: 12, fontWeight: '600' },
 
   chip: { backgroundColor: colors.white, borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: '#6B7280', fontSize: 11.5, fontWeight: '500' },
   chipTextActive: { color: colors.white, fontWeight: '600' },
-  kindChip: { backgroundColor: '#F1F5F9', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 8 },
+  kindChip: { backgroundColor: '#F1F5F9', borderColor: 'transparent', borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99 },
   kindChipActive: { backgroundColor: '#EAF2FF', borderColor: colors.primary, borderWidth: 1 },
-  kindChipText: { color: '#6B7280', fontSize: 11.5, fontWeight: '500' },
+  kindChipText: { color: '#475569', fontSize: 12, fontWeight: '500' },
   kindChipTextActive: { color: colors.primary, fontWeight: '600' },
 
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.35)', justifyContent: 'center', padding: 16 },
@@ -1290,6 +1519,38 @@ const styles = StyleSheet.create({
   datePickerActions: { flexDirection: 'row', justifyContent: 'flex-end', alignSelf: 'stretch', gap: 8, marginTop: 8 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tplCard: { backgroundColor: '#F6F8FC', borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12 },
+  tplList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#EEF2F7',
+  },
+  tplRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  detailLabel: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  detailValue: { color: '#111827', fontSize: 13.5, fontWeight: '500', textAlign: 'right', flexShrink: 1 },
+  detailBlock: {
+    gap: 6,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  detailParagraph: { color: '#111827', fontSize: 13.5, lineHeight: 20 },
   submitBtn: { backgroundColor: colors.primary, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   disabled: { opacity: 0.45 },

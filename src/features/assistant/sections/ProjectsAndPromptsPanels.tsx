@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { Download, FilePlus2, ChevronRight, Folder, Pencil, Plus, Star, Trash2 } from 'lucide-react-native';
+import { Download, FilePlus2, ChevronRight, Folder, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import {
@@ -48,6 +48,13 @@ export function ProjectsPanel({
   const [editingProject, setEditingProject] = useState<AssistantProject | null>(null);
   const [expandedProject, setExpandedProject] = useState<string | null>(null);
   const [uploadingProjectId, setUploadingProjectId] = useState<string | null>(null);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+
+  const visibleProjects = useMemo(() => projects.filter((project) =>
+    (!favoritesOnly || project.favorite)
+    && `${project.name} ${project.instructions}`.toLocaleLowerCase('vi').includes(projectSearch.trim().toLocaleLowerCase('vi')),
+  ), [favoritesOnly, projectSearch, projects]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -172,6 +179,14 @@ export function ProjectsPanel({
         </Pressable>
       </View>
 
+      {projects.length > 0 ? <>
+        <View style={styles.projectSearchBox}><Search size={15} color={colors.muted} /><TextInput value={projectSearch} onChangeText={setProjectSearch} placeholder="Tìm kiếm dự án" placeholderTextColor={colors.muted} style={styles.projectSearchInput} /></View>
+        <View style={styles.projectFilters}>
+          {[{ label: 'Tất cả', value: false }, { label: 'Yêu thích', value: true }].map((item) => <Pressable key={item.label} onPress={() => setFavoritesOnly(item.value)} style={[styles.projectFilterChip, favoritesOnly === item.value && styles.projectFilterChipActive]}><Text style={[styles.projectFilterText, favoritesOnly === item.value && styles.projectFilterTextActive]}>{item.label}</Text></Pressable>)}
+          <Text style={styles.projectCount}>{visibleProjects.length} / {projects.length}</Text>
+        </View>
+      </> : null}
+
       {loading ? (
         <Card style={styles.stateCard}>
           <ActivityIndicator size="small" color={colors.primary} />
@@ -192,7 +207,7 @@ export function ProjectsPanel({
         </Card>
       ) : (
         <View style={styles.list}>
-          {projects.map((project) => (
+          {visibleProjects.map((project) => (
             <View key={project.id} style={styles.projectItem}>
               <Card onPress={() => onOpenProjectChat(project)} style={styles.cardRow}>
                 <View style={styles.iconBox}><Folder size={19} color={colors.primary} /></View>
@@ -229,6 +244,7 @@ export function ProjectsPanel({
               ) : null}
             </View>
           ))}
+          {!visibleProjects.length ? <Card style={styles.stateCard}><Text style={styles.mutedText}>{favoritesOnly ? 'Chưa có dự án yêu thích.' : 'Không tìm thấy dự án phù hợp.'}</Text><Pressable onPress={() => { setProjectSearch(''); setFavoritesOnly(false); }} style={styles.secondaryBtn}><Text style={styles.secondaryBtnText}>Xóa bộ lọc</Text></Pressable></Card> : null}
         </View>
       )}
 
@@ -517,6 +533,14 @@ export function PromptLibraryPanel({
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 18, paddingBottom: 24 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 },
+  projectSearchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, backgroundColor: colors.white, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, paddingHorizontal: 14, marginBottom: 8 },
+  projectSearchInput: { flex: 1, color: colors.ink, fontSize: 13, paddingVertical: 0 },
+  projectFilters: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 10 },
+  projectFilterChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 99, paddingHorizontal: 11, paddingVertical: 7 },
+  projectFilterChipActive: { backgroundColor: '#EAF2FF', borderColor: colors.primary },
+  projectFilterText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  projectFilterTextActive: { color: colors.primary },
+  projectCount: { color: colors.muted, fontSize: 10, marginLeft: 'auto' },
   headCopy: { flex: 1 },
   sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   mutedText: { color: colors.muted, fontSize: 11, marginTop: 2 },

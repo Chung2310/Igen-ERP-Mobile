@@ -195,7 +195,11 @@ export function FinanceOverviewView({
       ) : null}
 
       <SectionHeading title="Công nợ cần chú ý (≤ 7 ngày)" />
-      <ListPanel items={urgentDebts} emptyText="Không có công nợ sắp đến hạn hoặc quá hạn." />
+      <ListPanel
+        items={urgentDebts}
+        emptyText="Không có công nợ sắp đến hạn hoặc quá hạn."
+        emptyVariant="document"
+      />
     </View>
   );
 }

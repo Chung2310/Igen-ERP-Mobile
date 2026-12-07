@@ -14,7 +14,15 @@ import {
 } from 'react-native';
 import { ChevronRight, Plus } from 'lucide-react-native';
 import { Card } from '@/components/Card';
+import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
+import {
+  HrFormInputRow,
+  HrFormSectionTitle,
+  HrFormSelectRow,
+  HrFormSwitchRow,
+} from '@/features/hr/components/HrFormFields';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import {
@@ -305,9 +313,9 @@ export function DepartmentsPanel({
           </Pressable>
         </Card>
       ) : !filtered.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.muted}>Chưa có phòng ban nào phù hợp.</Text>
-        </Card>
+        <View style={styles.stateCard}>
+          <IgenHrEmptyState message="Chưa có phòng ban nào phù hợp." />
+        </View>
       ) : (
         <View style={styles.list}>
           {filtered.map((dept) => (
@@ -317,11 +325,10 @@ export function DepartmentsPanel({
                   {dept.name}
                   {dept.code ? ` (${dept.code})` : ''}
                 </Text>
-                <View style={styles.departmentCount}><Text style={styles.badge}>{dept.employeeCount ?? 0} nhân sự</Text><ChevronRight size={13} color={colors.muted} /></View>
               </View>
-              {dept.managerName ? (
-                <Text style={styles.muted}>Trưởng phòng: {dept.managerName}</Text>
-              ) : null}
+              <Text style={styles.muted}>
+                {dept.managerName ? `Trưởng phòng: ${dept.managerName}` : 'Chưa có trưởng phòng'}
+              </Text>
               {dept.description ? (
                 <Text numberOfLines={2} style={styles.subMeta}>
                   {dept.description}
@@ -336,6 +343,8 @@ export function DepartmentsPanel({
       <FullScreenFormModal
         visible={Boolean(selectedDept)}
         title={isEditing ? 'Chỉnh sửa phòng ban' : selectedDept?.name || 'Chi tiết phòng ban'}
+        pageKey={`${selectedDept?._id ?? ''}:${isEditing ? 'edit' : 'view'}`}
+        pageDirection={isEditing ? 'forward' : 'back'}
         cancelLabel={isEditing ? 'Hủy' : undefined}
         onSave={isEditing ? () => void onSaveEdit() : undefined}
         saving={saving}
@@ -343,75 +352,49 @@ export function DepartmentsPanel({
           if (isEditing) setIsEditing(false);
           else setSelectedDept(null);
         }}
+        menuItems={
+          selectedDept && !isEditing && canManage
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa phòng ban',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: startEdit,
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa phòng ban',
+                  icon: <HrTrashIcon size={20} />,
+                  destructive: true,
+                  onPress: () => onDelete(selectedDept),
+                },
+              ]
+            : undefined
+        }
       >
         {selectedDept ? (
           isEditing ? (
-            <View style={{ gap: 8, paddingBottom: 10 }}>
-              <Text style={styles.label}>Tên phòng ban *</Text>
-              <TextInput value={name} onChangeText={setName} style={styles.field} />
-
-              <Text style={styles.label}>Mã phòng ban</Text>
-              <TextInput value={code} onChangeText={setCode} placeholder="VD: PB-KD" placeholderTextColor={colors.muted} style={styles.field} />
-
-              <Text style={styles.label}>Trưởng phòng</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 4 }}>
-                <Pressable
-                  onPress={() => setManagerUid('')}
-                  style={[styles.chip, !managerUid && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, !managerUid && styles.chipTextActive]}>Chưa chỉ định</Text>
-                </Pressable>
-                {employees.slice(0, 25).map((emp) => {
-                  const uid = emp.uid || emp._id || emp.id || '';
-                  const active = managerUid === uid;
-                  return (
-                    <Pressable
-                      key={uid}
-                      onPress={() => setManagerUid(uid)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {emp.displayName}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              <Text style={styles.label}>Mô tả chức năng</Text>
-              <TextInput
-                value={desc}
-                onChangeText={setDesc}
-                multiline
-                style={[styles.field, { minHeight: 70, textAlignVertical: 'top' }]}
+            <View>
+              <HrFormSectionTitle title="Thông tin phòng ban" />
+              <HrFormInputRow label="Tên phòng ban *" value={name} onChangeText={setName} placeholder="Nhập tên phòng ban" />
+              <HrFormInputRow label="Mã phòng ban" value={code} onChangeText={setCode} placeholder="VD: PB-KD" />
+              <HrFormSelectRow
+                label="Trưởng phòng"
+                sheetTitle="Chọn trưởng phòng"
+                value={managerUid}
+                placeholder="Chưa chỉ định"
+                options={[
+                  { value: '', label: 'Chưa chỉ định' },
+                  ...employees.map((emp) => ({
+                    value: emp.uid || emp._id || emp.id || '',
+                    label: emp.displayName,
+                    subtitle: [emp.jobTitle || emp.position, emp.department].filter(Boolean).join(' · ') || undefined,
+                  })),
+                ]}
+                onSelect={setManagerUid}
               />
-
-              <View style={styles.switchRow}>
-                <Text style={styles.label}>Đang hoạt động</Text>
-                <Switch
-                  value={isActive}
-                  onValueChange={setIsActive}
-                  trackColor={{ true: colors.primary, false: '#CBD5E1' }}
-                />
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                <Pressable
-                  onPress={() => setIsEditing(false)}
-                  style={styles.cancelBtn}
-                >
-                  <Text style={styles.cancelBtnText}>Hủy</Text>
-                </Pressable>
-                <Pressable
-                  disabled={saving}
-                  onPress={() => void onSaveEdit()}
-                  style={[styles.submitBtn, { flex: 1, marginTop: 0 }, saving && styles.disabled]}
-                >
-                  <Text style={styles.submitBtnText}>
-                    {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
-                  </Text>
-                </Pressable>
-              </View>
+              <HrFormInputRow label="Mô tả chức năng" value={desc} onChangeText={setDesc} placeholder="Mô tả chức năng..." multiline />
+              <HrFormSwitchRow label="Đang hoạt động" value={isActive} onValueChange={setIsActive} last />
             </View>
           ) : (
             <View style={{ gap: 10, paddingBottom: 10 }}>
@@ -457,23 +440,9 @@ export function DepartmentsPanel({
                     </View>
                   ))
                 ) : (
-                  <Text style={styles.muted}>Chưa có nhân sự nào thuộc phòng ban này.</Text>
+                  <IgenHrEmptyState compact message="Chưa có nhân sự nào thuộc phòng ban này." />
                 )}
               </View>
-
-              {canManage ? (
-                <View style={{ gap: 8, marginTop: 8 }}>
-                  <Pressable onPress={startEdit} style={styles.submitBtn}>
-                    <Text style={styles.submitBtnText}>Chỉnh sửa phòng ban</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => onDelete(selectedDept)}
-                    style={styles.deleteBtn}
-                  >
-                    <Text style={styles.deleteBtnText}>Xóa phòng ban</Text>
-                  </Pressable>
-                </View>
-              ) : null}
             </View>
           )
         ) : null}
@@ -488,63 +457,26 @@ export function DepartmentsPanel({
         saving={saving}
         onClose={() => setCreateOpen(false)}
       >
-        <View style={{ gap: 8 }}>
-          <Text style={styles.label}>Tên phòng ban *</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Tên phòng ban"
-            placeholderTextColor={colors.muted}
-            style={styles.field}
+        <View>
+          <HrFormSectionTitle title="Thông tin phòng ban" />
+          <HrFormInputRow label="Tên phòng ban *" value={name} onChangeText={setName} placeholder="Nhập tên phòng ban" />
+          <HrFormInputRow label="Mã phòng ban" value={code} onChangeText={setCode} placeholder="Mã phòng ban (tùy chọn)" />
+          <HrFormSelectRow
+            label="Trưởng phòng"
+            sheetTitle="Chọn trưởng phòng"
+            value={managerUid}
+            placeholder="Chưa chỉ định"
+            options={[
+              { value: '', label: 'Chưa chỉ định' },
+              ...employees.map((emp) => ({
+                value: emp.uid || emp._id || emp.id || '',
+                label: emp.displayName,
+                subtitle: [emp.jobTitle || emp.position, emp.department].filter(Boolean).join(' · ') || undefined,
+              })),
+            ]}
+            onSelect={setManagerUid}
           />
-          <Text style={styles.label}>Mã phòng ban</Text>
-          <TextInput
-            value={code}
-            onChangeText={setCode}
-            placeholder="Mã phòng ban (tùy chọn)"
-            placeholderTextColor={colors.muted}
-            style={styles.field}
-          />
-          <Text style={styles.label}>Trưởng phòng</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 4 }}>
-            <Pressable
-              onPress={() => setManagerUid('')}
-              style={[styles.chip, !managerUid && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, !managerUid && styles.chipTextActive]}>Chưa chỉ định</Text>
-            </Pressable>
-            {employees.slice(0, 25).map((emp) => {
-              const uid = emp.uid || emp._id || emp.id || '';
-              const active = managerUid === uid;
-              return (
-                <Pressable
-                  key={uid}
-                  onPress={() => setManagerUid(uid)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {emp.displayName}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <Text style={styles.label}>Mô tả chức năng</Text>
-          <TextInput
-            value={desc}
-            onChangeText={setDesc}
-            placeholder="Mô tả chức năng"
-            placeholderTextColor={colors.muted}
-            multiline
-            style={[styles.field, { minHeight: 70, textAlignVertical: 'top' }]}
-          />
-          <Pressable
-            disabled={saving}
-            onPress={() => void onCreate()}
-            style={[styles.submitBtn, saving && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Tạo phòng ban'}</Text>
-          </Pressable>
+          <HrFormInputRow label="Mô tả chức năng" value={desc} onChangeText={setDesc} placeholder="Mô tả chức năng" multiline last />
         </View>
       </FullScreenFormModal>
     </ScrollView>
@@ -805,6 +737,12 @@ export function PayrollPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentPeriod = getTodayKey().slice(0, 7);
+  const formatPeriodDisplay = (periodKey?: string) => {
+    if (!periodKey) return '';
+    const match = /^(\d{4})-(\d{1,2})$/.exec(periodKey.trim());
+    if (!match) return periodKey;
+    return `${match[2].padStart(2, '0')}/${match[1]}`;
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -836,7 +774,7 @@ export function PayrollPanel({
             style={[styles.chip, scope === 'period' && styles.chipActive]}
           >
             <Text style={[styles.chipText, scope === 'period' && styles.chipTextActive]}>
-              Kỳ {currentPeriod}
+              Kỳ {formatPeriodDisplay(currentPeriod)}
             </Text>
           </Pressable>
           <Pressable
@@ -871,7 +809,7 @@ export function PayrollPanel({
             <Card key={row._id || row.id || row.runId || idx} style={styles.card}>
               <View style={styles.headRow}>
                 <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
-                  {row.employeeName || `Kỳ lương ${row.periodKey || currentPeriod}`}
+                  {row.employeeName || `Kỳ lương ${formatPeriodDisplay(row.periodKey || currentPeriod)}`}
                 </Text>
                 <Text style={styles.moneyVal}>{formatCompactMoney(row.netSalary ?? row.grossSalary)}</Text>
               </View>
@@ -899,7 +837,7 @@ const HAIRLINE_CARD = {
 } as const;
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
+  content: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 28, backgroundColor: colors.white },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 6 },
   title: { color: '#111827', fontSize: 15, fontWeight: '700', marginBottom: 10 },
   list: {
@@ -944,7 +882,7 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.white, borderRadius: 20, overflow: 'hidden', padding: 18, gap: 10, maxHeight: '86%' },
   sheetTitle: { color: '#111827', fontSize: 16, fontWeight: '600' },
   closeText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
   label: { color: '#374151', fontSize: 12.5, fontWeight: '500', marginTop: 4 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },

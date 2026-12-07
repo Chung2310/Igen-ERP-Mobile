@@ -1,14 +1,22 @@
 import { BrandLoader, CenteredPageLoader } from '@/components/BrandLoader';
-import { FullScreenFormModal } from '@/components/FullScreenFormModal';
-import { ModuleSectionSwitcher, type ModuleSectionItem } from '@/components/ModuleSectionSwitcher';
+import { IgenStudentEmptyState } from '@/components/EmptyStateIllustration';
+import { FullScreenFormModal, type FullScreenHeaderMenuItem } from '@/components/FullScreenFormModal';
+import { HrFab } from '@/features/hr/components/HrFab';
+import { HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
+import {
+  ModuleSectionSwitcher,
+  useModuleSectionTransition,
+  type ModuleSectionItem,
+} from '@/components/ModuleSectionSwitcher';
 import { BranchAppIcon } from '@/components/OverviewTabIcons';
-import { PASTEL_BACKDROP_TOP_COLOR, PastelBackdrop } from '@/components/PastelBackdrop';
+import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { StudentTabIcon } from '@/components/StudentTabIcons';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, Animated, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { Banknote, BarChart2, Bell, BookOpen, Building2, CalendarCheck, CalendarDays, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Download, Eye, GraduationCap, PauseCircle, Pencil, Plus, QrCode, RefreshCw, Route, Search, Share2, SlidersHorizontal, Tag, Trash2, UsersRound, Wrench, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -24,6 +32,7 @@ import { BatchAssignmentsModal, BatchAttendanceHistoryModal, BatchDetailModal } 
 import { StudentDataTransfer } from '@/features/StudentDataTransfer';
 import { listStudentPartners, type StudentPartner } from '@/features/studentPartnersApi';
 import { colors } from '@/theme/colors';
+import { DEFAULT_LOAD_MORE_LIMIT, isCloseToBottom } from '@/utils/scrollLoadMore';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import {
   addStudentToBatch, assignExamStudents, closeStudentQrSession, createCourseCategory, createLearningRoadmap, createPayment, createStudentResourceCategory,
@@ -134,6 +143,14 @@ const emptyDraft = () => ({
 });
 type Draft = ReturnType<typeof emptyDraft>;
 
+type EntityDetailTarget =
+  | { kind: 'course'; item: CourseRecord }
+  | { kind: 'exam'; item: ExamRecord }
+  | { kind: 'payment'; item: PaymentRecord }
+  | { kind: 'notification'; item: StudentNotification }
+  | { kind: 'resource'; item: StudentResource }
+  | { kind: 'roadmap'; item: RoadmapRecord };
+
 export function StudentManagementScreen(_props: FeatureScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, activeBranchId, setActiveBranchId } = useAuth();
@@ -156,26 +173,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const branchName = branches.find((branch) => branch._id === branchId)?.name || user?.branchName || 'Chọn chi nhánh';
 
   const [area, setArea] = useState<Area>('students');
-  const sectionOpacity = useRef(new Animated.Value(1)).current;
-  const sectionTranslateX = useRef(new Animated.Value(0)).current;
-  const transitionDirRef = useRef<number>(0);
-  useEffect(() => {
-    const startX = transitionDirRef.current === 0 ? 0 : transitionDirRef.current * 18;
-    sectionOpacity.setValue(0.35);
-    sectionTranslateX.setValue(startX);
-    Animated.parallel([
-      Animated.timing(sectionOpacity, {
-        toValue: 1,
-        duration: 210,
-        useNativeDriver: true,
-      }),
-      Animated.timing(sectionTranslateX, {
-        toValue: 0,
-        duration: 210,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [area, sectionOpacity, sectionTranslateX]);
+  const sectionTransition = useModuleSectionTransition(area);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [partners, setPartners] = useState<StudentPartner[]>([]);
   const [courses, setCourses] = useState<CourseRecord[]>([]);
@@ -210,8 +208,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const [dateToFilter, setDateToFilter] = useState('');
   const [resourceTypeFilter, setResourceTypeFilter] = useState('Tất cả');
   const [sortFilter, setSortFilter] = useState('newest');
-  const [page, setPage] = useState(1);
-  const pageSize = 25;
+  const [visibleCount, setVisibleCount] = useState(DEFAULT_LOAD_MORE_LIMIT);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>();
@@ -224,6 +221,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const [pickerSearch, setPickerSearch] = useState('');
 
   const [studentDetail, setStudentDetail] = useState<StudentRecord | null>(null);
+  const [entityDetail, setEntityDetail] = useState<EntityDetailTarget | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [installments, setInstallments] = useState<InstallmentRecord[]>([]);
   const [learningHistory, setLearningHistory] = useState<StudentLearningHistory | null>(null);
@@ -391,12 +389,11 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const visibleRoadmaps = useMemo(() => roadmaps.filter((item) => (!search || normalize(`${item.code || ''} ${item.name || ''} ${item.description || ''}`).includes(normalize(search))) && (statusFilter === 'Tất cả' || (item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng') === statusFilter)), [roadmaps, search, statusFilter]);
   const visibleWaitlist = useMemo(() => waitlist.filter((item) => !search || normalize(`${item.studentName || ''} ${item.studentPhone || ''} ${item.sourceBatchCode || ''} ${item.roadmapName || ''}`).includes(normalize(search))), [waitlist, search]);
 
-  useEffect(() => { setPage(1); }, [area, search, statusFilter, courseFilter, progressFilter, batchFilter, feeFilter, dateFromFilter, dateToFilter, resourceTypeFilter]);
+  useEffect(() => { setVisibleCount(DEFAULT_LOAD_MORE_LIMIT); }, [area, search, statusFilter, courseFilter, progressFilter, batchFilter, feeFilter, dateFromFilter, dateToFilter, resourceTypeFilter]);
 
   const resetFilters = () => { setStatusFilter('Tất cả'); setCourseFilter('Tất cả'); setProgressFilter('Tất cả'); setBatchFilter('Tất cả'); setFeeFilter('Tất cả học phí'); setDateFromFilter(''); setDateToFilter(''); setResourceTypeFilter('Tất cả'); setSortFilter('newest'); };
   const activeFilterCount = Number(statusFilter !== 'Tất cả') + Number(courseFilter !== 'Tất cả') + Number(progressFilter !== 'Tất cả') + Number(batchFilter !== 'Tất cả') + Number(feeFilter !== 'Tất cả học phí') + Number(Boolean(dateFromFilter || dateToFilter)) + Number(resourceTypeFilter !== 'Tất cả');
-  const resultCount = area === 'students' ? visibleStudents.length : area === 'courses' ? visibleCourses.length : area === 'batches' ? visibleBatches.length : area === 'quality' ? visibleQuality.length : area === 'exams' ? visibleExams.length : area === 'fees' ? visiblePayments.length + visibleFeeStudents.length : area === 'retention' ? visibleEnrollments.length : area === 'notifications' ? visibleNotifications.length : area === 'roadmap' ? 0 : visibleResources.length;
-  const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
+  const resultCount = area === 'students' ? visibleStudents.length : area === 'courses' ? visibleCourses.length : area === 'batches' ? visibleBatches.length : area === 'quality' ? visibleQuality.length : area === 'exams' ? visibleExams.length : area === 'fees' ? Math.max(visiblePayments.length, visibleFeeStudents.length) : area === 'retention' ? visibleEnrollments.length : area === 'notifications' ? visibleNotifications.length : area === 'roadmap' ? Math.max(visibleRoadmaps.length, visibleWaitlist.length) : visibleResources.length;
 
   async function exportCurrentArea() {
     const csv = (headers: string[], rows: unknown[][]) => saveAndShareCsv(headers, rows, `hoc-vien-${area}-${today()}.csv`);
@@ -1093,14 +1090,39 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
     catch (cause) { Alert.alert('Không xếp được lớp', cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.'); }
   }
 
-  const navLabel = NAV.find((item) => item.key === area)?.label || 'Học viên';
+  const navMeta = NAV.find((item) => item.key === area);
+  const navLabel = navMeta?.label || 'Học viên';
+  const ActiveAreaIcon = navMeta?.Icon || UsersRound;
   const showAdd = canManage && ['students', 'courses', 'batches', 'exams', 'fees', 'notifications', 'classrooms', 'resources', 'roadmap'].includes(area);
   const actionButton = (label: string, Icon: typeof Plus, onPress: () => void, tone: 'primary' | 'secondary' | 'danger' = 'secondary') => <Pressable key={label} onPress={onPress} style={[styles.actionButton, tone === 'primary' && styles.primaryAction, tone === 'danger' && styles.dangerAction]}><Icon size={14} color={tone === 'primary' ? colors.white : tone === 'danger' ? '#B42318' : colors.primary} /><Text style={[styles.actionText, tone === 'primary' && styles.primaryActionText, tone === 'danger' && styles.dangerActionText]}>{label}</Text></Pressable>;
 
   if (!canRead) return <View style={styles.emptyState}><UsersRound size={28} color={colors.primary} /><Text style={styles.emptyTitle}>Chưa có quyền xem phân hệ Học viên</Text><Text style={styles.emptyText}>Cần quyền people:read để truy cập hồ sơ và nghiệp vụ đào tạo.</Text></View>;
 
   return <View style={styles.container}>
-    <PastelBackdrop idPrefix="student" />
+    {/* Soft icy-sky pastel top-zone gradient matching HR & Employee Directory */}
+    <View pointerEvents="none" style={styles.topZoneBackdrop}>
+      <Svg width="100%" height="100%" viewBox="0 0 360 96" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id="studentTopBg" x1="0" y1="0" x2="0.15" y2="1">
+            <Stop offset="0" stopColor="#D8EFFC" stopOpacity="1" />
+            <Stop offset="0.45" stopColor="#EAF3FC" stopOpacity="1" />
+            <Stop offset="1" stopColor="#F5FAFE" stopOpacity="1" />
+          </LinearGradient>
+          <RadialGradient id="studentTopGlow" cx="86%" cy="10%" rx="52%" ry="42%">
+            <Stop offset="0" stopColor="#8FD3FA" stopOpacity="0.48" />
+            <Stop offset="1" stopColor="#8FD3FA" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="360" height="96" fill="url(#studentTopBg)" />
+        <Rect x="0" y="0" width="360" height="96" fill="url(#studentTopGlow)" />
+        <Path d="M 190 96 C 242 66, 298 58, 360 36 L 360 96 Z" fill="#2463EB" fillOpacity={0.04} />
+        <Circle cx="328" cy="14" r="54" fill="none" stroke="#2463EB" strokeOpacity={0.075} strokeWidth={1.2} />
+        <Circle cx="328" cy="14" r="32" fill="none" stroke="#2463EB" strokeOpacity={0.065} strokeWidth={1} />
+        <Circle cx="246" cy="18" r="2.1" fill="#2463EB" fillOpacity={0.11} />
+        <Circle cx="260" cy="12" r="1.7" fill="#2463EB" fillOpacity={0.08} />
+        <Circle cx="258" cy="26" r="1.5" fill="#2463EB" fillOpacity={0.09} />
+      </Svg>
+    </View>
     <Stack.Screen
       options={{
         headerStyle: { backgroundColor: PASTEL_BACKDROP_TOP_COLOR },
@@ -1126,8 +1148,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
     <ModuleSectionSwitcher
       items={STUDENT_SECTIONS}
       activeKey={area}
-      onChange={(nextArea, direction) => {
-        transitionDirRef.current = direction;
+      transition={sectionTransition}
+      onChange={(nextArea) => {
         setArea(nextArea);
         setSearch('');
         resetFilters();
@@ -1136,87 +1158,101 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       style={styles.switcherBarWrap}
     />
 
-    <Animated.View style={{ flex: 1, opacity: sectionOpacity, transform: [{ translateX: sectionTranslateX }] }}>
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(true); }} tintColor={colors.primary} />} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <Animated.View style={[{ flex: 1 }, sectionTransition.animatedStyle]}>
+    <ScrollView
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 88 }]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(true); }} tintColor={colors.primary} />}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onScroll={(event) => {
+        if (visibleCount < resultCount && isCloseToBottom(event)) {
+          setVisibleCount((current) => Math.min(resultCount, current + DEFAULT_LOAD_MORE_LIMIT));
+        }
+      }}
+    >
+      {/* Top filter & quick-actions bar matching OrgChartPanel ("Tất cả phòng ban") */}
+      <View style={styles.filterTopBar}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setFilterOpen(true)}
+          style={({ pressed }) => [styles.filterTriggerBtn, pressed && { opacity: 0.65 }]}
+        >
+          <ActiveAreaIcon size={17} strokeWidth={1.6} color={activeFilterCount > 0 ? colors.primary : colors.ink} />
+          <Text numberOfLines={1} style={[styles.filterTriggerText, activeFilterCount > 0 && styles.filterTriggerTextActive]}>
+            {activeFilterCount > 0
+              ? (statusFilter !== 'Tất cả' && activeFilterCount === 1 ? filterLabel(area, statusFilter) : `Bộ lọc (${activeFilterCount})`)
+              : defaultFilterTriggerLabel(area)}
+          </Text>
+          <ChevronDown size={15} strokeWidth={1.7} color={activeFilterCount > 0 ? colors.primary : '#64748B'} />
+        </Pressable>
+
+        <View style={styles.topActionLinks}>
+          {area === 'students' && canManage ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="QR đăng ký học viên" onPress={() => void openRegisterQr()} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
+              <QrCode size={15} strokeWidth={1.9} color={colors.primary} />
+              <Text style={styles.topActionLinkText}>QR</Text>
+            </Pressable>
+          ) : null}
+          {area === 'courses' && canManage ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Quản lý danh mục khóa học" onPress={() => setCategoryModalOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
+              <Tag size={14} strokeWidth={1.9} color={colors.primary} />
+              <Text style={styles.topActionLinkText}>Danh mục</Text>
+            </Pressable>
+          ) : null}
+          {area === 'quality' && canManage ? (
+            <Pressable onPress={() => void openQualityThresholdSettings()} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
+              <SlidersHorizontal size={14} strokeWidth={1.9} color={colors.primary} />
+              <Text style={styles.topActionLinkText}>Ngưỡng</Text>
+            </Pressable>
+          ) : null}
+          {(area === 'classrooms' || area === 'resources') && canManage ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={area === 'classrooms' ? 'Quản lý phân loại phòng học' : 'Quản lý phân loại thiết bị'} onPress={() => setCategoryModalOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
+              <Tag size={14} strokeWidth={1.9} color={colors.primary} />
+              <Text style={styles.topActionLinkText}>Phân loại</Text>
+            </Pressable>
+          ) : null}
+          {area !== 'students' && area !== 'courses' && area !== 'batches' ? (
+            <Pressable onPress={() => void exportCurrentArea()} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
+              <Download size={14} strokeWidth={1.9} color={colors.primary} />
+              <Text style={styles.topActionLinkText}>Xuất CSV</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
       <View style={styles.toolbar}>
         <View style={styles.searchBox}><Search size={16} strokeWidth={1.7} color="#94A3B8" /><TextInput value={search} onChangeText={setSearch} placeholder={placeholderForArea(area)} placeholderTextColor="#94A3B8" style={styles.searchInput} />{search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><X size={16} color="#94A3B8" /></Pressable> : null}</View>
-        {area !== 'students' && area !== 'fees' && area !== 'classrooms' && area !== 'resources' && area !== 'roadmap' && area !== 'notifications' && filterOptions(area).length > 0 && <Pressable onPress={() => setFilterOpen(true)} style={[styles.filterButton, activeFilterCount > 0 && styles.filterButtonActive]}><SlidersHorizontal size={14} color={colors.primary} /><Text style={styles.filterButtonText}>{activeFilterCount ? `Bộ lọc (${activeFilterCount})` : 'Bộ lọc'}</Text><ChevronDown size={13} color={colors.primary} /></Pressable>}
-        {area !== 'students' && area !== 'courses' && area !== 'batches' && area !== 'fees' && area !== 'classrooms' && area !== 'resources' && area !== 'roadmap' && area !== 'notifications' ? <Pressable onPress={() => void exportCurrentArea()} style={styles.filterButton}><Download size={14} color={colors.primary} /><Text style={styles.filterButtonText}>Xuất CSV</Text></Pressable> : null}
-        {area === 'quality' && canManage ? <Pressable onPress={() => void openQualityThresholdSettings()} style={styles.filterButton}><SlidersHorizontal size={14} color={colors.primary} /><Text style={styles.filterButtonText}>Ngưỡng</Text></Pressable> : null}
-        {area === 'students' && canManage ? <Pressable accessibilityRole="button" accessibilityLabel="QR đăng ký học viên" onPress={() => void openRegisterQr()} style={styles.filterButton}><QrCode size={15} color={colors.primary} /><Text style={styles.filterButtonText}>QR</Text></Pressable> : null}
-        {area === 'courses' && canManage ? <Pressable accessibilityRole="button" accessibilityLabel="Quản lý danh mục khóa học" onPress={() => setCategoryModalOpen(true)} style={styles.filterButton}><Tag size={14} color={colors.primary} /><Text style={styles.filterButtonText}>Danh mục</Text></Pressable> : null}
       </View>
-      {(area === 'classrooms' || area === 'resources' || area === 'roadmap' || area === 'notifications') ? (
-        <View style={styles.feesActionRow}>
-          {filterOptions(area).length > 0 ? (
-            <Pressable onPress={() => setFilterOpen(true)} style={[styles.filterButton, styles.feesActionBtn, activeFilterCount > 0 && styles.filterButtonActive]}>
-              <SlidersHorizontal size={13} color={colors.primary} />
-              <Text numberOfLines={1} style={styles.filterButtonText}>{activeFilterCount ? `Bộ lọc (${activeFilterCount})` : 'Bộ lọc'}</Text>
-              <ChevronDown size={12} color={colors.primary} />
-            </Pressable>
-          ) : null}
-          <Pressable onPress={() => void exportCurrentArea()} style={[styles.filterButton, styles.feesActionBtn]}>
-            <Download size={13} color={colors.primary} />
-            <Text numberOfLines={1} style={styles.filterButtonText}>Xuất CSV</Text>
-          </Pressable>
-          {(area === 'classrooms' || area === 'resources') && canManage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={area === 'classrooms' ? 'Quản lý phân loại phòng học' : 'Quản lý phân loại thiết bị'} onPress={() => setCategoryModalOpen(true)} style={[styles.filterButton, styles.feesActionBtn]}>
-              <Tag size={13} color={colors.primary} />
-              <Text numberOfLines={1} style={styles.filterButtonText}>Phân loại</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-      {area === 'fees' ? (
-        <View style={styles.feesActionRow}>
-          <Pressable onPress={() => setFilterOpen(true)} style={[styles.filterButton, styles.feesActionBtn, activeFilterCount > 0 && styles.filterButtonActive]}>
-            <SlidersHorizontal size={13} color={colors.primary} />
-            <Text numberOfLines={1} style={styles.filterButtonText}>{activeFilterCount ? `Bộ lọc (${activeFilterCount})` : 'Bộ lọc'}</Text>
-            <ChevronDown size={12} color={colors.primary} />
-          </Pressable>
-          <Pressable onPress={() => void exportCurrentArea()} style={[styles.filterButton, styles.feesActionBtn]}>
-            <Download size={13} color={colors.primary} />
-            <Text numberOfLines={1} style={styles.filterButtonText}>Xuất CSV</Text>
-          </Pressable>
-        </View>
-      ) : null}
-      {area === 'students' && canManage ? <StudentDataTransfer students={visibleStudents} batches={batches} scope={scope} onImported={() => { void load(true); }} filterLabel={activeFilterCount ? `Bộ lọc (${activeFilterCount})` : 'Bộ lọc'} hasActiveFilter={activeFilterCount > 0} onFilterPress={() => setFilterOpen(true)} /> : null}
-      {area === 'students' && !canManage ? <Pressable onPress={() => setFilterOpen(true)} style={[styles.filterButton, activeFilterCount > 0 && styles.filterButtonActive]}><SlidersHorizontal size={14} color={colors.primary} /><Text style={styles.filterButtonText}>{activeFilterCount ? `Bộ lọc (${activeFilterCount})` : 'Bộ lọc'}</Text><ChevronDown size={13} color={colors.primary} /></Pressable> : null}
+      {area === 'students' && canManage ? <StudentDataTransfer students={visibleStudents} batches={batches} scope={scope} onImported={() => { void load(true); }} /> : null}
       {error ? <LoadState title="Chưa có dữ liệu để hiển thị" detail="Đã mở thông báo lỗi. Hãy thử tải lại sau khi đóng thông báo." onRetry={() => void load()} /> : loading ? <LoadState title="Đang tải dữ liệu" detail={`Đang kết nối danh mục ${navLabel.toLocaleLowerCase('vi')} với IGen-ERP…`} busy /> : <>
       {renderArea(area, { students: area === 'fees' ? visibleFeeStudents : visibleStudents, courses: visibleCourses, batches: visibleBatches, allBatches: batches, exams: visibleExams, quality: visibleQuality, payments: visiblePayments, notifications: visibleNotifications, resources: visibleResources, roadmaps: visibleRoadmaps, waitlist: visibleWaitlist, enrollments: visibleEnrollments }, {
-        canManage, page, pageSize, scheduleDate: dateFromFilter || today(), openStudentDetail, openStudentPayment, openEdit, updateRoadmap: (id, input) => updateLearningRoadmap(id, input, scope), toggleResourceMaintenance: (item) => void toggleResourceMaintenance(item), confirmDelete, deleteStudentRecord: (id) => deleteStudent(id, scope), deleteCourseRecord: (id) => deleteCourse(id, scope), deleteBatchRecord: (id) => deleteBatch(id, scope), deleteExamRecord: (id) => deleteExam(id, scope), deleteResourceRecord: (id) => deleteStudentResource(id, scope), openBatchDetail: (item) => setViewingBatch(item), openBatchManager, openBatchProgression, openAttendance, openBatchHistory: (item) => setHistoryBatch(item), openBatchAssignments: (item) => setAssignmentsBatch(item), setQualityDetail: openQualityReview, openExamAssignment, openExamScores,
+        canManage, visibleCount, scheduleDate: dateFromFilter || today(), openStudentDetail, openEntityDetail: setEntityDetail, openStudentPayment, openEdit, updateRoadmap: (id, input) => updateLearningRoadmap(id, input, scope), toggleResourceMaintenance: (item) => void toggleResourceMaintenance(item), confirmDelete, deleteStudentRecord: (id) => deleteStudent(id, scope), deleteCourseRecord: (id) => deleteCourse(id, scope), deleteBatchRecord: (id) => deleteBatch(id, scope), deleteExamRecord: (id) => deleteExam(id, scope), deleteResourceRecord: (id) => deleteStudentResource(id, scope), openBatchDetail: (item) => setViewingBatch(item), openBatchManager, openBatchProgression, openAttendance, openBatchHistory: (item) => setHistoryBatch(item), openBatchAssignments: (item) => setAssignmentsBatch(item), setQualityDetail: openQualityReview, openExamAssignment, openExamScores,
         setEnrollmentAction: (batch, enrollment, student) => { setEnrollmentAction({ batch, enrollment, student }); setDraft((current) => ({ ...current, reason: enrollment.suspensionReason || '', expectedReturnAt: enrollment.expectedReturnAt || '', targetBatchId: '' })); }, openBooking: (resource) => { setBookingResource(resource); setDraft((current) => ({ ...current, purpose: '', by: user?.displayName || '', bookingDate: today(), startTime: '09:00', endTime: '10:00' })); },
         deleteNotification: (item) => confirmDelete('thông báo', () => deleteStudentNotification(String(item.id || item._id), scope)), markNotificationInstallmentPaid, deletePayment: (item) => confirmDelete('giao dịch thu học phí', () => deletePayment(String(item.id || item._id), scope)),
         placeWaitlistRow, cancelBooking: (resource, bookingId) => confirmDelete('lịch sử sử dụng', () => deleteResourceBooking(resource.id, bookingId, scope)), load,
       })}
-      {resultCount > pageSize ? <View style={styles.pagination}><Text style={styles.paginationText}>{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, resultCount)} / {resultCount}</Text><Pressable disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))} style={[styles.pageButton, page <= 1 && styles.disabled]}><Text style={styles.pageButtonText}>Trước</Text></Pressable><Text style={styles.paginationText}>{page}/{pageCount}</Text><Pressable disabled={page >= pageCount} onPress={() => setPage((value) => Math.min(pageCount, value + 1))} style={[styles.pageButton, page >= pageCount && styles.disabled]}><Text style={styles.pageButtonText}>Sau</Text></Pressable></View> : null}
       </>}
     </ScrollView>
     </Animated.View>
 
     {showAdd ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={area === 'students' ? 'Thêm học viên' : area === 'courses' ? 'Thêm khóa học' : area === 'batches' ? 'Thêm lớp' : area === 'exams' ? 'Thêm kỳ thi' : area === 'fees' ? 'Thu học phí' : area === 'notifications' ? 'Gửi thông báo' : area === 'roadmap' ? 'Tạo lộ trình' : area === 'classrooms' ? 'Thêm phòng học' : 'Thêm thiết bị'}
+      <HrFab
+        label={area === 'students' ? 'Thêm học viên' : area === 'courses' ? 'Thêm khóa học' : area === 'batches' ? 'Thêm lớp' : area === 'exams' ? 'Thêm kỳ thi' : area === 'fees' ? 'Thu học phí' : area === 'notifications' ? 'Gửi thông báo' : area === 'roadmap' ? 'Tạo lộ trình' : area === 'classrooms' ? 'Thêm phòng học' : 'Thêm thiết bị'}
         onPress={openCreate}
-        style={({ pressed }) => [styles.fab, { bottom: Math.max(insets.bottom, 16) + 12 }, pressed && styles.fabPressed]}
-      >
-        <Plus size={25} strokeWidth={2.3} color={colors.white} />
-      </Pressable>
+      />
     ) : null}
 
     <FullScreenFormModal
       visible={formOpen}
       title={formTitle(area, Boolean(editingId), Boolean(paymentToEdit))}
+      cancelLabel="Hủy"
+      saveLabel={area === 'notifications' ? 'Gửi email' : editingId ? 'Lưu' : 'Tạo'}
+      saving={saving}
+      onSave={() => (area === 'notifications' ? void submitNotice() : void saveForm())}
       onClose={() => { if (!saving) { setFormOpen(false); setPaymentToEdit(null); setProgressionClassCreate(false); } }}
-      footer={
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
-          <Pressable onPress={() => { if (!saving) { setFormOpen(false); setPaymentToEdit(null); setProgressionClassCreate(false); } }} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable>
-          <Pressable onPress={() => area === 'notifications' ? void submitNotice() : void saveForm()} disabled={saving} style={[styles.saveButton, saving && styles.disabled]}>{saving ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.saveText}>{area === 'notifications' ? 'Gửi email' : editingId ? 'Lưu thay đổi' : 'Tạo mới'}</Text>}</Pressable>
-        </View>
-      }
     >
-      <View style={{ gap: 10 }}>
+      <View style={{ paddingBottom: 16 }}>
         {area === 'notifications' ? <Text style={styles.helperText}>Biến cá nhân hóa: {'{{studentName}}'}, {'{{phone}}'}, {'{{courseName}}'}, {'{{dueAmount}}'}, {'{{paidAmount}}'}. Nhắc theo đợt: {'{{installmentAmount}}'}, {'{{installmentPercent}}'}, {'{{installmentLabel}}'}, {'{{installmentDueDate}}'}.</Text> : null}
         {formFields().filter((field) => !(area === 'students' && Boolean(editingId) && field.key === 'batchId')).map((field) => <View key={field.key} style={styles.fieldWrap}>
           {field.key === 'daysOfWeek' ? (() => {
@@ -1227,7 +1263,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
               const ordered = WEEKDAY_OPTIONS.map((opt) => opt.value).filter((value) => next.has(value));
               setValue('daysOfWeek', ordered.join(','));
             };
-            return <View>
+            return <View style={styles.hrFormRow}>
               <Text style={styles.fieldLabel}>{field.label}</Text>
               <View style={styles.weekdayGrid}>
                 {WEEKDAY_OPTIONS.map((option) => {
@@ -1238,20 +1274,16 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
                 })}
               </View>
             </View>;
-          })() : field.mode ? <DateTimeField label={field.label} mode={field.mode} value={String(draft[field.key as keyof Draft] || '')} onChange={(value) => setValue(field.key, value)} allowClear={!field.label.includes('*')} /> : field.options ? <View><Text style={styles.fieldLabel}>{field.label}</Text><Pressable onPress={() => openPicker(field.key)} style={styles.selectField}><Text numberOfLines={2} style={[styles.selectValue, !draft[field.key as keyof Draft] && styles.placeholder]}>{field.options.find((option) => option.value === draft[field.key as keyof Draft])?.label || 'Chọn'}</Text><ChevronDown size={15} color={colors.muted} /></Pressable></View> : <Field label={field.label} value={String(draft[field.key as keyof Draft] || '')} onChangeText={(value) => setValue(field.key, value)} placeholder={field.placeholder} multiline={field.multiline} keyboardType={field.keyboardType} autoCapitalize={field.key === 'email' ? 'none' : 'sentences'} />}
+          })() : field.mode ? <View style={styles.hrFormRow}><DateTimeField label={field.label} mode={field.mode} value={String(draft[field.key as keyof Draft] || '')} onChange={(value) => setValue(field.key, value)} allowClear={!field.label.includes('*')} /></View> : field.options ? <Pressable accessibilityRole="button" onPress={() => openPicker(field.key)} style={styles.hrFormRow}><Text style={styles.fieldLabel}>{field.label}</Text><View style={styles.selectField}><Text numberOfLines={2} style={[styles.selectValue, !draft[field.key as keyof Draft] && styles.placeholder]}>{field.options.find((option) => option.value === draft[field.key as keyof Draft])?.label || 'Chọn...'}</Text><ChevronDown size={16} color="#9CA3AF" /></View></Pressable> : <Field label={field.label} value={String(draft[field.key as keyof Draft] || '')} onChangeText={(value) => setValue(field.key, value)} placeholder={field.placeholder} multiline={field.multiline} keyboardType={field.keyboardType} autoCapitalize={field.key === 'email' ? 'none' : 'sentences'} />}
         </View>)}
-        {area === 'roadmap' && !editingId ? <View style={styles.roadmapStepsField}><Text style={styles.fieldLabel}>Các chặng khóa học *</Text>{roadmapCourseIds.map((courseId, index) => <View key={`roadmap-step-${index}`} style={styles.roadmapStepBlock}><View style={styles.roadmapStepRow}><Text style={styles.roadmapStepNumber}>{index + 1}</Text><Pressable onPress={() => openPicker(`roadmap-course-${index}`)} style={styles.selectField}><Text numberOfLines={2} style={[styles.selectValue, !courseId && styles.placeholder]}>{courses.find((item) => item.id === courseId)?.title || `Chọn khóa học cho chặng ${index + 1}`}</Text><ChevronDown size={14} color={colors.muted} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Xóa chặng ${index + 1}`} disabled={roadmapCourseIds.length === 1} onPress={() => { setRoadmapCourseIds((current) => current.filter((_, stepIndex) => stepIndex !== index)); setRoadmapStepRules((current) => current.filter((_, stepIndex) => stepIndex !== index)); }} style={[styles.removeStepButton, roadmapCourseIds.length === 1 && styles.disabled]}><X size={15} color="#B42318" /></Pressable></View><View style={styles.roadmapRulePanel}><Text style={styles.optionDetail}>Điều kiện chuyển chặng (để trống nếu không áp dụng)</Text><View style={styles.filters}>{([{ value: 'all', label: 'Đạt tất cả điều kiện' }, { value: 'any', label: 'Đạt một điều kiện' }] as const).map((option) => <Pressable key={option.value} onPress={() => setRoadmapRule(index, 'matchMode', option.value)} style={[styles.filterChip, roadmapStepRules[index]?.matchMode === option.value && styles.filterChipSelected]}><Text style={[styles.filterChipText, roadmapStepRules[index]?.matchMode === option.value && styles.filterChipTextSelected]}>{option.label}</Text></Pressable>)}</View><View style={styles.twoColumns}><Field label="Sĩ số tối thiểu" value={roadmapStepRules[index]?.minClassSize || ''} onChangeText={(value) => setRoadmapRule(index, 'minClassSize', value)} keyboardType="number-pad" /><Field label="Sĩ số tối đa" value={roadmapStepRules[index]?.maxClassSize || ''} onChangeText={(value) => setRoadmapRule(index, 'maxClassSize', value)} keyboardType="number-pad" /></View><View style={styles.twoColumns}><Field label="Chuyên cần tối thiểu (%)" value={roadmapStepRules[index]?.minAttendanceRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minAttendanceRate', value)} keyboardType="decimal-pad" /><Field label="Bài tập tối thiểu (%)" value={roadmapStepRules[index]?.minAssignmentRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minAssignmentRate', value)} keyboardType="decimal-pad" /></View><View style={styles.twoColumns}><Field label="Mini test tối thiểu (%)" value={roadmapStepRules[index]?.minMiniTestRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minMiniTestRate', value)} keyboardType="decimal-pad" /><Field label="Điểm thi tối thiểu (%)" value={roadmapStepRules[index]?.minExamRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minExamRate', value)} keyboardType="decimal-pad" /></View></View></View>)}<Pressable onPress={() => { setRoadmapCourseIds((current) => [...current, '']); setRoadmapStepRules((current) => [...current, emptyRoadmapStepRule()]); }} style={styles.addStepButton}><Plus size={14} color={colors.primary} /><Text style={styles.addStepText}>Thêm chặng tiếp theo</Text></Pressable></View> : null}
+        {area === 'roadmap' && !editingId ? <View style={styles.roadmapStepsField}><Text style={styles.fieldLabel}>Các chặng khóa học *</Text>{roadmapCourseIds.map((courseId, index) => <View key={`roadmap-step-${index}`} style={styles.roadmapStepBlock}><View style={styles.roadmapStepRow}><Text style={styles.roadmapStepNumber}>{index + 1}</Text><Pressable onPress={() => openPicker(`roadmap-course-${index}`)} style={[styles.selectField, { flex: 1 }]}><Text numberOfLines={2} style={[styles.selectValue, !courseId && styles.placeholder]}>{courses.find((item) => item.id === courseId)?.title || `Chọn khóa học cho chặng ${index + 1}`}</Text><ChevronDown size={14} color={colors.muted} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Xóa chặng ${index + 1}`} disabled={roadmapCourseIds.length === 1} onPress={() => { setRoadmapCourseIds((current) => current.filter((_, stepIndex) => stepIndex !== index)); setRoadmapStepRules((current) => current.filter((_, stepIndex) => stepIndex !== index)); }} style={[styles.removeStepButton, roadmapCourseIds.length === 1 && styles.disabled]}><X size={15} color="#B42318" /></Pressable></View><View style={styles.roadmapRulePanel}><Text style={styles.optionDetail}>Điều kiện chuyển chặng (để trống nếu không áp dụng)</Text><View style={styles.filters}>{([{ value: 'all', label: 'Đạt tất cả điều kiện' }, { value: 'any', label: 'Đạt một điều kiện' }] as const).map((option) => <Pressable key={option.value} onPress={() => setRoadmapRule(index, 'matchMode', option.value)} style={[styles.filterChip, roadmapStepRules[index]?.matchMode === option.value && styles.filterChipSelected]}><Text style={[styles.filterChipText, roadmapStepRules[index]?.matchMode === option.value && styles.filterChipTextSelected]}>{option.label}</Text></Pressable>)}</View><View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label="Sĩ số tối thiểu" value={roadmapStepRules[index]?.minClassSize || ''} onChangeText={(value) => setRoadmapRule(index, 'minClassSize', value)} placeholder="0" keyboardType="number-pad" /></View><View style={{ flex: 1 }}><Field label="Sĩ số tối đa" value={roadmapStepRules[index]?.maxClassSize || ''} onChangeText={(value) => setRoadmapRule(index, 'maxClassSize', value)} placeholder="0" keyboardType="number-pad" /></View></View><View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label="Chuyên cần tối thiểu (%)" value={roadmapStepRules[index]?.minAttendanceRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minAttendanceRate', value)} placeholder="0" keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Bài tập tối thiểu (%)" value={roadmapStepRules[index]?.minAssignmentRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minAssignmentRate', value)} placeholder="0" keyboardType="decimal-pad" /></View></View><View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label="Mini test tối thiểu (%)" value={roadmapStepRules[index]?.minMiniTestRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minMiniTestRate', value)} placeholder="0" keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Điểm thi tối thiểu (%)" value={roadmapStepRules[index]?.minExamRate || ''} onChangeText={(value) => setRoadmapRule(index, 'minExamRate', value)} placeholder="0" keyboardType="decimal-pad" /></View></View></View></View>)}<Pressable onPress={() => { setRoadmapCourseIds((current) => [...current, '']); setRoadmapStepRules((current) => [...current, emptyRoadmapStepRule()]); }} style={styles.addStepButton}><Plus size={14} color={colors.primary} /><Text style={styles.addStepText}>Thêm chặng tiếp theo</Text></Pressable></View> : null}
       </View>
     </FullScreenFormModal>
 
     <Modal visible={pickerOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setPickerOpen(false)}>
-        <Pressable style={styles.sheetModal} onPress={() => {}}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Chọn thông tin</Text>
-            <Pressable onPress={() => setPickerOpen(false)} hitSlop={8}><Text style={styles.sheetClose}>Đóng</Text></Pressable>
-          </View>
           <View style={[styles.searchBox, { flex: 0, marginBottom: 10 }]}>
             <Search size={16} strokeWidth={1.7} color="#94A3B8" />
             <TextInput value={pickerSearch} onChangeText={setPickerSearch} placeholder="Tìm kiếm..." placeholderTextColor="#94A3B8" style={styles.searchInput} />
@@ -1279,17 +1311,280 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       visible={Boolean(studentDetail)}
       title="Hồ sơ học viên"
       onClose={() => setStudentDetail(null)}
+      menuItems={
+        studentDetail && canManage
+          ? ([
+              {
+                key: 'payment',
+                label: 'Ghi nhận thu học phí',
+                icon: <Banknote size={17} color={colors.primary} />,
+                onPress: () => {
+                  const target = studentDetail;
+                  setStudentDetail(null);
+                  openStudentPayment(target);
+                },
+              },
+              {
+                key: 'edit',
+                label: 'Sửa hồ sơ',
+                icon: <Pencil size={17} color={colors.primary} />,
+                onPress: () => {
+                  const target = studentDetail;
+                  setStudentDetail(null);
+                  openEdit(target);
+                },
+              },
+              {
+                key: 'delete',
+                label: 'Xóa hồ sơ',
+                icon: <Trash2 size={17} color="#DC2626" />,
+                destructive: true,
+                onPress: () => {
+                  const target = studentDetail;
+                  setStudentDetail(null);
+                  confirmDelete('hồ sơ học viên', () => deleteStudent(target.id, scope));
+                },
+              },
+            ] as FullScreenHeaderMenuItem[])
+          : undefined
+      }
     >
-      {detailLoading ? <LoadState title="Đang tải hồ sơ" detail="Đang lấy học phí và lịch sử đào tạo…" busy /> : studentDetail ? <View style={{ gap: 12 }}>
-        <View style={styles.studentIdentity}><View style={styles.studentAvatar}><Text style={styles.studentAvatarText}>{getInitials(studentDetail.fullName)}</Text></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{studentDetail.fullName}</Text><Text style={styles.cardMeta}>{studentDetail.phone} · {studentDetail.email || 'Chưa có email'}</Text></View></View>
-        <View style={styles.detailGrid}><Detail label="Ngày sinh" value={studentDetail.birthday || '—'} /><Detail label="CCCD" value={studentDetail.idCard || '—'} /><Detail label="Ngày đăng ký" value={studentDetail.registrationDate || '—'} /><Detail label="Địa chỉ" value={studentDetail.address || '—'} /></View>
-        <View style={styles.detailSection}><Text style={styles.detailSectionTitle}>Học phí</Text><View style={styles.detailGrid}><Detail label="Đã thu" value={money(studentDetail.paidAmount)} /><Detail label="Còn nợ" value={money(studentDue(studentDetail))} /></View>
-          {installments.map((item, index) => <View key={`${item.no || index}`} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>Đợt {item.no || index + 1} · {money(item.amountDue)}</Text><Text style={styles.optionDetail}>{item.dueDate || 'Chưa có hạn'} · {item.status || 'Chưa thanh toán'}</Text></View>{item.status !== 'Đã thanh toán' ? <Pressable onPress={() => void markStudentInstallmentPaid(studentDetail.id, Number(item.no || index + 1), scope).then(() => openStudentDetail(studentDetail)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.'))} style={styles.miniAction}><Check size={13} color={colors.primary} /><Text style={styles.miniActionText}>Đã thu</Text></Pressable> : null}</View>)}
+      {detailLoading ? <LoadState title="Đang tải hồ sơ" detail="Đang lấy học phí và lịch sử đào tạo…" busy /> : studentDetail ? <View style={{ paddingBottom: 20 }}>
+        <View style={styles.studentIdentity}>
+          <View style={styles.studentAvatar}><Text style={styles.studentAvatarText}>{getInitials(studentDetail.fullName)}</Text></View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.cardTitle} numberOfLines={1}>{studentDetail.fullName}</Text>
+            <Text style={styles.cardMeta} numberOfLines={1}>{studentDetail.phone} · {studentDetail.email || 'Chưa có email'}</Text>
+            <View style={styles.statusInline}>
+              <View style={[styles.statusDot, { backgroundColor: statusToneColor(statusOf(studentDetail)) }]} />
+              <Text style={[styles.statusInlineText, { color: statusToneColor(statusOf(studentDetail)) }]}>{statusOf(studentDetail)}</Text>
+            </View>
+          </View>
         </View>
-        <View style={styles.detailSection}><Text style={styles.detailSectionTitle}>Lịch sử giao dịch</Text>{payments.filter((payment) => payment.studentId === studentDetail.id).map((payment, index) => <View key={payment.id || payment._id || index} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{money(payment.amount)} · {payment.method || '—'}</Text><Text style={styles.optionDetail}>{payment.date || payment.paidOn || '—'} {payment.note ? `· ${payment.note}` : ''}</Text></View></View>)}{!payments.some((payment) => payment.studentId === studentDetail.id) ? <Text style={styles.emptyHint}>Chưa có giao dịch thu học phí.</Text> : null}</View>
-        {learningHistory ? <View style={styles.detailSection}><Text style={styles.detailSectionTitle}>Tiến trình đào tạo · {learningHistory.summary?.totalClasses || learningHistory.entries?.length || 0} lớp · {learningHistory.summary?.totalCourses || learningHistory.completedCourses?.length || 0} khóa</Text>{learningHistory.completedCourses?.length ? <View style={styles.filters}>{learningHistory.completedCourses.map((course) => <View key={course.id} style={styles.filterChipSelected}><Text style={styles.filterChipTextSelected}>{course.title}{course.code ? ` · ${course.code}` : ''}</Text></View>)}</View> : null}{learningHistory.entries?.map((entry) => <View key={entry.id} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{entry.batchCode} · {entry.courseTitle}</Text><Text style={styles.optionDetail}>{entry.status === 'active' ? 'Đang học' : entry.status === 'completed' ? 'Hoàn thành' : 'Đã rời lớp'} · {entry.instructorName || 'Chưa phân công'} · {entry.enrolledAt ? toDisplayDate(entry.enrolledAt) : 'Chưa xác định'}{entry.leftAt ? ` → ${toDisplayDate(entry.leftAt)}` : ''}</Text>{entry.roadmap ? <Text style={styles.optionDetail}>{entry.roadmap.name} · Chặng {entry.roadmap.stepOrder || 1}/{entry.roadmap.totalSteps}</Text> : null}{entry.suspensionReason ? <Text style={styles.optionDetail}>Lý do bảo lưu: {entry.suspensionReason}{entry.expectedReturnAt ? ` · Dự kiến quay lại ${toDisplayDate(entry.expectedReturnAt)}` : ''}</Text> : null}</View><Badge label={entry.enrollmentStatus || entry.batchStatus || entry.status} /></View>)}{!learningHistory.entries?.length ? <Text style={styles.emptyHint}>Chưa có lịch sử lớp học.</Text> : null}</View> : null}
-        {canManage && <View style={styles.detailActionRow}>{actionButton('Sửa hồ sơ', Pencil, () => { setStudentDetail(null); openEdit(studentDetail); }, 'primary')}{actionButton('Xóa hồ sơ', Trash2, () => { setStudentDetail(null); confirmDelete('hồ sơ học viên', () => deleteStudent(studentDetail.id, scope)); }, 'danger')}</View>}
+        <HrFormSectionTitle title="Thông tin cơ bản" />
+        <Detail label="Ngày sinh" value={studentDetail.birthday || '—'} />
+        <Detail label="CCCD" value={studentDetail.idCard || '—'} />
+        <Detail label="Ngày đăng ký" value={studentDetail.registrationDate || '—'} />
+        <Detail label="Địa chỉ" value={studentDetail.address || '—'} />
+
+        <HrFormSectionTitle title="Học phí" style={{ marginTop: 18 }} />
+        <Detail label="Đã thu" value={money(studentDetail.paidAmount)} />
+        <Detail label="Còn nợ" value={money(studentDue(studentDetail))} />
+        {installments.map((item, index) => <View key={`${item.no || index}`} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>Đợt {item.no || index + 1} · {money(item.amountDue)}</Text><Text style={styles.optionDetail}>{item.dueDate || 'Chưa có hạn'} · {item.status || 'Chưa thanh toán'}</Text></View>{item.status !== 'Đã thanh toán' ? <Pressable onPress={() => void markStudentInstallmentPaid(studentDetail.id, Number(item.no || index + 1), scope).then(() => openStudentDetail(studentDetail)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.'))} style={styles.miniAction}><Check size={13} color={colors.primary} /><Text style={styles.miniActionText}>Đã thu</Text></Pressable> : null}</View>)}
+
+        <HrFormSectionTitle title="Lịch sử giao dịch" style={{ marginTop: 18 }} />
+        {payments.filter((payment) => payment.studentId === studentDetail.id).map((payment, index) => <View key={payment.id || payment._id || index} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{money(payment.amount)} · {payment.method || '—'}</Text><Text style={styles.optionDetail}>{payment.date || payment.paidOn || '—'} {payment.note ? `· ${payment.note}` : ''}</Text></View></View>)}
+        {!payments.some((payment) => payment.studentId === studentDetail.id) ? <Text style={styles.emptyHint}>Chưa có giao dịch thu học phí.</Text> : null}
+
+        {learningHistory ? <>
+          <HrFormSectionTitle title={`Tiến trình đào tạo · ${learningHistory.summary?.totalClasses || learningHistory.entries?.length || 0} lớp · ${learningHistory.summary?.totalCourses || learningHistory.completedCourses?.length || 0} khóa`} style={{ marginTop: 18 }} />
+          {learningHistory.completedCourses?.length ? <View style={[styles.filters, { paddingTop: 4 }]}>{learningHistory.completedCourses.map((course) => <View key={course.id} style={styles.filterChipSelected}><Text style={styles.filterChipTextSelected}>{course.title}{course.code ? ` · ${course.code}` : ''}</Text></View>)}</View> : null}
+          {learningHistory.entries?.map((entry) => <View key={entry.id} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{entry.batchCode} · {entry.courseTitle}</Text><Text style={styles.optionDetail}>{entry.status === 'active' ? 'Đang học' : entry.status === 'completed' ? 'Hoàn thành' : 'Đã rời lớp'} · {entry.instructorName || 'Chưa phân công'} · {entry.enrolledAt ? toDisplayDate(entry.enrolledAt) : 'Chưa xác định'}{entry.leftAt ? ` → ${toDisplayDate(entry.leftAt)}` : ''}</Text>{entry.roadmap ? <Text style={styles.optionDetail}>{entry.roadmap.name} · Chặng {entry.roadmap.stepOrder || 1}/{entry.roadmap.totalSteps}</Text> : null}{entry.suspensionReason ? <Text style={styles.optionDetail}>Lý do bảo lưu: {entry.suspensionReason}{entry.expectedReturnAt ? ` · Dự kiến quay lại ${toDisplayDate(entry.expectedReturnAt)}` : ''}</Text> : null}</View><Badge label={entry.enrollmentStatus || entry.batchStatus || entry.status} /></View>)}
+          {!learningHistory.entries?.length ? <Text style={styles.emptyHint}>Chưa có lịch sử lớp học.</Text> : null}
+        </> : null}
       </View> : null}
+    </FullScreenFormModal>
+
+    <FullScreenFormModal
+      visible={Boolean(entityDetail)}
+      title={
+        !entityDetail
+          ? 'Chi tiết'
+          : entityDetail.kind === 'course'
+            ? 'Chi tiết khóa học'
+            : entityDetail.kind === 'exam'
+              ? 'Chi tiết kỳ thi'
+              : entityDetail.kind === 'payment'
+                ? 'Chi tiết giao dịch học phí'
+                : entityDetail.kind === 'notification'
+                  ? 'Chi tiết thông báo'
+                  : entityDetail.kind === 'roadmap'
+                    ? 'Chi tiết lộ trình'
+                    : area === 'classrooms'
+                      ? 'Chi tiết phòng học'
+                      : 'Chi tiết thiết bị'
+      }
+      onClose={() => setEntityDetail(null)}
+      menuItems={(() => {
+        if (!entityDetail || !canManage) return undefined;
+        const items: FullScreenHeaderMenuItem[] = [];
+        if (entityDetail.kind === 'course') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa khóa học', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'delete', label: 'Xóa khóa học', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('khóa học', () => deleteCourse(item.id, scope)); } },
+          );
+        } else if (entityDetail.kind === 'exam') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa kỳ thi', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'delete', label: 'Xóa kỳ thi', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('kỳ thi', () => deleteExam(item.id, scope)); } },
+          );
+        } else if (entityDetail.kind === 'payment') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa giao dịch', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'delete', label: 'Xóa giao dịch', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('giao dịch thu học phí', () => deletePayment(String(item.id || item._id), scope)); } },
+          );
+        } else if (entityDetail.kind === 'notification') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'delete', label: 'Xóa lịch sử', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('thông báo', () => deleteStudentNotification(String(item.id || item._id), scope)); } },
+          );
+        } else if (entityDetail.kind === 'resource') {
+          const item = entityDetail.item;
+          const label = area === 'classrooms' ? 'phòng học' : 'thiết bị';
+          items.push(
+            { key: 'edit', label: `Sửa ${label}`, icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'maint', label: item.status === 'MAINTENANCE' ? 'Chuyển sẵn sàng' : 'Chuyển bảo trì', icon: <RefreshCw size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); void toggleResourceMaintenance(item); } },
+            { key: 'delete', label: `Xóa ${label}`, icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete(label, () => deleteStudentResource(item.id, scope)); } },
+          );
+        } else if (entityDetail.kind === 'roadmap') {
+          const item = entityDetail.item;
+          items.push(
+            { key: 'edit', label: 'Sửa lộ trình', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
+            { key: 'toggle', label: item.status === 'active' ? 'Tạm dừng lộ trình' : 'Kích hoạt lộ trình', icon: <PauseCircle size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); void updateLearningRoadmap(String(item.id || item._id), { status: item.status === 'active' ? 'inactive' : 'active' }, scope).then(() => load(true)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.')); } },
+          );
+        }
+        return items.length ? items : undefined;
+      })()}
+    >
+      {entityDetail ? (
+        <View style={{ paddingBottom: 24 }}>
+          {entityDetail.kind === 'course' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin khóa học" />
+              <Detail label="Mã khóa học" value={entityDetail.item.code || '—'} />
+              <Detail label="Tên khóa học" value={entityDetail.item.title || '—'} />
+              <Detail label="Danh mục" value={entityDetail.item.category || '—'} />
+              <Detail label="Thời lượng" value={entityDetail.item.duration || '—'} />
+              <Detail label="Học phí" value={entityDetail.item.fee ? money(String(entityDetail.item.fee).replace(/\D/g, '')) : 'Miễn phí'} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status || 'Hoạt động'} />
+              </View>
+            </>
+          ) : entityDetail.kind === 'exam' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin kỳ thi" />
+              <Detail label="Tên kỳ thi" value={entityDetail.item.name || '—'} />
+              <Detail label="Lớp học" value={entityDetail.item.batchCode || 'Chưa gắn lớp'} />
+              <Detail label="Ngày thi" value={entityDetail.item.officialDate || entityDetail.item.tentativeDate || '—'} />
+              <Detail label="Địa điểm" value={entityDetail.item.location || '—'} />
+              <Detail label="Thí sinh" value={`${entityDetail.item.studentCount || 0} thí sinh`} />
+              <Detail label="Thang điểm" value={`${entityDetail.item.passScore ?? '—'} / ${entityDetail.item.maxScore || 100}`} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status || 'Sắp diễn ra'} />
+              </View>
+              {canManage ? (
+                <>
+                  <HrFormSectionTitle title="Tác vụ kỳ thi" style={{ marginTop: 18 }} />
+                  <View style={styles.twoColumns}>
+                    <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); void openExamAssignment(target); }} style={[styles.saveButton, { flex: 1, gap: 6 }]}>
+                      <UsersRound size={14} color={colors.white} />
+                      <Text style={styles.saveText}>Xếp thí sinh</Text>
+                    </Pressable>
+                    <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); openExamScores(target); }} style={[styles.secondaryWide, { flex: 1, marginVertical: 0 }]}>
+                      <ClipboardCheck size={14} color={colors.primary} />
+                      <Text style={styles.secondaryWideText}>Nhập điểm</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : null}
+            </>
+          ) : entityDetail.kind === 'payment' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin giao dịch" />
+              <Detail label="Học viên" value={entityDetail.item.studentName || students.find((student) => student.id === entityDetail.item.studentId)?.fullName || 'Học viên'} />
+              <Detail label="Số tiền" value={money(entityDetail.item.amount)} />
+              <Detail label="Ngày thu" value={entityDetail.item.date || entityDetail.item.paidOn || '—'} />
+              <Detail label="Phương thức" value={entityDetail.item.method || '—'} />
+              {entityDetail.item.note ? <Detail label="Ghi chú" value={entityDetail.item.note} /> : null}
+            </>
+          ) : entityDetail.kind === 'notification' ? (
+            <>
+              <HrFormSectionTitle title="Thông tin thông báo" />
+              <Detail label="Tiêu đề" value={entityDetail.item.title || '—'} />
+              <Detail label="Nhóm nhận" value={`${entityDetail.item.recipients || '—'} (${entityDetail.item.recipientCount || 0})`} />
+              <Detail label="Ngày gửi" value={entityDetail.item.createdAt ? new Date(entityDetail.item.createdAt).toLocaleDateString('vi-VN') : '—'} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status || '—'} />
+              </View>
+              {entityDetail.item.content ? (
+                <>
+                  <HrFormSectionTitle title="Nội dung" style={{ marginTop: 18 }} />
+                  <Text style={styles.helperText}>{entityDetail.item.content}</Text>
+                </>
+              ) : null}
+              {canManage && entityDetail.item.installmentPlan && entityDetail.item.studentIds?.length ? (
+                <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); markNotificationInstallmentPaid(target); }} style={[styles.saveButton, { marginTop: 16, gap: 6 }]}>
+                  <Check size={15} color={colors.white} />
+                  <Text style={styles.saveText}>Đánh dấu đã thu học phí</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : entityDetail.kind === 'resource' ? (
+            <>
+              <HrFormSectionTitle title={area === 'classrooms' ? 'Thông tin phòng học' : 'Thông tin thiết bị'} />
+              <Detail label="Tên" value={entityDetail.item.name || '—'} />
+              <Detail label="Mã định danh" value={entityDetail.item.identifier || '—'} />
+              <Detail label="Phân loại" value={entityDetail.item.type || '—'} />
+              <Detail label="Sức chứa / SL" value={String(entityDetail.item.capacity ?? '—')} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={resourceStatusLabel(entityDetail.item.status)} />
+              </View>
+              <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); setBookingResource(target); setDraft((current) => ({ ...current, purpose: '', by: user?.displayName || '', bookingDate: today(), startTime: '09:00', endTime: '10:00' })); }} style={[styles.saveButton, { marginTop: 14, gap: 6 }]}>
+                <CalendarDays size={15} color={colors.white} />
+                <Text style={styles.saveText}>Đặt lịch sử dụng</Text>
+              </Pressable>
+              <HrFormSectionTitle title={`Lịch đặt (${entityDetail.item.bookings?.length || 0})`} style={{ marginTop: 18 }} />
+              {(entityDetail.item.bookings || []).map((booking, idx) => (
+                <View key={booking.id || idx} style={styles.installmentRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>{booking.purpose || 'Đặt lịch'}</Text>
+                    <Text style={styles.optionDetail}>{booking.date || '—'} · {booking.startTime || ''}–{booking.endTime || ''}{booking.by ? ` · ${booking.by}` : ''}</Text>
+                  </View>
+                  {canManage && booking.id ? (
+                    <Pressable onPress={() => { const target = entityDetail.item; const bId = booking.id!; setEntityDetail(null); confirmDelete('lịch sử sử dụng', () => deleteResourceBooking(target.id, bId, scope)); }} style={[styles.miniAction, { backgroundColor: '#FEF2F2' }]}>
+                      <X size={13} color="#DC2626" />
+                      <Text style={[styles.miniActionText, { color: '#DC2626' }]}>Hủy</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+              {!entityDetail.item.bookings?.length ? <Text style={styles.emptyHint}>Chưa có lịch sử dụng nào.</Text> : null}
+            </>
+          ) : (
+            <>
+              <HrFormSectionTitle title="Thông tin lộ trình" />
+              <Detail label="Mã lộ trình" value={entityDetail.item.code || '—'} />
+              <Detail label="Tên lộ trình" value={entityDetail.item.name || '—'} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Trạng thái</Text>
+                <Badge label={entityDetail.item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng'} />
+              </View>
+              {entityDetail.item.description ? <Detail label="Mô tả" value={entityDetail.item.description} /> : null}
+              <HrFormSectionTitle title={`Các chặng khóa học (${(entityDetail.item.steps || []).length})`} style={{ marginTop: 18 }} />
+              {(entityDetail.item.steps || []).map((step, idx) => {
+                const course = courses.find((c) => c.id === String(step.courseId || ''));
+                return (
+                  <View key={`${step.courseId || idx}`} style={styles.installmentRow}>
+                    <Text style={styles.roadmapStepNumber}>{idx + 1}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.optionTitle}>{course ? `${course.code} · ${course.title}` : String(step.courseId || 'Chặng khóa học')}</Text>
+                      {course?.duration ? <Text style={styles.optionDetail}>{course.duration}</Text> : null}
+                    </View>
+                  </View>
+                );
+              })}
+              {!(entityDetail.item.steps || []).length ? <Text style={styles.emptyHint}>Chưa có chặng khóa học nào.</Text> : null}
+            </>
+          )}
+        </View>
+      ) : null}
     </FullScreenFormModal>
 
     <FullScreenFormModal
@@ -1297,11 +1592,13 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       title={manageBatch ? `Danh sách lớp ${manageBatch.code}` : 'Danh sách lớp'}
       onClose={() => setManageBatch(null)}
     >
-      <View style={{ gap: 10 }}>
+      <View style={{ paddingBottom: 20 }}>
         <View style={styles.detailActionRow}>{manageBatch && canManage && actionButton('Điểm danh / QR', ClipboardCheck, () => void openAttendance(manageBatch), 'primary')}</View>
         {batchBusy ? <LoadState title="Đang cập nhật lớp" detail="Đang đồng bộ danh sách học viên…" busy /> : <>
-          <Text style={styles.detailSectionTitle}>Đã xếp lớp ({enrollments.length})</Text>{enrollments.map((enrollment) => { const student = students.find((item) => item.id === enrollment.studentId); return <View key={enrollment.studentId} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student?.fullName || enrollment.studentId}</Text><Text style={styles.optionDetail}>{student?.phone || ''} · {enrollment.status || 'Đang học'}</Text></View>{canManage && student ? <Pressable onPress={() => void updateBatchLearner(manageBatch!, student, true)} style={styles.miniAction}><Trash2 size={13} color="#B42318" /><Text style={[styles.miniActionText, { color: '#B42318' }]}>Gỡ</Text></Pressable> : null}</View>; })}
-          <Text style={[styles.detailSectionTitle, { marginTop: 18 }]}>Thêm học viên</Text>{students.filter((student) => !enrollments.some((entry) => entry.studentId === student.id)).slice(0, 80).map((student) => <Pressable key={student.id} onPress={() => void updateBatchLearner(manageBatch!, student, false)} disabled={!canManage || batchBusy} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student.fullName}</Text><Text style={styles.optionDetail}>{student.phone} · {statusOf(student)}</Text></View><Plus size={16} color={colors.primary} /></Pressable>)}
+          <HrFormSectionTitle title={`Đã xếp lớp (${enrollments.length})`} />
+          {enrollments.map((enrollment) => { const student = students.find((item) => item.id === enrollment.studentId); return <View key={enrollment.studentId} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student?.fullName || enrollment.studentId}</Text><Text style={styles.optionDetail}>{student?.phone || ''} · {enrollment.status || 'Đang học'}</Text></View>{canManage && student ? <Pressable onPress={() => void updateBatchLearner(manageBatch!, student, true)} style={[styles.miniAction, { backgroundColor: '#FEF2F2' }]}><Trash2 size={13} color="#DC2626" /><Text style={[styles.miniActionText, { color: '#DC2626' }]}>Gỡ</Text></Pressable> : null}</View>; })}
+          <HrFormSectionTitle title="Thêm học viên" style={{ marginTop: 18 }} />
+          {students.filter((student) => !enrollments.some((entry) => entry.studentId === student.id)).slice(0, 80).map((student) => <Pressable key={student.id} onPress={() => void updateBatchLearner(manageBatch!, student, false)} disabled={!canManage || batchBusy} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student.fullName}</Text><Text style={styles.optionDetail}>{student.phone} · {statusOf(student)}</Text></View><Plus size={16} color={colors.primary} /></Pressable>)}
         </>}
       </View>
     </FullScreenFormModal>
@@ -1309,20 +1606,20 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
     <FullScreenFormModal
       visible={Boolean(attendanceBatch)}
       title={attendanceBatch ? `Điểm danh · ${attendanceBatch.code}` : 'Điểm danh lớp'}
+      cancelLabel="Hủy"
+      saveLabel="Lưu"
+      saving={batchBusy}
+      onSave={() => void saveAttendance()}
       onClose={() => setAttendanceBatch(null)}
     >
-      <View style={{ gap: 10 }}>
-        <DateTimeField label="Ngày điểm danh" mode="date" value={attendanceDate} onChange={(value) => void changeAttendanceDate(value)} />
-        <View style={[styles.twoColumns, { marginTop: 4, marginBottom: 4 }]}>
-          <Pressable disabled={qrCreating} onPress={() => attendanceBatch && void startQrAttendance(attendanceBatch)} style={[styles.saveButton, { flex: 1, gap: 6 }, qrCreating && styles.disabled]}>
-            {qrCreating ? <ActivityIndicator color={colors.white} size="small" /> : <QrCode size={14} color={colors.white} />}
-            <Text style={styles.saveText}>{qrCreating ? 'Đang tạo QR…' : qrSession ? 'Tạo lại QR' : 'Tạo QR'}</Text>
-          </Pressable>
-          <Pressable disabled={batchBusy} onPress={() => void saveAttendance()} style={[styles.secondaryWide, { flex: 1, marginVertical: 0 }, batchBusy && styles.disabled]}>
-            {batchBusy ? <ActivityIndicator color={colors.primary} size="small" /> : <Check size={14} color={colors.primary} />}
-            <Text style={styles.secondaryWideText}>Lưu điểm danh</Text>
-          </Pressable>
+      <View style={{ paddingBottom: 20 }}>
+        <View style={styles.hrFormRow}>
+          <DateTimeField label="Ngày điểm danh" mode="date" value={attendanceDate} onChange={(value) => void changeAttendanceDate(value)} />
         </View>
+        <Pressable disabled={qrCreating} onPress={() => attendanceBatch && void startQrAttendance(attendanceBatch)} style={[styles.secondaryWide, { marginTop: 12 }, qrCreating && styles.disabled]}>
+          {qrCreating ? <ActivityIndicator color={colors.primary} size="small" /> : <QrCode size={14} color={colors.primary} />}
+          <Text style={styles.secondaryWideText}>{qrCreating ? 'Đang tạo QR…' : qrSession ? 'Tạo lại mã QR điểm danh' : 'Tạo mã QR điểm danh'}</Text>
+        </Pressable>
         {qrSession ? (
           <View style={styles.qrPanel}>
             <QRCode value={qrSession.url} size={172} backgroundColor={colors.white} color={colors.ink} />
@@ -1333,14 +1630,14 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
                 <Share2 size={14} color={colors.primary} />
                 <Text style={styles.secondaryWideText}>Chia sẻ link</Text>
               </Pressable>
-              <Pressable onPress={() => void closeStudentQrSession(qrSession.sessionId, scope).then(() => setQrSession(null)).catch((cause) => Alert.alert('Không đóng được', cause instanceof Error ? cause.message : 'Lỗi đóng phiên.'))} style={[styles.cancelButton, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#FFF1F0' }]}>
-                <X size={14} color="#B42318" />
-                <Text style={[styles.cancelText, { color: '#B42318' }]}>Đóng phiên</Text>
+              <Pressable onPress={() => void closeStudentQrSession(qrSession.sessionId, scope).then(() => setQrSession(null)).catch((cause) => Alert.alert('Không đóng được', cause instanceof Error ? cause.message : 'Lỗi đóng phiên.'))} style={[styles.cancelButton, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#FEF2F2' }]}>
+                <X size={14} color="#DC2626" />
+                <Text style={[styles.cancelText, { color: '#DC2626' }]}>Đóng phiên</Text>
               </Pressable>
             </View>
           </View>
         ) : null}
-        <Text style={[styles.detailSectionTitle, { marginTop: 8 }]}>Danh sách học viên ({attendanceLearners.length})</Text>
+        <HrFormSectionTitle title={`Danh sách học viên (${attendanceLearners.length})`} style={{ marginTop: 14 }} />
         {attendanceLearners.length === 0 ? <Text style={styles.emptyHint}>Chưa có học viên nào trong lớp này.</Text> : null}
         {attendanceLearners.map((enrollment) => { const studentId = enrollment.studentId; const student = students.find((item) => item.id === studentId); if (!student) return null; const state = attendanceDraft[studentId]; const label = state ? attendanceStatusLabel(state) : 'Chưa điểm danh'; return <Pressable key={studentId} onPress={() => setAttendanceDraft((current) => ({ ...current, [studentId]: nextAttendanceStatus(current[studentId]) }))} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student.fullName}</Text><Text style={styles.optionDetail}>{student.phone}</Text></View><Badge label={label} /></Pressable>; })}
       </View>
@@ -1349,28 +1646,81 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
     <FullScreenFormModal
       visible={Boolean(qualityDetail)}
       title={qualityDetail ? `Đánh giá · ${qualityDetail.studentName}` : 'Đánh giá học viên'}
+      cancelLabel="Hủy"
+      saveLabel="Lưu"
+      saving={savingAssessment}
+      onSave={!qualityDetailLoading ? () => void saveAssessment() : undefined}
       onClose={() => { setQualityDetail(null); setQualityDetailData(null); }}
-      footer={!qualityDetailLoading ? <Pressable onPress={() => void saveAssessment()} disabled={savingAssessment} style={[styles.saveButton, savingAssessment && styles.disabled]}>{savingAssessment ? <ActivityIndicator size="small" color={colors.white} /> : <Text style={styles.saveText}>Lưu nhận xét</Text>}</Pressable> : undefined}
     >
-      {qualityDetailLoading ? <LoadState title="Đang tải tiến trình học tập" detail="Đang lấy mini test, bài tập và kết quả thi…" busy /> : <View style={{ gap: 10 }}><View style={styles.detailGrid}><Detail label="Lớp / khóa" value={`${qualityDetail?.batchCode || ''} · ${qualityDetail?.courseTitle || ''}`} /><Detail label="Chuyên cần" value={`${qualityDetail?.attendance.attended || 0}/${qualityDetail?.attendance.total || 0} · ${qualityDetail?.attendance.rate ?? '—'}%`} /><Detail label="Bài tập" value={`${qualityDetail?.assignments.completed || 0}/${qualityDetail?.assignments.total || 0}`} /><Detail label="Cảnh báo" value={qualityDetail?.warningLevel || '—'} /></View><Field label="Thái độ học viên" value={draft.attitudeNote} onChangeText={(value) => setDraft((current) => ({ ...current, attitudeNote: value }))} multiline /><Field label="Nhận xét giáo viên" value={draft.teacherAssessment} onChangeText={(value) => setDraft((current) => ({ ...current, teacherAssessment: value }))} multiline /><Text style={styles.detailSectionTitle}>Thêm mini test</Text><Field label="Tên bài kiểm tra" value={draft.miniTestTitle} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestTitle: value }))} /><View style={styles.twoColumns}><Field label="Điểm" value={draft.miniTestScore} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestScore: value }))} keyboardType="decimal-pad" /><Field label="Thang điểm" value={draft.miniTestMax} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestMax: value }))} keyboardType="decimal-pad" /></View><DateTimeField label="Ngày kiểm tra" mode="date" value={draft.miniTestDate} onChange={(value) => setDraft((current) => ({ ...current, miniTestDate: value }))} /><Field label="Nhận xét" value={draft.miniTestNote} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestNote: value }))} /><Pressable onPress={() => void saveMiniTest()} disabled={saving} style={styles.secondaryWide}><Plus size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Lưu điểm mini test</Text></Pressable><Text style={styles.detailSectionTitle}>Lịch sử mini test</Text>{qualityDetailData?.miniTests.map((item) => <View key={item.id} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.title} · {item.score == null ? 'Chưa chấm' : `${item.score}/${item.maxScore}`}</Text><Text style={styles.optionDetail}>{item.date}{item.note ? ` · ${item.note}` : ''}</Text></View><Pressable onPress={() => confirmDeleteMiniTest(item)}><Trash2 size={15} color="#B42318" /></Pressable></View>)}{!qualityDetailData?.miniTests.length ? <Text style={styles.emptyHint}>Chưa có mini test.</Text> : null}<Text style={styles.detailSectionTitle}>Bài tập đã giao</Text>{qualityDetailData?.assignments.items.map((item) => <View key={item.id} style={styles.progressionCard}><View style={styles.cardHead}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.title}</Text><Text style={styles.optionDetail}>{item.status === 'not_submitted' ? 'Chưa nộp' : item.status === 'graded' ? 'Đã chấm' : item.status === 'late' ? 'Nộp muộn' : 'Đã nộp'} · {item.score == null ? `Thang điểm ${item.maxScore}` : `${item.score}/${item.maxScore}`}</Text></View>{item.status !== 'not_submitted' ? <Pressable onPress={() => setAssignmentGrade((current) => current?.id === item.id ? null : { id: item.id, score: item.score == null ? '' : String(item.score), feedback: item.feedback || '' })}><Pencil size={15} color={colors.primary} /></Pressable> : null}</View>{item.feedback ? <Text style={styles.optionDetail}>Nhận xét: {item.feedback}</Text> : null}{assignmentGrade?.id === item.id ? <><View style={styles.twoColumns}><Field label={`Điểm / ${item.maxScore}`} value={assignmentGrade.score} onChangeText={(value) => setAssignmentGrade((current) => current ? { ...current, score: value } : current)} keyboardType="decimal-pad" /><Field label="Phản hồi" value={assignmentGrade.feedback} onChangeText={(value) => setAssignmentGrade((current) => current ? { ...current, feedback: value } : current)} /></View><Pressable onPress={() => void saveAssignmentGrade(item)} disabled={saving} style={styles.secondaryWide}><Check size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Lưu điểm bài tập</Text></Pressable></> : null}</View>)}{!qualityDetailData?.assignments.items.length ? <Text style={styles.emptyHint}>Lớp chưa giao bài tập.</Text> : null}<Text style={styles.detailSectionTitle}>Kết quả thi</Text>{qualityDetailData?.examResults.map((item, index) => <View key={item.id || `${item.name}-${index}`} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.name || 'Kỳ thi'}</Text><Text style={styles.optionDetail}>{item.date || ''} · {item.result?.overall || 'Chưa có kết quả'}</Text></View></View>)}{!qualityDetailData?.examResults.length ? <Text style={styles.emptyHint}>Chưa có kết quả thi.</Text> : null}</View>}
+      {qualityDetailLoading ? <LoadState title="Đang tải tiến trình học tập" detail="Đang lấy mini test, bài tập và kết quả thi…" busy /> : <View style={{ paddingBottom: 24 }}>
+        <HrFormSectionTitle title="Tổng quan học tập" />
+        <Detail label="Lớp / khóa" value={`${qualityDetail?.batchCode || ''}${qualityDetail?.courseTitle ? ` · ${qualityDetail.courseTitle}` : ''}`} />
+        <Detail label="Chuyên cần" value={`${qualityDetail?.attendance.attended || 0}/${qualityDetail?.attendance.total || 0} · ${qualityDetail?.attendance.rate ?? '—'}%`} />
+        <Detail label="Bài tập" value={`${qualityDetail?.assignments.completed || 0}/${qualityDetail?.assignments.total || 0}`} />
+        <View style={styles.detailRow}>
+          <Text style={styles.detailLabel}>Cảnh báo</Text>
+          <Badge label={warningLevelLabel(qualityDetail?.warningLevel)} />
+        </View>
+
+        <HrFormSectionTitle title="Đánh giá & nhận xét" style={{ marginTop: 18 }} />
+        <Field label="Thái độ học viên" value={draft.attitudeNote} onChangeText={(value) => setDraft((current) => ({ ...current, attitudeNote: value }))} placeholder="Nhập thái độ học tập..." multiline />
+        <Field label="Nhận xét giáo viên" value={draft.teacherAssessment} onChangeText={(value) => setDraft((current) => ({ ...current, teacherAssessment: value }))} placeholder="Nhập nhận xét của giáo viên..." multiline />
+
+        <HrFormSectionTitle title="Thêm mini test" style={{ marginTop: 18 }} />
+        <Field label="Tên bài kiểm tra" value={draft.miniTestTitle} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestTitle: value }))} placeholder="Ví dụ: Mini test 1" />
+        <View style={styles.twoColumns}>
+          <View style={{ flex: 1 }}>
+            <Field label="Điểm" value={draft.miniTestScore} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestScore: value }))} placeholder="0" keyboardType="decimal-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label="Thang điểm" value={draft.miniTestMax} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestMax: value }))} placeholder="10" keyboardType="decimal-pad" />
+          </View>
+        </View>
+        <View style={styles.hrFormRow}>
+          <DateTimeField label="Ngày kiểm tra" mode="date" value={draft.miniTestDate} onChange={(value) => setDraft((current) => ({ ...current, miniTestDate: value }))} />
+        </View>
+        <Field label="Nhận xét" value={draft.miniTestNote} onChangeText={(value) => setDraft((current) => ({ ...current, miniTestNote: value }))} placeholder="Ghi chú thêm (không bắt buộc)..." />
+        <Pressable onPress={() => void saveMiniTest()} disabled={saving} style={[styles.secondaryWide, { marginTop: 10 }]}>
+          <Plus size={14} color={colors.primary} />
+          <Text style={styles.secondaryWideText}>Lưu điểm mini test</Text>
+        </Pressable>
+
+        <HrFormSectionTitle title="Lịch sử mini test" style={{ marginTop: 18 }} />
+        {qualityDetailData?.miniTests.map((item) => <View key={item.id} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.title} · {item.score == null ? 'Chưa chấm' : `${item.score}/${item.maxScore}`}</Text><Text style={styles.optionDetail}>{item.date}{item.note ? ` · ${item.note}` : ''}</Text></View><Pressable onPress={() => confirmDeleteMiniTest(item)} hitSlop={6}><Trash2 size={15} color="#DC2626" /></Pressable></View>)}
+        {!qualityDetailData?.miniTests.length ? <Text style={styles.emptyHint}>Chưa có mini test.</Text> : null}
+
+        <HrFormSectionTitle title="Bài tập đã giao" style={{ marginTop: 18 }} />
+        {qualityDetailData?.assignments.items.map((item) => <View key={item.id} style={[styles.progressionCard, { marginBottom: 8 }]}><View style={styles.cardHead}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.title}</Text><Text style={styles.optionDetail}>{item.status === 'not_submitted' ? 'Chưa nộp' : item.status === 'graded' ? 'Đã chấm' : item.status === 'late' ? 'Nộp muộn' : 'Đã nộp'} · {item.score == null ? `Thang điểm ${item.maxScore}` : `${item.score}/${item.maxScore}`}</Text></View>{item.status !== 'not_submitted' ? <Pressable onPress={() => setAssignmentGrade((current) => current?.id === item.id ? null : { id: item.id, score: item.score == null ? '' : String(item.score), feedback: item.feedback || '' })} hitSlop={6}><Pencil size={15} color={colors.primary} /></Pressable> : null}</View>{item.feedback ? <Text style={styles.optionDetail}>Nhận xét: {item.feedback}</Text> : null}{assignmentGrade?.id === item.id ? <><View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label={`Điểm / ${item.maxScore}`} value={assignmentGrade.score} onChangeText={(value) => setAssignmentGrade((current) => current ? { ...current, score: value } : current)} placeholder="0" keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Phản hồi" value={assignmentGrade.feedback} onChangeText={(value) => setAssignmentGrade((current) => current ? { ...current, feedback: value } : current)} placeholder="Nhận xét..." /></View></View><Pressable onPress={() => void saveAssignmentGrade(item)} disabled={saving} style={styles.secondaryWide}><Check size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Lưu điểm bài tập</Text></Pressable></> : null}</View>)}
+        {!qualityDetailData?.assignments.items.length ? <Text style={styles.emptyHint}>Lớp chưa giao bài tập.</Text> : null}
+
+        <HrFormSectionTitle title="Kết quả thi" style={{ marginTop: 18 }} />
+        {qualityDetailData?.examResults.map((item, index) => <View key={item.id || `${item.name}-${index}`} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.name || 'Kỳ thi'}</Text><Text style={styles.optionDetail}>{item.date || ''} · {item.result?.overall || 'Chưa có kết quả'}</Text></View></View>)}
+        {!qualityDetailData?.examResults.length ? <Text style={styles.emptyHint}>Chưa có kết quả thi.</Text> : null}
+      </View>}
     </FullScreenFormModal>
 
     <FullScreenFormModal
       visible={Boolean(scoreDialog)}
       title={`Điểm thi · ${scoreDialog?.exam.name || ''}`}
+      cancelLabel="Hủy"
+      saveLabel="Lưu"
+      saving={saving}
+      onSave={() => void saveExamScores()}
       onClose={() => setScoreDialog(null)}
-      footer={<Pressable onPress={() => void saveExamScores()} disabled={saving} style={[styles.saveButton, saving && styles.disabled]}><Text style={styles.saveText}>Lưu điểm thi</Text></Pressable>}
     >
-      <View style={{ gap: 10 }}>{scoreDialog?.students.map((student) => { const existing = scoreDialog.exam.results?.find((item) => item.studentId === student.id); const score = scoreValues[student.id] || ''; const outcome = existing?.outcome || existing?.overallResult || (existing?.score == null ? 'Chưa có' : existing.score >= (scoreDialog.exam.passScore ?? Math.ceil((scoreDialog.exam.maxScore || 100) / 2)) ? 'Đậu' : 'Trượt'); return <View key={student.id} style={styles.progressionCard}><View style={styles.cardHead}><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{student.fullName}</Text><Text style={styles.cardMeta}>{student.phone} · Kết quả: {outcome}</Text></View><Pressable onPress={() => confirmUnassignExamStudent(scoreDialog.exam, student)}><Trash2 size={16} color="#B42318" /></Pressable></View><View style={styles.row}><Text style={styles.fieldLabel}>Điểm (tối đa {scoreDialog.exam.maxScore || 100})</Text><TextInput value={score} onChangeText={(value) => setScoreValues((current) => ({ ...current, [student.id]: value }))} keyboardType="decimal-pad" placeholder="Chưa nhập" placeholderTextColor={colors.muted} style={[styles.input, { flex: 1 }]} /></View><View style={styles.filters}>{(['Đậu', 'Trượt', 'Chưa có'] as const).map((value) => <Pressable key={value} onPress={() => void updateExamOutcome(scoreDialog.exam, student, value)} style={[styles.filterChip, outcome === value && styles.filterChipSelected]}><Text style={[styles.filterChipText, outcome === value && styles.filterChipTextSelected]}>{value}</Text></Pressable>)}</View></View>; })}</View>
+      <View style={{ gap: 10, paddingBottom: 20 }}>{scoreDialog?.students.map((student) => { const existing = scoreDialog.exam.results?.find((item) => item.studentId === student.id); const score = scoreValues[student.id] || ''; const outcome = existing?.outcome || existing?.overallResult || (existing?.score == null ? 'Chưa có' : existing.score >= (scoreDialog.exam.passScore ?? Math.ceil((scoreDialog.exam.maxScore || 100) / 2)) ? 'Đậu' : 'Trượt'); return <View key={student.id} style={styles.progressionCard}><View style={styles.cardHead}><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{student.fullName}</Text><Text style={styles.cardMeta}>{student.phone} · Kết quả: {outcome}</Text></View><Pressable onPress={() => confirmUnassignExamStudent(scoreDialog.exam, student)} hitSlop={6}><Trash2 size={16} color="#DC2626" /></Pressable></View><View style={styles.row}><Text style={[styles.fieldLabel, { marginBottom: 0 }]}>Điểm (tối đa {scoreDialog.exam.maxScore || 100})</Text><TextInput value={score} onChangeText={(value) => setScoreValues((current) => ({ ...current, [student.id]: value }))} keyboardType="decimal-pad" placeholder="Chưa nhập" placeholderTextColor="#94A3B8" style={[styles.boxedInput, { flex: 1 }]} /></View><View style={styles.filters}>{(['Đậu', 'Trượt', 'Chưa có'] as const).map((value) => <Pressable key={value} onPress={() => void updateExamOutcome(scoreDialog.exam, student, value)} style={[styles.filterChip, outcome === value && styles.filterChipSelected]}><Text style={[styles.filterChipText, outcome === value && styles.filterChipTextSelected]}>{value}</Text></Pressable>)}</View></View>; })}</View>
     </FullScreenFormModal>
 
     <FullScreenFormModal
       visible={Boolean(assignmentDraft)}
       title="Xếp học viên dự thi"
+      cancelLabel="Hủy"
+      saveLabel={assignmentDraft?.selected.length ? `Thêm (${assignmentDraft.selected.length})` : 'Thêm'}
+      saving={saving}
+      onSave={() => void saveExamAssignment()}
       onClose={() => setAssignmentDraft(null)}
-      footer={<Pressable onPress={() => void saveExamAssignment()} disabled={saving} style={styles.saveButton}><Text style={styles.saveText}>Thêm {assignmentDraft?.selected.length || 0} học viên</Text></Pressable>}
     >
-      <View style={{ gap: 8 }}>{assignmentDraft?.candidates.map((student) => { const selected = assignmentDraft.selected.includes(student.id); return <Pressable key={student.id} onPress={() => setAssignmentDraft((current) => current ? { ...current, selected: selected ? current.selected.filter((id) => id !== student.id) : [...current.selected, student.id] } : current)} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student.fullName}</Text><Text style={styles.optionDetail}>{student.phone}</Text></View><View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected ? <Check size={13} color={colors.white} /> : null}</View></Pressable> })}{assignmentDraft?.candidates.length === 0 ? <Text style={styles.emptyHint}>Không có học viên đủ điều kiện dự thi.</Text> : null}</View>
+      <View style={{ paddingBottom: 20 }}>{assignmentDraft?.candidates.map((student) => { const selected = assignmentDraft.selected.includes(student.id); return <Pressable key={student.id} onPress={() => setAssignmentDraft((current) => current ? { ...current, selected: selected ? current.selected.filter((id) => id !== student.id) : [...current.selected, student.id] } : current)} style={styles.optionRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{student.fullName}</Text><Text style={styles.optionDetail}>{student.phone}</Text></View><View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected ? <Check size={13} color={colors.white} /> : null}</View></Pressable> })}{assignmentDraft?.candidates.length === 0 ? <Text style={styles.emptyHint}>Không có học viên đủ điều kiện dự thi.</Text> : null}</View>
     </FullScreenFormModal>
 
     <FullScreenFormModal
@@ -1378,53 +1728,70 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       title={`Mở lớp theo lộ trình · ${progressionDialog?.batch.code || ''}`}
       onClose={() => setProgressionDialog(null)}
     >
-      <View style={{ gap: 10 }}>
-        <Text style={styles.fieldLabel}>Lộ trình</Text>{progressionDialog?.roadmaps.map((item) => { const id = String(item.id || item._id || ''); return <Pressable key={id} onPress={() => void chooseProgressionRoadmap(id)} style={[styles.optionRow, progressionDialog.roadmapId === id && styles.optionSelected]}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.name || item.code || 'Lộ trình'}</Text><Text style={styles.optionDetail}>{(item.steps || []).map((step) => courses.find((course) => course.id === String(step.courseId || ''))?.title || '').filter(Boolean).join(' → ')}</Text></View>{progressionDialog.roadmapId === id ? <Check size={15} color={colors.primary} /> : null}</Pressable>; })}
+      <View style={{ gap: 10, paddingBottom: 20 }}>
+        <HrFormSectionTitle title="Lộ trình" />
+        {progressionDialog?.roadmaps.map((item) => { const id = String(item.id || item._id || ''); return <Pressable key={id} onPress={() => void chooseProgressionRoadmap(id)} style={[styles.optionRow, progressionDialog.roadmapId === id && styles.optionSelected]}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{item.name || item.code || 'Lộ trình'}</Text><Text style={styles.optionDetail}>{(item.steps || []).map((step) => courses.find((course) => course.id === String(step.courseId || ''))?.title || '').filter(Boolean).join(' → ')}</Text></View>{progressionDialog.roadmapId === id ? <Check size={15} color={colors.primary} /> : null}</Pressable>; })}
         {progressionDialog?.loading ? <LoadState title="Đang tải dữ liệu lộ trình" detail="Đang tổng hợp chuyên cần, bài tập, mini test và kết quả thi…" busy inline /> : null}
-        {progressionDialog?.data?.rows.map((row) => { const choice = progressionDrafts[row.studentId] || { intent: row.intent, teacherNote: row.teacherNote || '' }; return <View key={row.studentId} style={styles.progressionCard}><View style={styles.cardHead}><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{row.studentName}</Text><Text style={styles.cardMeta}>{row.studentPhone}</Text></View><Badge label={row.eligible ? 'Đạt điều kiện' : 'Chưa đạt'} /></View><View style={styles.detailGrid}><Detail label="Chuyên cần" value={`${row.attendanceRate ?? '—'}%`} /><Detail label="Bài tập" value={`${row.assignmentRate ?? '—'}%`} /><Detail label="Mini test" value={`${row.miniTestRate ?? '—'}%`} /><Detail label="Kết quả thi" value={`${row.examRate ?? '—'}%`} /></View>{row.eligibilityReasons?.length ? <Text style={styles.formError}>{row.eligibilityReasons.join(' · ')}</Text> : null}<Text style={styles.fieldLabel}>Quyết định</Text><View style={styles.filters}>{([{ value: 'continue', label: 'Học tiếp' }, { value: 'pending', label: 'Chờ xác nhận' }, { value: 'repeat', label: 'Học lại' }, { value: 'preserve', label: 'Bảo lưu' }, { value: 'stop', label: 'Dừng' }] as Array<{ value: ProgressionIntent; label: string }>).map((option) => <Pressable key={option.value} onPress={() => setProgressionDrafts((current) => ({ ...current, [row.studentId]: { ...choice, intent: option.value } }))} style={[styles.filterChip, choice.intent === option.value && styles.filterChipSelected]}><Text style={[styles.filterChipText, choice.intent === option.value && styles.filterChipTextSelected]}>{option.label}</Text></Pressable>)}</View><TextInput value={choice.teacherNote} onChangeText={(value) => setProgressionDrafts((current) => ({ ...current, [row.studentId]: { ...choice, teacherNote: value } }))} placeholder="Ghi chú điều phối" placeholderTextColor={colors.muted} style={styles.input} /><Pressable onPress={() => void saveProgressionDecision(row.studentId)} disabled={saving} style={styles.secondaryWide}><Check size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Lưu quyết định</Text></Pressable></View>; })}
-        {progressionDialog?.data?.targetStep ? <View style={styles.progressionCard}><Text style={styles.detailSectionTitle}>Chuyển học viên đủ điều kiện sang chặng kế tiếp</Text><Text style={styles.helperText}>Khóa học tiếp theo: {courses.find((item) => item.id === progressionDialog.data?.targetStep?.courseId)?.title || progressionDialog.data.targetStep.courseId}</Text><Pressable onPress={openProgressionClassForm} disabled={!canManage} style={[styles.secondaryWide, !canManage && styles.disabled]}><Plus size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Tạo lớp kế tiếp</Text></Pressable>{batches.filter((item) => item.courseId === progressionDialog.data?.targetStep?.courseId && !['Đã hủy', 'Đã kết thúc'].includes(item.status || '')).map((item) => <Pressable key={item.id} onPress={() => setProgressionDialog((current) => current ? { ...current, targetBatchId: item.id } : current)} style={[styles.optionRow, progressionDialog.targetBatchId === item.id && styles.optionSelected]}><Text style={styles.optionTitle}>{item.code} · {item.startDate || 'Chưa có ngày khai giảng'}</Text>{progressionDialog.targetBatchId === item.id ? <Check size={15} color={colors.primary} /> : null}</Pressable>)}<Pressable onPress={() => void promoteProgressionStudents()} disabled={!canManage || saving || !progressionDialog.targetBatchId} style={[styles.saveButton, (!canManage || saving || !progressionDialog.targetBatchId) && styles.disabled]}><Text style={styles.saveText}>Chuyển học viên đã chọn học tiếp</Text></Pressable></View> : null}
+        {progressionDialog?.data?.rows.map((row) => { const choice = progressionDrafts[row.studentId] || { intent: row.intent, teacherNote: row.teacherNote || '' }; return <View key={row.studentId} style={styles.progressionCard}><View style={styles.cardHead}><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{row.studentName}</Text><Text style={styles.cardMeta}>{row.studentPhone}</Text></View><Badge label={row.eligible ? 'Đạt điều kiện' : 'Chưa đạt'} /></View><View style={styles.detailGrid}><Detail label="Chuyên cần" value={`${row.attendanceRate ?? '—'}%`} /><Detail label="Bài tập" value={`${row.assignmentRate ?? '—'}%`} /><Detail label="Mini test" value={`${row.miniTestRate ?? '—'}%`} /><Detail label="Kết quả thi" value={`${row.examRate ?? '—'}%`} /></View>{row.eligibilityReasons?.length ? <Text style={styles.formError}>{row.eligibilityReasons.join(' · ')}</Text> : null}<Text style={styles.fieldLabel}>Quyết định</Text><View style={styles.filters}>{([{ value: 'continue', label: 'Học tiếp' }, { value: 'pending', label: 'Chờ xác nhận' }, { value: 'repeat', label: 'Học lại' }, { value: 'preserve', label: 'Bảo lưu' }, { value: 'stop', label: 'Dừng' }] as Array<{ value: ProgressionIntent; label: string }>).map((option) => <Pressable key={option.value} onPress={() => setProgressionDrafts((current) => ({ ...current, [row.studentId]: { ...choice, intent: option.value } }))} style={[styles.filterChip, choice.intent === option.value && styles.filterChipSelected]}><Text style={[styles.filterChipText, choice.intent === option.value && styles.filterChipTextSelected]}>{option.label}</Text></Pressable>)}</View><TextInput value={choice.teacherNote} onChangeText={(value) => setProgressionDrafts((current) => ({ ...current, [row.studentId]: { ...choice, teacherNote: value } }))} placeholder="Ghi chú điều phối" placeholderTextColor="#94A3B8" style={styles.boxedInput} /><Pressable onPress={() => void saveProgressionDecision(row.studentId)} disabled={saving} style={styles.secondaryWide}><Check size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Lưu quyết định</Text></Pressable></View>; })}
+        {progressionDialog?.data?.targetStep ? <View style={styles.progressionCard}><HrFormSectionTitle title="Chuyển học viên đủ điều kiện sang chặng kế tiếp" /><Text style={styles.helperText}>Khóa học tiếp theo: {courses.find((item) => item.id === progressionDialog.data?.targetStep?.courseId)?.title || progressionDialog.data.targetStep.courseId}</Text><Pressable onPress={openProgressionClassForm} disabled={!canManage} style={[styles.secondaryWide, !canManage && styles.disabled]}><Plus size={14} color={colors.primary} /><Text style={styles.secondaryWideText}>Tạo lớp kế tiếp</Text></Pressable>{batches.filter((item) => item.courseId === progressionDialog.data?.targetStep?.courseId && !['Đã hủy', 'Đã kết thúc'].includes(item.status || '')).map((item) => <Pressable key={item.id} onPress={() => setProgressionDialog((current) => current ? { ...current, targetBatchId: item.id } : current)} style={[styles.optionRow, progressionDialog.targetBatchId === item.id && styles.optionSelected]}><Text style={styles.optionTitle}>{item.code} · {item.startDate || 'Chưa có ngày khai giảng'}</Text>{progressionDialog.targetBatchId === item.id ? <Check size={15} color={colors.primary} /> : null}</Pressable>)}<Pressable onPress={() => void promoteProgressionStudents()} disabled={!canManage || saving || !progressionDialog.targetBatchId} style={[styles.saveButton, (!canManage || saving || !progressionDialog.targetBatchId) && styles.disabled]}><Text style={styles.saveText}>Chuyển học viên đã chọn học tiếp</Text></Pressable></View> : null}
       </View>
     </FullScreenFormModal>
 
     <FullScreenFormModal
       visible={Boolean(enrollmentAction)}
       title={enrollmentAction?.enrollment.status === 'Bảo lưu' ? 'Cập nhật tình trạng học' : enrollmentAction?.enrollment.status === 'Chờ xếp học lại' ? 'Xếp học viên học lại' : 'Bảo lưu học viên'}
+      cancelLabel="Hủy"
+      saveLabel="Xác nhận"
+      saving={saving}
+      onSave={() => void saveEnrollmentAction()}
       onClose={() => setEnrollmentAction(null)}
-      footer={<Pressable onPress={() => void saveEnrollmentAction()} disabled={saving} style={styles.saveButton}><Text style={styles.saveText}>{enrollmentAction?.enrollment.status === 'Bảo lưu' ? 'Cho học lại' : enrollmentAction?.enrollment.status === 'Chờ xếp học lại' ? 'Xếp vào lớp học lại' : 'Xác nhận bảo lưu'}</Text></Pressable>}
     >
-      <View style={{ gap: 10 }}>
-        <Text style={styles.cardMeta}>{enrollmentAction?.student?.fullName} · {enrollmentAction?.batch.code}</Text>
-        <Field label="Lý do *" value={draft.reason} onChangeText={(value) => setDraft((current) => ({ ...current, reason: value }))} multiline />
-        <DateTimeField label="Ngày dự kiến quay lại" mode="date" value={draft.expectedReturnAt} onChange={(value) => setDraft((current) => ({ ...current, expectedReturnAt: value }))} allowClear />
-        {enrollmentAction?.enrollment.status === 'Chờ xếp học lại' ? <><Text style={styles.fieldLabel}>Lớp học lại *</Text>{batches.filter((item) => item.id !== enrollmentAction.batch.id && item.status !== 'Đã hủy').map((item) => <Pressable key={item.id} onPress={() => setDraft((current) => ({ ...current, targetBatchId: item.id }))} style={[styles.optionRow, draft.targetBatchId === item.id && styles.optionSelected]}><Text style={styles.optionTitle}>{item.code} · {item.courseTitle || item.name || ''}</Text>{draft.targetBatchId === item.id ? <Check size={15} color={colors.primary} /> : null}</Pressable>)}<Field label="Lệ phí học lại (VND)" value={draft.retakeFee} onChangeText={(value) => setDraft((current) => ({ ...current, retakeFee: formatVndInput(value) }))} keyboardType="number-pad" /></> : enrollmentAction?.enrollment.status === 'Bảo lưu' ? <Text style={styles.helperText}>Xác nhận sẽ đưa học viên trở lại trạng thái đang học.</Text> : null}
+      <View style={{ paddingBottom: 20 }}>
+        <View style={styles.detailRow}>
+          <Text style={styles.detailLabel}>Học viên</Text>
+          <Text style={styles.detailValue}>{enrollmentAction?.student?.fullName} · {enrollmentAction?.batch.code}</Text>
+        </View>
+        <Field label="Lý do *" value={draft.reason} onChangeText={(value) => setDraft((current) => ({ ...current, reason: value }))} placeholder="Nhập lý do bảo lưu hoặc điều chỉnh..." multiline />
+        <View style={styles.hrFormRow}>
+          <DateTimeField label="Ngày dự kiến quay lại" mode="date" value={draft.expectedReturnAt} onChange={(value) => setDraft((current) => ({ ...current, expectedReturnAt: value }))} allowClear />
+        </View>
+        {enrollmentAction?.enrollment.status === 'Chờ xếp học lại' ? <><HrFormSectionTitle title="Lớp học lại *" style={{ marginTop: 14 }} />{batches.filter((item) => item.id !== enrollmentAction.batch.id && item.status !== 'Đã hủy').map((item) => <Pressable key={item.id} onPress={() => setDraft((current) => ({ ...current, targetBatchId: item.id }))} style={[styles.optionRow, draft.targetBatchId === item.id && styles.optionSelected]}><Text style={styles.optionTitle}>{item.code} · {item.courseTitle || item.name || ''}</Text>{draft.targetBatchId === item.id ? <Check size={15} color={colors.primary} /> : null}</Pressable>)}<Field label="Lệ phí học lại (VND)" value={draft.retakeFee} onChangeText={(value) => setDraft((current) => ({ ...current, retakeFee: formatVndInput(value) }))} placeholder="0" keyboardType="number-pad" /></> : enrollmentAction?.enrollment.status === 'Bảo lưu' ? <Text style={styles.helperText}>Xác nhận sẽ đưa học viên trở lại trạng thái đang học.</Text> : null}
       </View>
     </FullScreenFormModal>
 
     <FullScreenFormModal
       visible={Boolean(bookingResource)}
       title={`Đặt lịch · ${bookingResource?.name || ''}`}
+      cancelLabel="Hủy"
+      saveLabel="Đặt lịch"
+      saving={saving}
+      onSave={() => void saveBooking()}
       onClose={() => setBookingResource(null)}
-      footer={<Pressable onPress={() => void saveBooking()} disabled={saving} style={styles.saveButton}><Text style={styles.saveText}>Xác nhận đặt lịch</Text></Pressable>}
     >
-      <View style={{ gap: 10 }}>
+      <View style={{ paddingBottom: 16 }}>
         <Field label="Mục đích sử dụng *" value={draft.purpose} onChangeText={(value) => setDraft((current) => ({ ...current, purpose: value }))} />
         <Field label="Người đăng ký *" value={draft.by} onChangeText={(value) => setDraft((current) => ({ ...current, by: value }))} />
-        <DateTimeField label="Ngày sử dụng" mode="date" value={draft.bookingDate} onChange={(value) => setDraft((current) => ({ ...current, bookingDate: value }))} />
-        <View style={styles.twoColumns}><DateTimeField label="Từ" mode="time" value={draft.startTime} onChange={(value) => setDraft((current) => ({ ...current, startTime: value }))} /><DateTimeField label="Đến" mode="time" value={draft.endTime} onChange={(value) => setDraft((current) => ({ ...current, endTime: value }))} /></View>
+        <View style={styles.hrFormRow}>
+          <DateTimeField label="Ngày sử dụng" mode="date" value={draft.bookingDate} onChange={(value) => setDraft((current) => ({ ...current, bookingDate: value }))} />
+        </View>
+        <View style={[styles.twoColumns, styles.hrFormRow]}><DateTimeField label="Từ" mode="time" value={draft.startTime} onChange={(value) => setDraft((current) => ({ ...current, startTime: value }))} /><DateTimeField label="Đến" mode="time" value={draft.endTime} onChange={(value) => setDraft((current) => ({ ...current, endTime: value }))} /></View>
       </View>
     </FullScreenFormModal>
 
     <FullScreenFormModal
       visible={qualityThresholdDialog}
       title="Ngưỡng cảnh báo chất lượng"
+      cancelLabel="Hủy"
+      saveLabel="Lưu"
+      saving={saving}
+      onSave={() => void saveQualityThresholdSettings()}
       onClose={() => setQualityThresholdDialog(false)}
-      footer={<Pressable onPress={() => void saveQualityThresholdSettings()} disabled={saving} style={styles.saveButton}><Text style={styles.saveText}>Lưu ngưỡng</Text></Pressable>}
     >
-      <View style={{ gap: 10 }}>
+      <View style={{ paddingBottom: 16 }}>
         <Text style={styles.helperText}>Đặt tỷ lệ tối thiểu cho chuyên cần, bài tập và mini test. Học viên thấp hơn ngưỡng rủi ro sẽ được đánh dấu để theo dõi.</Text>
-        <View style={styles.twoColumns}><Field label="Rủi ro · chuyên cần (%)" value={String(qualityThresholds.riskAttendance)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, riskAttendance: Number(value) }))} keyboardType="decimal-pad" /><Field label="Theo dõi · chuyên cần (%)" value={String(qualityThresholds.watchAttendance)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, watchAttendance: Number(value) }))} keyboardType="decimal-pad" /></View>
-        <View style={styles.twoColumns}><Field label="Rủi ro · bài tập (%)" value={String(qualityThresholds.riskAssignment)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, riskAssignment: Number(value) }))} keyboardType="decimal-pad" /><Field label="Theo dõi · bài tập (%)" value={String(qualityThresholds.watchAssignment)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, watchAssignment: Number(value) }))} keyboardType="decimal-pad" /></View>
-        <View style={styles.twoColumns}><Field label="Rủi ro · mini test (%)" value={String(qualityThresholds.riskMiniTest)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, riskMiniTest: Number(value) }))} keyboardType="decimal-pad" /><Field label="Theo dõi · mini test (%)" value={String(qualityThresholds.watchMiniTest)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, watchMiniTest: Number(value) }))} keyboardType="decimal-pad" /></View>
+        <View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label="Rủi ro · chuyên cần (%)" value={String(qualityThresholds.riskAttendance)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, riskAttendance: Number(value) }))} keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Theo dõi · chuyên cần (%)" value={String(qualityThresholds.watchAttendance)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, watchAttendance: Number(value) }))} keyboardType="decimal-pad" /></View></View>
+        <View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label="Rủi ro · bài tập (%)" value={String(qualityThresholds.riskAssignment)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, riskAssignment: Number(value) }))} keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Theo dõi · bài tập (%)" value={String(qualityThresholds.watchAssignment)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, watchAssignment: Number(value) }))} keyboardType="decimal-pad" /></View></View>
+        <View style={styles.twoColumns}><View style={{ flex: 1 }}><Field label="Rủi ro · mini test (%)" value={String(qualityThresholds.riskMiniTest)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, riskMiniTest: Number(value) }))} keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Theo dõi · mini test (%)" value={String(qualityThresholds.watchMiniTest)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, watchMiniTest: Number(value) }))} keyboardType="decimal-pad" /></View></View>
         <Field label="Thang điểm mặc định cho bài tập" value={String(qualityThresholds.assignmentMaxScore)} onChangeText={(value) => setQualityThresholds((current) => ({ ...current, assignmentMaxScore: Number(value) }))} keyboardType="decimal-pad" />
       </View>
     </FullScreenFormModal>
@@ -1440,8 +1807,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
             value={newCategoryName}
             onChangeText={setNewCategoryName}
             placeholder={area === 'courses' ? 'Nhập tên danh mục mới...' : `Nhập phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'}...`}
-            placeholderTextColor={colors.muted}
-            style={[styles.input, { flex: 1 }]}
+            placeholderTextColor="#94A3B8"
+            style={[styles.searchBox, { flex: 1, color: '#0F172A', fontSize: 13.5 }]}
             returnKeyType="done"
             onSubmitEditing={() => { void addActiveCategory(); }}
           />
@@ -1513,12 +1880,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
     <Modal visible={filterOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setFilterOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setFilterOpen(false)}>
-        <Pressable style={[styles.sheetModal, { maxHeight: '86%', paddingHorizontal: 0 }]} onPress={() => {}}>
+        <Pressable style={[styles.sheetModal, { maxHeight: '86%', paddingHorizontal: 0, paddingBottom: Math.max(insets.bottom, 14) }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <View style={[styles.sheetHeader, { paddingHorizontal: 18 }]}>
-            <Text style={styles.sheetTitle}>Bộ lọc</Text>
-            <Pressable onPress={() => setFilterOpen(false)} hitSlop={8}><Text style={styles.sheetClose}>Đóng</Text></Pressable>
-          </View>
           <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={styles.filterModalContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {filterOptions(area).length ? <FilterChoice title="Trạng thái" value={statusFilter} options={filterOptions(area)} onChange={setStatusFilter} /> : null}
           {area === 'students' ? <>
@@ -1551,12 +1914,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
     <Modal visible={companyPickerOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setCompanyPickerOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setCompanyPickerOpen(false)}>
-        <Pressable style={styles.sheetModal} onPress={() => {}}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Chọn cơ sở đào tạo</Text>
-            <Pressable onPress={() => setCompanyPickerOpen(false)} hitSlop={8}><Text style={styles.sheetClose}>Đóng</Text></Pressable>
-          </View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
             {companies.map((company) => {
               const selected = company.code === companyCode;
@@ -1577,12 +1936,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
     <Modal visible={branchPickerOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setBranchPickerOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setBranchPickerOpen(false)}>
-        <Pressable style={styles.sheetModal} onPress={() => {}}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Chọn chi nhánh</Text>
-            <Pressable onPress={() => setBranchPickerOpen(false)} hitSlop={8}><Text style={styles.sheetClose}>Đóng</Text></Pressable>
-          </View>
           <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
             {branches.map((branch) => {
               const selected = branch._id === branchId;
@@ -1606,7 +1961,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
 type Lists = { students: StudentRecord[]; courses: CourseRecord[]; batches: BatchRecord[]; allBatches?: BatchRecord[]; exams: ExamRecord[]; quality: QualityRow[]; payments: PaymentRecord[]; notifications: StudentNotification[]; resources: StudentResource[]; roadmaps: RoadmapRecord[]; waitlist: WaitlistRecord[]; enrollments: EnrolledRecord[] };
 type Actions = {
-  canManage: boolean; page: number; pageSize: number; scheduleDate: string; openStudentDetail: (item: StudentRecord) => void; openStudentPayment: (item: StudentRecord) => void; openEdit: (item: StudentRecord | CourseRecord | BatchRecord | ExamRecord | StudentResource | PaymentRecord | RoadmapRecord) => void; updateRoadmap: (id: string, input: Record<string, unknown>) => Promise<unknown>; toggleResourceMaintenance: (item: StudentResource) => void; confirmDelete: (label: string, action: () => Promise<unknown>) => void;
+  canManage: boolean; visibleCount: number; scheduleDate: string; openStudentDetail: (item: StudentRecord) => void; openEntityDetail: (target: EntityDetailTarget) => void; openStudentPayment: (item: StudentRecord) => void; openEdit: (item: StudentRecord | CourseRecord | BatchRecord | ExamRecord | StudentResource | PaymentRecord | RoadmapRecord) => void; updateRoadmap: (id: string, input: Record<string, unknown>) => Promise<unknown>; toggleResourceMaintenance: (item: StudentResource) => void; confirmDelete: (label: string, action: () => Promise<unknown>) => void;
   deleteStudentRecord: (id: string) => Promise<unknown>; deleteCourseRecord: (id: string) => Promise<unknown>; deleteBatchRecord: (id: string) => Promise<unknown>; deleteExamRecord: (id: string) => Promise<unknown>; deleteResourceRecord: (id: string) => Promise<unknown>;
   openBatchDetail: (item: BatchRecord) => void; openBatchManager: (item: BatchRecord) => void; openBatchProgression: (item: BatchRecord) => void; openAttendance: (item: BatchRecord) => void; openBatchHistory: (item: BatchRecord) => void; openBatchAssignments: (item: BatchRecord) => void; setQualityDetail: (item: QualityRow) => void; openExamAssignment: (item: ExamRecord) => void; openExamScores: (item: ExamRecord) => void;
   setEnrollmentAction: (batch: BatchRecord, enrollment: EnrolledRecord, student?: StudentRecord) => void; openBooking: (item: StudentResource) => void;
@@ -1615,7 +1970,7 @@ type Actions = {
 
 function renderArea(area: Area, lists: Lists, actions: Actions) {
   const { canManage } = actions;
-  const pageRows = <T,>(items: T[]) => items.slice((actions.page - 1) * actions.pageSize, actions.page * actions.pageSize);
+  const pageRows = <T,>(items: T[]) => items.slice(0, actions.visibleCount);
   const renderGrouped = (nodes: ReactNode[]) => (nodes.length ? <View style={styles.listGroup}>{nodes}</View> : null);
 
   if (area === 'students') {
@@ -1646,11 +2001,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.category} · ${item.duration}${item.fee ? ` · ${money(String(item.fee).replace(/\D/g, ''))}` : ''}`}
         badge={item.status || 'Hoạt động'}
         details={[]}
-        onPress={canManage ? () => actions.openEdit(item) : undefined}
-        iconActions={canManage ? [
-          { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-          { label: 'Xóa', Icon: Trash2, onPress: () => actions.confirmDelete('khóa học', () => actions.deleteCourseRecord(item.id)), danger: true },
-        ] : []}
+        onPress={() => actions.openEntityDetail({ kind: 'course', item })}
       />
     )))}{empty(lists.courses, 'Chưa có khóa học.')}</View>;
   }
@@ -1697,14 +2048,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.batchCode || 'Chưa có lớp'} · ${item.officialDate || item.tentativeDate || '—'} · ${item.studentCount || 0} TS`}
         badge={item.status}
         details={[]}
-        iconActions={canManage ? [
-          { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-          { label: 'Xóa', Icon: Trash2, onPress: () => actions.confirmDelete('kỳ thi', () => actions.deleteExamRecord(item.id)), danger: true },
-        ] : []}
-        actions={canManage ? [
-          { label: 'Xếp thí sinh', Icon: UsersRound, onPress: () => actions.openExamAssignment(item), primary: true },
-          { label: 'Nhập điểm', Icon: ClipboardCheck, onPress: () => actions.openExamScores(item) },
-        ] : []}
+        onPress={() => actions.openEntityDetail({ kind: 'exam', item })}
       />
     )))}{empty(lists.exams, 'Chưa có kỳ thi.')}</View>;
   }
@@ -1712,7 +2056,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
     const feeStudents = pageRows(lists.students);
     const feePayments = pageRows(lists.payments.slice().sort((a, b) => String(b.paidOn || b.date || '').localeCompare(String(a.paidOn || a.date || ''))));
     return <View style={styles.cardList}>
-      <Text style={styles.detailSectionTitle}>Tình trạng học phí học viên</Text>
+      <HrFormSectionTitle title="Tình trạng học phí học viên" style={{ marginTop: 4 }} />
       {renderGrouped(feeStudents.map((student, idx) => (
         <EntityCard
           key={student.id}
@@ -1723,11 +2067,10 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
           badge={studentDue(student) > 0 ? 'Còn nợ' : studentFee(student) > 0 ? 'Đã hoàn thành' : 'Miễn phí'}
           details={[]}
           onPress={() => actions.openStudentDetail(student)}
-          iconActions={canManage ? [{ label: 'Ghi nhận thu', Icon: Banknote, onPress: () => actions.openStudentPayment(student) }] : []}
         />
       )))}
       {empty(lists.students, 'Chưa có học viên phù hợp với bộ lọc học phí.')}
-      <Text style={[styles.detailSectionTitle, { marginTop: 8 }]}>Giao dịch gần đây</Text>
+      <HrFormSectionTitle title="Giao dịch gần đây" style={{ marginTop: 14 }} />
       {renderGrouped(feePayments.map((item, idx) => (
         <EntityCard
           key={item.id || item._id || idx}
@@ -1735,11 +2078,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
           title={item.studentName || lists.students.find((student) => student.id === item.studentId)?.fullName || 'Học viên'}
           subtitle={`${money(item.amount)} · ${item.date || item.paidOn || '—'} · ${item.method || '—'}`}
           details={[]}
-          onPress={canManage ? () => actions.openEdit(item) : undefined}
-          iconActions={canManage ? [
-            { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-            { label: 'Xóa', Icon: Trash2, onPress: () => actions.deletePayment(item), danger: true },
-          ] : []}
+          onPress={() => actions.openEntityDetail({ kind: 'payment', item })}
         />
       )))}
       {empty(lists.payments, 'Chưa có giao dịch học phí.')}
@@ -1755,8 +2094,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.recipients || '—'} (${item.recipientCount || 0}) · ${item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN') : '—'}`}
         badge={item.status || '—'}
         details={[]}
-        iconActions={canManage ? [{ label: 'Xóa lịch sử', Icon: Trash2, onPress: () => actions.deleteNotification(item), danger: true }] : []}
-        actions={canManage && item.installmentPlan && item.studentIds?.length ? [{ label: 'Đánh dấu đã thu', Icon: Check, onPress: () => actions.markNotificationInstallmentPaid(item), primary: true }] : []}
+        onPress={() => actions.openEntityDetail({ kind: 'notification', item })}
       />
     )))}{empty(lists.notifications, 'Chưa có lịch sử gửi thông báo.')}</View>;
   }
@@ -1770,15 +2108,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         subtitle={`${item.type} · SC ${item.capacity} · ${item.bookings?.length || 0} lịch đặt`}
         badge={resourceStatusLabel(item.status)}
         details={[]}
-        iconActions={canManage ? [
-          { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-          { label: 'Xóa', Icon: Trash2, onPress: () => actions.confirmDelete(area === 'classrooms' ? 'phòng học' : 'thiết bị', () => actions.deleteResourceRecord(item.id)), danger: true },
-        ] : []}
-        actions={[
-          { label: 'Đặt lịch', Icon: CalendarDays, onPress: () => actions.openBooking(item), primary: true },
-          ...(canManage ? [{ label: item.status === 'MAINTENANCE' ? 'Sẵn sàng' : 'Bảo trì', Icon: RefreshCw, onPress: () => actions.toggleResourceMaintenance(item) }] : []),
-          ...(canManage && item.bookings?.[0]?.id ? [{ label: 'Hủy lịch', Icon: X, onPress: () => actions.cancelBooking(item, item.bookings![0].id!) }] : []),
-        ]}
+        onPress={() => actions.openEntityDetail({ kind: 'resource', item })}
       />
     )))}{empty(lists.resources, area === 'classrooms' ? 'Chưa có phòng học.' : 'Chưa có thiết bị.')}</View>;
   }
@@ -1803,7 +2133,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
   }
   if (area === 'roadmap') {
     return <View style={styles.cardList}>
-      <Text style={styles.detailSectionTitle}>Lộ trình đào tạo</Text>
+      <HrFormSectionTitle title="Lộ trình đào tạo" style={{ marginTop: 4 }} />
       {renderGrouped(lists.roadmaps.map((item, idx) => (
         <EntityCard
           key={String(item.id || item._id || idx)}
@@ -1812,15 +2142,11 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
           subtitle={`${(item.steps || []).length} chặng${item.description ? ` · ${item.description}` : ''}`}
           badge={item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng'}
           details={[]}
-          onPress={canManage ? () => actions.openEdit(item) : undefined}
-          iconActions={canManage ? [
-            { label: 'Sửa', Icon: Pencil, onPress: () => actions.openEdit(item) },
-            { label: item.status === 'active' ? 'Tạm dừng' : 'Kích hoạt', Icon: PauseCircle, onPress: () => { void actions.updateRoadmap(String(item.id || item._id), { status: item.status === 'active' ? 'inactive' : 'active' }).then(() => actions.load(true)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.')); } },
-          ] : []}
+          onPress={() => actions.openEntityDetail({ kind: 'roadmap', item })}
         />
       )))}
       {empty(lists.roadmaps, 'Chưa cấu hình lộ trình đào tạo.')}
-      <Text style={[styles.detailSectionTitle, { marginTop: 8 }]}>Học viên chờ xếp lớp ({lists.waitlist.length})</Text>
+      <HrFormSectionTitle title={`Học viên chờ xếp lớp (${lists.waitlist.length})`} style={{ marginTop: 14 }} />
       {renderGrouped(lists.waitlist.map((item, idx) => (
         <EntityCard
           key={String(item.id || item._id || `${item.studentId}-${idx}`)}
@@ -1835,6 +2161,53 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
     </View>;
   }
   return null;
+}
+
+function statusToneColor(label?: string): string {
+  const value = normalize(label || '');
+  if (!value || value === '—' || value === 'chua danh gia' || value === 'da ket thuc') return '#64748B';
+  if (
+    value.includes('can can thiep') ||
+    value.includes('con no') ||
+    value.includes('no hoc phi') ||
+    value.includes('that bai') ||
+    value.includes('da huy') ||
+    value.includes('bao tri') ||
+    value.includes('nghi hoc') ||
+    value === 'da nghi' ||
+    value === 'vang'
+  ) {
+    return '#DC2626';
+  }
+  if (
+    value.includes('hoat dong') ||
+    value.includes('dang ap dung') ||
+    value.includes('tot nghiep') ||
+    value.includes('da dau') ||
+    value.includes('hoan thanh') ||
+    value.includes('da gui') ||
+    value.includes('san sang') ||
+    value.includes('on dinh') ||
+    value.includes('mien phi') ||
+    value.includes('co mat') ||
+    value.includes('da nop') ||
+    value.includes('da ksk')
+  ) {
+    return '#059669';
+  }
+  if (
+    value.includes('cho') ||
+    value.includes('sap') ||
+    value.includes('theo doi') ||
+    value.includes('bao luu') ||
+    value.includes('thi lai') ||
+    value.includes('di muon') ||
+    value.includes('co phep') ||
+    value.includes('tam dung')
+  ) {
+    return '#D97706';
+  }
+  return colors.primary;
 }
 
 function EntityCard({
@@ -1858,6 +2231,7 @@ function EntityCard({
   onPress?: () => void;
   isFirst?: boolean;
 }) {
+  const badgeColor = badge ? statusToneColor(badge) : '#64748B';
   return (
     <View>
       {!isFirst ? <View style={[styles.listDivider, avatarInitials ? styles.listDividerInset : null]} /> : null}
@@ -1878,6 +2252,12 @@ function EntityCard({
             {details.filter(Boolean).map((line, index) => (
               <Text key={`${line}-${index}`} numberOfLines={2} style={styles.cardDetailLine}>{line}</Text>
             ))}
+            {badge && badge !== '—' ? (
+              <View style={styles.statusInline}>
+                <View style={[styles.statusDot, { backgroundColor: badgeColor }]} />
+                <Text numberOfLines={1} style={[styles.statusInlineText, { color: badgeColor }]}>{badge}</Text>
+              </View>
+            ) : null}
           </View>
           {iconActions.length > 0 ? (
             <View style={styles.inlineIconActions}>
@@ -1890,19 +2270,17 @@ function EntityCard({
                   onPress={(e) => { e.stopPropagation(); action.onPress(); }}
                   style={({ pressed }) => [styles.inlineIconBtn, action.danger && styles.inlineIconBtnDanger, pressed && { opacity: 0.6 }]}
                 >
-                  <action.Icon size={14} color={action.danger ? '#B42318' : colors.primary} />
+                  <action.Icon size={14} color={action.danger ? '#DC2626' : colors.primary} />
                 </Pressable>
               ))}
             </View>
-          ) : onPress && !actions.length ? (
-            <ChevronRight size={16} color="#94A3B8" style={{ alignSelf: 'center' }} />
           ) : null}
         </View>
         {actions.length ? (
-          <View style={[styles.actionRow, avatarInitials ? { marginLeft: 50 } : null]}>
+          <View style={[styles.actionRow, avatarInitials ? { marginLeft: 52 } : null]}>
             {actions.map((action) => (
               <Pressable key={action.label} onPress={action.onPress} style={[styles.actionButton, action.primary && styles.primaryAction]}>
-                <action.Icon size={12} color={action.primary ? colors.white : action.label === 'Xóa' || action.label === 'Xóa lịch sử' ? '#B42318' : colors.primary} />
+                <action.Icon size={12.5} color={action.primary ? colors.white : action.label === 'Xóa' || action.label === 'Xóa lịch sử' ? '#DC2626' : colors.primary} />
                 <Text style={[styles.actionText, action.primary && styles.primaryActionText, (action.label === 'Xóa' || action.label === 'Xóa lịch sử') && styles.dangerActionText]}>{action.label}</Text>
               </Pressable>
             ))}
@@ -1915,12 +2293,15 @@ function EntityCard({
 function FilterChoice({ title, value, options, onChange }: { title: string; value: string; options: PickOption[]; onChange: (value: string) => void }) {
   return <View style={styles.filterGroup}><Text style={styles.detailSectionTitle}>{title}</Text><View style={styles.filterChoiceList}>{options.map((option) => <Pressable key={option.value} onPress={() => onChange(option.value)} style={[styles.filterChoice, value === option.value && styles.filterChoiceActive]}><Text style={[styles.filterChoiceText, value === option.value && styles.filterChoiceTextActive]} numberOfLines={2}>{option.label}</Text>{value === option.value ? <Check size={13} color={colors.white} /> : null}</Pressable>)}</View></View>;
 }
-function Badge({ label }: { label: string }) { return <View style={styles.badge}><Text numberOfLines={1} style={styles.badgeText}>{label}</Text></View>; }
-function Detail({ label, value }: { label: string; value: string }) { return <View style={styles.detailCell}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>; }
+function Badge({ label }: { label: string }) {
+  const tone = statusToneColor(label);
+  return <View style={styles.statusInline}><View style={[styles.statusDot, { backgroundColor: tone }]} /><Text numberOfLines={1} style={[styles.statusInlineText, { color: tone }]}>{label}</Text></View>;
+}
+function Detail({ label, value }: { label: string; value: string }) { return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>; }
 function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) { return <View style={styles.modalHeader}><Text style={styles.modalTitle}>{title}</Text><Pressable onPress={onClose} style={styles.closeButton}><X size={18} color={colors.muted} /></Pressable></View>; }
-function Field({ label, value, onChangeText, multiline, ...props }: { label: string; value: string; onChangeText: (value: string) => void; multiline?: boolean } & Omit<ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'multiline'>) { return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} multiline={multiline} textAlignVertical={multiline ? 'top' : 'center'} placeholderTextColor={colors.muted} style={[styles.input, multiline && styles.multiline]} {...props} /></View>; }
+function Field({ label, value, onChangeText, multiline, ...props }: { label: string; value: string; onChangeText: (value: string) => void; multiline?: boolean } & Omit<ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'multiline'>) { return <View style={styles.hrFormRow}><Text style={styles.fieldLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} multiline={multiline} textAlignVertical={multiline ? 'top' : 'center'} placeholderTextColor="#9CA3AF" style={[styles.input, multiline && styles.multiline]} {...props} /></View>; }
 function LoadState({ title, detail, busy, inline, onRetry }: { title: string; detail: string; busy?: boolean; inline?: boolean; onRetry?: () => void }) { if (busy && !inline) return <CenteredPageLoader />; return <View style={styles.loadState}>{busy ? <BrandLoader size={42} /> : <><Text style={styles.emptyTitle}>{title}</Text><Text style={styles.emptyText}>{detail}</Text>{onRetry ? <Pressable onPress={onRetry} style={styles.retryButton}><Text style={styles.retryText}>Tải lại</Text></Pressable> : null}</>}</View>; }
-function empty<T>(rows: T[], label: string) { return rows.length ? null : <View style={styles.loadState}><Text style={styles.emptyTitle}>{label}</Text></View>; }
+function empty<T>(rows: T[], label: string) { return rows.length ? null : <View style={styles.emptyIllustrationWrap}><IgenStudentEmptyState message={label} /></View>; }
 function placeholderForArea(area: Area) { return ({ students: 'Tìm tên, điện thoại, email hoặc CCCD', courses: 'Tìm mã, tên khóa học hoặc danh mục', batches: 'Tìm mã lớp, khóa học hoặc giảng viên', quality: 'Tìm học viên, lớp hoặc khóa học', exams: 'Tìm tên kỳ thi, lớp hoặc địa điểm', fees: 'Tìm giao dịch học phí', retention: 'Tìm học viên bảo lưu / học lại', roadmap: 'Tìm lộ trình hoặc học viên chờ lớp', notifications: 'Tìm tiêu đề thông báo', classrooms: 'Tìm tên phòng hoặc mã phòng', resources: 'Tìm tên, loại hoặc mã thiết bị' } as const)[area]; }
 function formTitle(area: Area, editing: boolean, paymentEdit: boolean) { if (area === 'notifications') return 'Gửi thông báo qua email'; if (area === 'fees') return paymentEdit ? 'Sửa giao dịch học phí' : 'Ghi nhận thu học phí'; const label = ({ students: 'hồ sơ học viên', courses: 'khóa học', batches: 'lớp học', exams: 'kỳ thi', classrooms: 'phòng học', resources: 'thiết bị', roadmap: 'lộ trình' } as Partial<Record<Area, string>>)[area] || 'thông tin'; return `${editing ? 'Sửa' : 'Thêm'} ${label}`; }
 function filterOptions(area: Area) {
@@ -1936,6 +2317,27 @@ function filterOptions(area: Area) {
   return [];
 }
 function filterLabel(area: Area, value: string) { return filterOptions(area).find((option) => option.value === value)?.label || 'Bộ lọc'; }
+function defaultFilterTriggerLabel(area: Area) {
+  return ({
+    students: 'Tất cả học viên',
+    courses: 'Tất cả khóa học',
+    batches: 'Tất cả lớp học',
+    quality: 'Tất cả mức đánh giá',
+    exams: 'Tất cả kỳ thi',
+    fees: 'Tất cả học phí',
+    retention: 'Tất cả trạng thái',
+    roadmap: 'Tất cả lộ trình',
+    notifications: 'Tất cả thông báo',
+    classrooms: 'Tất cả phòng học',
+    resources: 'Tất cả thiết bị',
+  } as const)[area];
+}
+function warningLevelLabel(level?: string): string {
+  if (level === 'risk') return 'Cần can thiệp';
+  if (level === 'watch') return 'Cần theo dõi';
+  if (level === 'good') return 'Ổn định';
+  return 'Chưa đánh giá';
+}
 function resourceStatusLabel(status: string) { return ({ AVAILABLE: 'Sẵn sàng', OCCUPIED: 'Đang sử dụng', MAINTENANCE: 'Bảo trì' } as Record<string, string>)[status] || status; }
 function classroomScheduleDetails(resource: StudentResource, batches: BatchRecord[], date: string) {
   if (!normalize(resource.type).includes('phong hoc')) return [];
@@ -1964,21 +2366,29 @@ const styles = StyleSheet.create({
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   sheetTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   sheetClose: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  sheetRow: { flexDirection: 'row', alignItems: 'center', padding: 11, borderRadius: 14, gap: 12, marginBottom: 6 },
-  sheetRowActive: { backgroundColor: '#F0F6FF' },
-  sheetRowTitle: { color: '#111827', fontSize: 13.5, fontWeight: '600' },
-  sheetRowSub: { color: '#6B7280', fontSize: 11.5, marginTop: 2 },
-  switcherBarWrap: { marginHorizontal: 14, marginTop: 10, marginBottom: 0 },
-  container: { flex: 1, backgroundColor: PASTEL_BACKDROP_TOP_COLOR },
-  companyScopeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 2 },
-  scopeLabel: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, gap: 12, marginBottom: 4 },
+  sheetRowActive: { backgroundColor: '#F5F9FF' },
+  sheetRowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '500' },
+  sheetRowSub: { color: '#64748B', fontSize: 12, marginTop: 2 },
+  switcherBarWrap: { marginHorizontal: 14, marginTop: 4, marginBottom: 10 },
+  container: { flex: 1, backgroundColor: colors.white },
+  topZoneBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 78, overflow: 'hidden' },
+  companyScopeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 2 },
+  scopeLabel: { color: '#64748B', fontSize: 12, fontWeight: '500' },
   companyScopeButton: { flex: 1, minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCE5F2', borderRadius: 10, backgroundColor: colors.white },
-  companyScopeText: { flex: 1, color: '#111827', fontSize: 13, fontWeight: '600' },
-  content: { flexGrow: 1, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 92 },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  searchBox: { height: 40, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, backgroundColor: colors.white },
-  searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, fontWeight: '400', paddingVertical: 0 },
-  filterButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCE5F2', borderRadius: 10, backgroundColor: colors.white },
+  companyScopeText: { flex: 1, color: '#0F172A', fontSize: 13.5, fontWeight: '600' },
+  content: { flexGrow: 1, paddingHorizontal: 14, paddingTop: 2, paddingBottom: 92, backgroundColor: colors.white },
+  filterTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingTop: 2, paddingBottom: 8, gap: 10 },
+  filterTriggerBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
+  filterTriggerText: { color: '#0F172A', fontSize: 14.5, fontWeight: '500', flexShrink: 1 },
+  filterTriggerTextActive: { color: colors.primary, fontWeight: '600' },
+  topActionLinks: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+  topActionLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingLeft: 4 },
+  topActionLinkText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  searchBox: { height: 40, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, backgroundColor: '#F6F8FC' },
+  searchInput: { flex: 1, minWidth: 0, color: '#0F172A', fontSize: 13.5, fontWeight: '400', paddingVertical: 0 },
+  filterButton: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 10, backgroundColor: '#F6F8FC' },
   filterButtonActive: { borderColor: colors.primary, backgroundColor: '#EFF6FF' },
   filterButtonText: { color: colors.primary, fontSize: 12, fontWeight: '600' },
   addButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 13, borderRadius: 10, backgroundColor: colors.primary },
@@ -1986,39 +2396,43 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 10 },
   filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2', borderRadius: 99, backgroundColor: colors.white },
   filterChipSelected: { borderColor: colors.primary, backgroundColor: colors.primary },
-  filterChipText: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
+  filterChipText: { color: '#64748B', fontSize: 12, fontWeight: '500' },
   filterChipTextSelected: { color: colors.white, fontWeight: '600' },
   cardList: { gap: 8, paddingBottom: 8 },
-  listGroup: { backgroundColor: colors.white, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2', overflow: 'hidden' },
-  listRow: { paddingHorizontal: 13, paddingVertical: 10, backgroundColor: colors.white },
-  listRowPressed: { backgroundColor: '#F5F8FD' },
-  listDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#EEF2F7', marginLeft: 13 },
-  listDividerInset: { marginLeft: 63 },
+  listGroup: { marginHorizontal: -14, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  listRow: { paddingHorizontal: 16, paddingVertical: 13, backgroundColor: colors.white },
+  listRowPressed: { backgroundColor: '#F8FAFC' },
+  listDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#EEF2F7', marginLeft: 16 },
+  listDividerInset: { marginLeft: 68 },
   card: { ...HAIRLINE_CARD, padding: 13 },
   progressionCard: { ...HAIRLINE_CARD, padding: 13, gap: 8 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   titleBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  entityAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#E8F1FC', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  entityAvatarText: { color: colors.primary, fontSize: 13.5, fontWeight: '700', letterSpacing: 0.2 },
-  cardTitle: { color: '#111827', fontSize: 14, fontWeight: '600', lineHeight: 19 },
-  cardMeta: { color: '#6B7280', fontSize: 12, fontWeight: '400', lineHeight: 16.5, marginTop: 1 },
-  cardDetailLine: { color: '#6B7280', fontSize: 11.5, fontWeight: '400', lineHeight: 16, marginTop: 1 },
-  badge: { maxWidth: 116, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: '#EAF2FF', flexShrink: 0 },
-  badgeText: { color: colors.primary, fontSize: 10, fontWeight: '600' },
-  inlineIconActions: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
-  inlineIconBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F3F7FD', alignItems: 'center', justifyContent: 'center' },
-  inlineIconBtnDanger: { backgroundColor: '#FFF1F0' },
+  entityAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EFF6FF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DBEAFE', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 },
+  entityAvatarText: { color: colors.primary, fontSize: 13.5, fontWeight: '600', letterSpacing: 0.2 },
+  cardTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600', lineHeight: 20 },
+  cardMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', lineHeight: 17, marginTop: 2 },
+  cardDetailLine: { color: '#64748B', fontSize: 12, fontWeight: '400', lineHeight: 16.5, marginTop: 2 },
+  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusInlineText: { fontSize: 12, fontWeight: '500' },
+  badge: { maxWidth: 116, paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 99, backgroundColor: '#EFF6FF', flexShrink: 0 },
+  badgeText: { color: colors.primary, fontSize: 10.5, fontWeight: '600' },
+  inlineIconActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, alignSelf: 'center' },
+  inlineIconBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F8FAFC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  inlineIconBtnDanger: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
   cardDetails: { gap: 2, marginTop: 6 },
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 },
-  actionButton: { minHeight: 27, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, borderRadius: 8, backgroundColor: '#F3F7FD' },
-  actionText: { color: colors.primary, fontSize: 11, fontWeight: '600' },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  actionButton: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#EFF6FF' },
+  actionText: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },
   primaryAction: { backgroundColor: colors.primary },
   primaryActionText: { color: colors.white },
-  dangerAction: { backgroundColor: '#FFF1F0' },
-  dangerActionText: { color: '#B42318' },
+  dangerAction: { backgroundColor: '#FEF2F2' },
+  dangerActionText: { color: '#DC2626' },
   fab: { position: 'absolute', right: 18, bottom: 22, width: 54, height: 54, borderRadius: 27, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#1D4ED8', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.28, shadowRadius: 10, elevation: 6 },
   fabPressed: { opacity: 0.88, transform: [{ scale: 0.96 }] },
   emptyState: { flex: 1, minHeight: 270, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 25 },
+  emptyIllustrationWrap: { minHeight: 220, alignItems: 'center', justifyContent: 'center', paddingVertical: 24 },
   loadState: { flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', padding: 22, paddingBottom: 140, gap: 8 },
   emptyTitle: { color: '#111827', fontSize: 14.5, fontWeight: '600', textAlign: 'center' },
   emptyText: { color: '#6B7280', fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
@@ -2032,22 +2446,24 @@ const styles = StyleSheet.create({
   modalTitle: { flex: 1, color: '#111827', fontSize: 15.5, fontWeight: '600' },
   closeButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#F3F6FA' },
   formContent: { padding: 14, gap: 4 },
-  fieldWrap: { marginBottom: 6 },
-  roadmapStepsField: { gap: 8, marginTop: 6, marginBottom: 10 },
+  fieldWrap: { marginBottom: 0 },
+  hrFormRow: { paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  roadmapStepsField: { gap: 8, marginTop: 10, marginBottom: 10 },
   roadmapStepBlock: { ...HAIRLINE_CARD, gap: 8, padding: 12 },
-  roadmapRulePanel: { gap: 6, padding: 10, borderRadius: 10, backgroundColor: '#F6F8FC' },
+  roadmapRulePanel: { gap: 6, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC' },
   roadmapStepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roadmapStepNumber: { width: 24, color: colors.primary, fontSize: 12.5, fontWeight: '700', textAlign: 'center' },
-  removeStepButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#F4C9C5', borderRadius: 10, backgroundColor: '#FFF1F0' },
+  removeStepButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#FECACA', borderRadius: 10, backgroundColor: '#FEF2F2' },
   addStepButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: '#C9D9FF', borderRadius: 10, backgroundColor: '#EFF6FF' },
   addStepText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
   field: { marginBottom: 10 },
-  fieldLabel: { color: '#374151', fontSize: 12.5, fontWeight: '500', marginBottom: 6 },
-  input: { minHeight: 42, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 10, backgroundColor: colors.white, color: '#111827', fontSize: 13.5 },
-  multiline: { minHeight: 88, textAlignVertical: 'top' },
-  selectField: { minHeight: 42, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 10, backgroundColor: colors.white },
-  selectValue: { flex: 1, color: '#111827', fontSize: 13.5 },
-  placeholder: { color: '#94A3B8' },
+  fieldLabel: { color: '#64748B', fontSize: 12, fontWeight: '500', marginBottom: 4 },
+  input: { minHeight: 30, paddingHorizontal: 0, paddingVertical: 4, color: '#0F172A', fontSize: 15, fontWeight: '400' },
+  boxedInput: { minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCE5F2', borderRadius: 10, backgroundColor: '#F8FAFC', color: '#0F172A', fontSize: 14 },
+  multiline: { minHeight: 44, textAlignVertical: 'top' },
+  selectField: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9, paddingVertical: 4 },
+  selectValue: { flex: 1, color: '#0F172A', fontSize: 15 },
+  placeholder: { color: '#9CA3AF' },
   formError: { color: '#B91C1C', fontSize: 12.5, lineHeight: 18, paddingVertical: 6 },
   helperText: { color: '#6B7280', fontSize: 12, lineHeight: 17, paddingHorizontal: 2, paddingVertical: 6 },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E8EDF4', backgroundColor: colors.white },
@@ -2077,15 +2493,16 @@ const styles = StyleSheet.create({
   clearFilterButton: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: '#F1F5F9' },
   clearFilterText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
   detailContent: { padding: 14, paddingBottom: 26 },
-  studentIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
-  studentAvatar: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#1EA7E1' },
-  studentAvatarText: { color: colors.white, fontSize: 16, fontWeight: '500', letterSpacing: 0.2 },
-  detailGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  detailCell: { width: '48%', minHeight: 54, padding: 11, borderRadius: 10, backgroundColor: '#F6F8FC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2' },
-  detailLabel: { color: '#6B7280', fontSize: 11, fontWeight: '400' },
-  detailValue: { color: '#111827', fontSize: 13, fontWeight: '600', marginTop: 4 },
-  detailSection: { ...HAIRLINE_CARD, marginTop: 12, padding: 14 },
-  detailSectionTitle: { color: '#111827', fontSize: 13.5, fontWeight: '600', marginBottom: 8 },
+  studentIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, marginBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  studentAvatar: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: '#EFF6FF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DBEAFE' },
+  studentAvatarText: { color: colors.primary, fontSize: 16, fontWeight: '600', letterSpacing: 0.2 },
+  detailGrid: { gap: 0, marginBottom: 4 },
+  detailRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  detailCell: { width: '48%', minHeight: 54, padding: 11, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2' },
+  detailLabel: { color: '#64748B', fontSize: 13, fontWeight: '400', flexShrink: 0 },
+  detailValue: { color: '#0F172A', fontSize: 13.5, fontWeight: '500', textAlign: 'right', flex: 1 },
+  detailSection: { marginTop: 14 },
+  detailSectionTitle: { color: '#0F172A', fontSize: 13.5, fontWeight: '600', marginBottom: 8 },
   installmentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EEF2F7' },
   miniAction: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: '#EAF2FF' },
   miniActionText: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, FilePlus2, Heart, Link2, Plus, Send, Trash2 } from 'lucide-react-native';
+import { AppSwitch } from '@/components/AppSwitch';
 import { Card } from '@/components/Card';
 import { PopupError } from '@/components/PopupError';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
@@ -114,10 +115,10 @@ export function NotebookPanel() {
     setBusy(true);
     try {
       const content = sourceKind === 'link'
-        ? (await extractAssistantAgentLink(sourceContent.trim())).text
+        ? (await extractAssistantAgentLink(sourceContent.trim(), true)).text
         : sourceContent.trim();
       if (!content.trim()) throw new Error('Không tìm thấy nội dung để thêm vào Notebook.');
-      addSource({ title: sourceTitle.trim(), kind: sourceKind, content: content.slice(0, 10000) });
+      addSource({ title: sourceTitle.trim().slice(0, 300), kind: sourceKind, content });
     } catch (cause) {
       Alert.alert('Không thêm được nguồn', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
     } finally {
@@ -127,12 +128,12 @@ export function NotebookPanel() {
 
   const onAddFile = useCallback(async () => {
     try {
-      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'text/plain', 'text/markdown', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], copyToCacheDirectory: true }));
+      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'text/plain', 'text/csv', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], copyToCacheDirectory: true }));
       if (picked.canceled || !picked.assets[0]) return;
       setBusy(true);
-      const result = await extractAssistantAgentFile(picked.assets[0]);
+      const result = await extractAssistantAgentFile(picked.assets[0], true);
       if (!result.text.trim()) throw new Error('Tệp không có nội dung để phân tích.');
-      addSource({ title: result.fileName, kind: 'file', content: result.text.slice(0, 10000) });
+      addSource({ title: result.fileName, kind: 'file', content: result.text });
     } catch (cause) {
       Alert.alert('Không đọc được tệp', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
     } finally {
@@ -168,7 +169,7 @@ export function NotebookPanel() {
         openingQuestions: [],
         knowledge: sources.map(({ id, title, kind, content, createdAt }) => ({ id, title, kind, content, createdAt })),
       };
-      const reply = await chatWithAssistantAgent(agent, nextMessages);
+      const reply = await chatWithAssistantAgent(agent, nextMessages, true);
       updateNotebook(activeNotebook.id, { messages: [...nextMessages, { role: 'assistant', content: reply }] });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Notebook chưa thể trả lời.');
@@ -226,7 +227,7 @@ export function NotebookPanel() {
       <Text style={styles.sectionTitle}>Nguồn trong sổ ({activeNotebook.sources.length})</Text>
       {activeNotebook.sources.map((source) => (
         <Card key={source.id} style={styles.sourceRow}>
-          <Switch value={source.selected} onValueChange={(selected) => updateNotebook(activeNotebook.id, { sources: activeNotebook.sources.map((item) => item.id === source.id ? { ...item, selected } : item) })} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
+          <AppSwitch value={source.selected} onValueChange={(selected) => updateNotebook(activeNotebook.id, { sources: activeNotebook.sources.map((item) => item.id === source.id ? { ...item, selected } : item) })} />
           <View style={styles.sourceCopy}><Text numberOfLines={1} style={styles.cardTitle}>{source.title}</Text><Text style={styles.muted}>{source.kind === 'file' ? 'Tệp' : source.kind === 'link' ? 'Liên kết' : 'Ghi chú'} · {source.content.length.toLocaleString()} ký tự</Text></View>
           <Pressable accessibilityLabel={`Xóa nguồn ${source.title}`} onPress={() => updateNotebook(activeNotebook.id, { sources: activeNotebook.sources.filter((item) => item.id !== source.id) })}><Trash2 size={15} color="#C74848" /></Pressable>
         </Card>

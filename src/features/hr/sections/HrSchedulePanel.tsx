@@ -1,6 +1,15 @@
 import { PopupError } from '@/components/PopupError';
+import { AppSwitch } from '@/components/AppSwitch';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import {
+  HrFormCustomRow,
+  HrFormInputRow,
+  HrFormSectionTitle,
+  HrFormSelectRow,
+  HrFormSwitchRow,
+} from '@/features/hr/components/HrFormFields';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
   Alert,
@@ -10,7 +19,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -19,16 +27,23 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import {
   CalendarCheck,
   CalendarDays,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
+  MapPin,
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Users,
+  X,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
+import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
+import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { useAuth } from '@/core/auth/AuthProvider';
@@ -38,6 +53,7 @@ import {
   createHrWorkCalendarDay,
   deleteHrCalendarEvent,
   deleteHrWorkCalendarDay,
+  deleteHrWorkShift,
   listHrCalendarEvents,
   listAttendanceRoster,
   listHrEmployeeWorkHours,
@@ -68,7 +84,7 @@ import type {
 import { getTodayKey } from '@/features/overview/overviewPeriod';
 import { colors } from '@/theme/colors';
 
-type ScheduleSubTab = 'attendance' | 'shifts' | 'holidays' | 'hours';
+type ScheduleSubTab = 'attendance' | 'calendar' | 'shifts' | 'holidays' | 'hours';
 
 const DAYS_OF_WEEK = [
   { v: 1, l: 'T2' },
@@ -85,8 +101,15 @@ const EVENT_TYPE_LABELS: Record<HrCalendarEventType, string> = {
   leave: 'Nghỉ phép',
   wfh: 'WFH',
   exception: 'Ngoại lệ',
-  reminder: 'Nhắc nhở',
+  reminder: 'Nhắc hẹn',
 };
+
+type CreateCalendarEventKind = 'event' | 'reminder';
+
+const CREATE_EVENT_TYPES: Array<{ value: CreateCalendarEventKind; label: string }> = [
+  { value: 'event', label: 'Sự kiện' },
+  { value: 'reminder', label: 'Nhắc hẹn' },
+];
 
 const EVENT_TYPE_COLORS: Record<HrCalendarEventType, { dot: string; bg: string; fg: string }> = {
   event: { dot: '#2563EB', bg: '#EFF6FF', fg: '#1D4ED8' },
@@ -174,6 +197,33 @@ function formatViDate(dateKey?: string): string {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateKey;
 }
 
+const VI_WEEKDAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+function formatViWeekdayDate(dateKey?: string): string {
+  if (!dateKey) return '—';
+  const parts = dateKey.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return formatViDate(dateKey);
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return `${VI_WEEKDAYS[d.getDay()]} - ${formatViDate(dateKey)}`;
+}
+
+function cleanCalendarTitle(title?: string): string {
+  const raw = String(title ?? '').trim();
+  if (!raw) return '';
+  const cleaned = raw.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+  return cleaned || raw;
+}
+
+function splitCalendarDescLines(description?: string): string[] {
+  const raw = String(description ?? '').trim();
+  if (!raw) return [];
+  const normalized = raw.replace(/\.?\s*(?=(?:Lý do|Lí do|Đơn đính kèm)\s*:)/gi, '\n');
+  return normalized
+    .split('\n')
+    .map((line) => line.replace(/\.\s*$/, '').trim())
+    .filter(Boolean);
+}
+
 function formatTime(val?: string | null): string {
   if (!val) return '--:--';
   if (/^\d{2}:\d{2}/.test(val)) return val.slice(0, 5);
@@ -195,12 +245,14 @@ export function HrSchedulePanel({
   canManageCalendar: boolean;
   canEditAttendance: boolean;
 }) {
+  const insets = useSafeAreaInsets();
   const [subTab, setSubTab] = useState<ScheduleSubTab>('attendance');
 
   const tabs = useMemo(
     () =>
       [
-        { key: 'attendance' as const, label: 'Chấm công & Lịch', Icon: CalendarCheck, visible: true },
+        { key: 'attendance' as const, label: 'Chấm công', Icon: CalendarCheck, visible: true },
+        { key: 'calendar' as const, label: 'Lịch', Icon: CalendarDays, visible: true },
         { key: 'shifts' as const, label: 'Ca làm việc', Icon: Clock3, visible: canManageTimekeeping },
         { key: 'holidays' as const, label: 'Lịch nghỉ lễ', Icon: CalendarDays, visible: canManageCalendar },
         { key: 'hours' as const, label: 'Giờ làm việc riêng', Icon: Users, visible: canManageTimekeeping },
@@ -209,31 +261,22 @@ export function HrSchedulePanel({
   );
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingBottom: insets.bottom }]}>
       {/* Sub-navigation matching web HrScheduleTab */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.subTabScroll}
-        contentContainerStyle={styles.subTabRow}
-      >
-        {tabs.map(({ key, label, Icon }) => {
-          const active = subTab === key;
-          return (
-            <Pressable
-              key={key}
-              onPress={() => setSubTab(key)}
-              style={[styles.subTabPill, active && styles.subTabPillActive]}
-            >
-              <Icon size={13} color={active ? colors.white : colors.primary} />
-              <Text style={[styles.subTabText, active && styles.subTabTextActive]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <CenteringChipBar
+        items={tabs.map(({ key, label, Icon }) => ({
+          key,
+          label,
+          renderPrefix: (active) => <Icon size={14} color={active ? colors.primary : '#64748B'} />,
+        }))}
+        activeKey={subTab}
+        onSelect={setSubTab}
+      />
 
-      {subTab === 'attendance' ? (
+      <AnimatedFilterContent transitionKey={subTab} style={{ flex: 1 }}>
+      {subTab === 'attendance' || subTab === 'calendar' ? (
         <AttendanceAndCalendarSection
+          mode={subTab === 'calendar' ? 'calendar' : 'monthly'}
           companyCode={companyCode}
           branchId={branchId}
           canEditAttendance={canEditAttendance}
@@ -246,6 +289,7 @@ export function HrSchedulePanel({
       ) : (
         <EmployeeWorkHoursSection branchId={branchId} />
       )}
+      </AnimatedFilterContent>
     </View>
   );
 }
@@ -290,24 +334,25 @@ const DOW_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
 // 1. CHẤM CÔNG & LỊCH LÀM VIỆC
 // =========================================================================
 function AttendanceAndCalendarSection({
+  mode,
   companyCode,
   branchId,
   canEditAttendance,
   canManageCalendar,
 }: {
+  mode: 'monthly' | 'calendar';
   companyCode?: string;
   branchId?: string;
   canEditAttendance: boolean;
   canManageCalendar: boolean;
 }) {
   const { user } = useAuth();
-  const [mode, setMode] = useState<'monthly' | 'calendar'>('monthly');
+  const insets = useSafeAreaInsets();
   const today = useMemo(() => getTodayKey(), []);
   const [monthlyLogs, setMonthlyLogs] = useState<HrAttendanceRecord[]>([]);
   const [monthlyEmployees, setMonthlyEmployees] = useState<HrAttendanceRosterEntry[]>([]);
   const [monthlyDate, setMonthlyDate] = useState(() => new Date());
   const [monthlySearch, setMonthlySearch] = useState('');
-  const [cellMode, setCellMode] = useState<'coeff' | 'hours'>('coeff');
   const [events, setEvents] = useState<HrCalendarEvent[]>([]);
   const [holidays, setHolidays] = useState<HrWorkCalendarDay[]>([]);
   const [loading, setLoading] = useState(true);
@@ -329,7 +374,32 @@ function AttendanceAndCalendarSection({
   const holidaySyncAttempts = useRef(new Set<string>());
   const [pickedDayKey, setPickedDayKey] = useState(today);
   const [calFilterType, setCalFilterType] = useState<'all' | HrCalendarEventType>('all');
-  const [calListScope, setCalListScope] = useState<'day' | 'month'>('month');
+  const [calListScope, setCalListScope] = useState<'day' | 'month'>('day');
+  const [monthPickerTarget, setMonthPickerTarget] = useState<'monthly' | 'calendar' | null>(null);
+  const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
+
+  const openMonthPicker = useCallback(
+    (target: 'monthly' | 'calendar') => {
+      setPickerYear(target === 'monthly' ? histYear : calYear);
+      setMonthPickerTarget(target);
+    },
+    [calYear, histYear],
+  );
+
+  const selectPickedMonth = useCallback(
+    (year: number, monthIndex: number) => {
+      const next = new Date(year, monthIndex, 1);
+      if (monthPickerTarget === 'monthly') {
+        setMonthlyDate(next);
+      } else if (monthPickerTarget === 'calendar') {
+        setCalMonthDate(next);
+        const nextYm = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+        setPickedDayKey(today.startsWith(nextYm) ? today : `${nextYm}-01`);
+      }
+      setMonthPickerTarget(null);
+    },
+    [monthPickerTarget, today],
+  );
 
   const navigateCalMonth = useCallback(
     (delta: number) => {
@@ -344,11 +414,94 @@ function AttendanceAndCalendarSection({
   // Create calendar event modal
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [evTitle, setEvTitle] = useState('');
-  const [evType, setEvType] = useState<HrCalendarEventType>('event');
+  const [evType, setEvType] = useState<CreateCalendarEventKind>('event');
   const [evStart, setEvStart] = useState(today);
   const [evEnd, setEvEnd] = useState(today);
+  const [evIsAllDay, setEvIsAllDay] = useState(false);
+  const [evStartTime, setEvStartTime] = useState('09:00');
+  const [evEndTime, setEvEndTime] = useState('10:00');
+  const [evLocation, setEvLocation] = useState('');
   const [evDesc, setEvDesc] = useState('');
   const [savingEv, setSavingEv] = useState(false);
+  const [activeEventPicker, setActiveEventPicker] = useState<{
+    target: 'startDate' | 'endDate' | 'startTime' | 'endTime';
+    value: Date;
+  } | null>(null);
+
+  const openCreateEventModal = useCallback(
+    (initialDateKey?: string) => {
+      const baseDate = initialDateKey || pickedDayKey || today;
+      setEvTitle('');
+      setEvType('event');
+      setEvStart(baseDate);
+      setEvEnd(baseDate);
+      setEvIsAllDay(false);
+      setEvStartTime('09:00');
+      setEvEndTime('10:00');
+      setEvLocation('');
+      setEvDesc('');
+      setActiveEventPicker(null);
+      setEventModalOpen(true);
+    },
+    [pickedDayKey, today],
+  );
+
+  const applyEventPickerValue = useCallback(
+    (target: 'startDate' | 'endDate' | 'startTime' | 'endTime', selected: Date) => {
+      if (target === 'startDate' || target === 'endDate') {
+        const nextKey = toDateKey(selected);
+        if (target === 'startDate') {
+          setEvStart(nextKey);
+          setEvEnd((prev) => (prev && prev < nextKey ? nextKey : prev || nextKey));
+        } else {
+          setEvEnd(nextKey);
+        }
+        return;
+      }
+      const hhmm = `${String(selected.getHours()).padStart(2, '0')}:${String(selected.getMinutes()).padStart(2, '0')}`;
+      if (target === 'startTime') setEvStartTime(hhmm);
+      else setEvEndTime(hhmm);
+    },
+    [],
+  );
+
+  const openEventPicker = useCallback(
+    (target: 'startDate' | 'endDate' | 'startTime' | 'endTime') => {
+      const isDate = target === 'startDate' || target === 'endDate';
+      let value = new Date();
+      if (isDate) {
+        const raw = target === 'startDate' ? evStart : evEnd;
+        const [y, m, d] = raw.split('-').map(Number);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) value = new Date(y, m - 1, d, 12);
+      } else {
+        const raw = target === 'startTime' ? evStartTime : evEndTime;
+        const [hh, mm] = raw.split(':').map(Number);
+        value.setHours(Number.isFinite(hh) ? hh : 9, Number.isFinite(mm) ? mm : 0, 0, 0);
+      }
+
+      if (Platform.OS !== 'android') {
+        setActiveEventPicker({ target, value });
+        return;
+      }
+
+      DateTimePickerAndroid.open({
+        value,
+        mode: isDate ? 'date' : 'time',
+        display: isDate ? 'calendar' : 'clock',
+        is24Hour: true,
+        onChange: (event, selected) => {
+          if (event.type === 'set' && selected) applyEventPickerValue(target, selected);
+        },
+      });
+    },
+    [applyEventPickerValue, evEnd, evEndTime, evStart, evStartTime],
+  );
+
+  const savePickedEventValue = useCallback(() => {
+    if (!activeEventPicker) return;
+    applyEventPickerValue(activeEventPicker.target, activeEventPicker.value);
+    setActiveEventPicker(null);
+  }, [activeEventPicker, applyEventPickerValue]);
 
   // Edit attendance modal
   const [editingRec, setEditingRec] = useState<HrAttendanceRecord | null>(null);
@@ -387,15 +540,8 @@ function AttendanceAndCalendarSection({
               merged.set(day._id || `${day.date}:${day.source}:${day.name}`, day);
             }
             holList = [...merged.values()];
-            if (!holList.some((day) => day.source === 'system')) {
-              throw new Error(`API đồng bộ không trả về ngày nghỉ lễ hệ thống cho năm ${calYear}.`);
-            }
-          } catch (syncError) {
-            holidaySyncAttempts.current.delete(syncKey);
-            Alert.alert(
-              'Không đồng bộ được lịch nghỉ lễ',
-              syncError instanceof Error ? syncError.message : 'Vui lòng thử lại sau.',
-            );
+          } catch {
+            // Silent background holiday sync failure
           }
         }
 
@@ -499,31 +645,74 @@ function AttendanceAndCalendarSection({
   }, [branchId, editIn, editNote, editOut, editingRec?._id, loadMonthly, savingRec]);
 
   const onCreateEvent = useCallback(async () => {
-    if (!evTitle.trim() || !companyCode || savingEv) {
-      if (!evTitle.trim()) Alert.alert('Thiếu tiêu đề', 'Hãy nhập tiêu đề sự kiện / lịch.');
+    if (!companyCode || savingEv) return;
+    const trimmedTitle = evTitle.trim();
+    if (!trimmedTitle) {
+      Alert.alert('Thiếu tên sự kiện', 'Vui lòng nhập tên sự kiện.');
       return;
     }
+    if (!evStart || !evEnd) {
+      Alert.alert('Thiếu ngày', 'Vui lòng chọn ngày bắt đầu và ngày kết thúc.');
+      return;
+    }
+    if (evEnd < evStart) {
+      Alert.alert('Ngày không hợp lệ', 'Ngày kết thúc không được nhỏ hơn ngày bắt đầu.');
+      return;
+    }
+    if (!evIsAllDay && evStart === evEnd && evStartTime >= evEndTime) {
+      Alert.alert('Giờ không hợp lệ', 'Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+      return;
+    }
+
+    const startIso = new Date(
+      evIsAllDay ? `${evStart}T00:00:00` : `${evStart}T${evStartTime}:00`,
+    ).toISOString();
+    const endIso = new Date(
+      evIsAllDay ? `${evEnd}T23:59:59` : `${evEnd}T${evEndTime}:00`,
+    ).toISOString();
+
     setSavingEv(true);
     try {
-      const created = await createHrCalendarEvent({
-        companyCode,
-        type: evType,
-        title: evTitle.trim(),
-        description: evDesc.trim() || undefined,
-        startDate: evStart || today,
-        endDate: evEnd || evStart || today,
-        creatorId: user?._id || user?.id,
-      }, branchId);
+      const created = await createHrCalendarEvent(
+        {
+          companyCode,
+          type: evType,
+          title: trimmedTitle,
+          description: evDesc.trim() || undefined,
+          location: evLocation.trim() || undefined,
+          startDate: startIso,
+          endDate: endIso,
+          creatorId: user?._id || user?.id || '',
+          employeeName: user?.displayName || user?.email || '',
+        },
+        branchId,
+      );
       setEvents((prev) => [created, ...prev]);
       setEventModalOpen(false);
-      setEvTitle('');
-      setEvDesc('');
+      Alert.alert('Thành công', evType === 'reminder' ? 'Đã tạo nhắc hẹn.' : 'Đã tạo sự kiện.');
     } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể tạo lịch.');
+      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể tạo sự kiện.');
     } finally {
       setSavingEv(false);
     }
-  }, [companyCode, evDesc, evEnd, evStart, evTitle, evType, savingEv, today, user?._id, user?.id]);
+  }, [
+    branchId,
+    companyCode,
+    evDesc,
+    evEnd,
+    evEndTime,
+    evIsAllDay,
+    evLocation,
+    evStart,
+    evStartTime,
+    evTitle,
+    evType,
+    savingEv,
+    user?._id,
+    user?.displayName,
+    user?.email,
+    user?.id,
+  ]);
 
   const onDeleteEvent = useCallback((ev: HrCalendarEvent) => {
     showHrConfirm({
@@ -706,8 +895,12 @@ function AttendanceAndCalendarSection({
   }, [canEditAttendance, monthlyEmployees, monthlyLogs, monthlySearch, user]);
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
     <ScrollView
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom, 16) + (mode === 'calendar' ? 88 : 24) },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -722,75 +915,53 @@ function AttendanceAndCalendarSection({
         />
       }
     >
-      {/* Toggle between Lịch sử tháng (Bảng công) & Lịch tháng */}
-      <View style={styles.segmentRow}>
-        <Pressable
-          onPress={() => setMode('monthly')}
-          style={[styles.segmentBtn, mode === 'monthly' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, mode === 'monthly' && styles.segmentTextActive]}>
-            Lịch sử chấm công
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setMode('calendar')}
-          style={[styles.segmentBtn, mode === 'calendar' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, mode === 'calendar' && styles.segmentTextActive]}>
-            Lịch tháng
-          </Text>
-        </Pressable>
-      </View>
-
       {mode === 'monthly' ? (
         <>
-          {/* Month Navigator + Coeff/Hours toggle */}
-          <View style={[styles.headRow, { marginBottom: 10 }]}>
-            <Card style={[styles.dateBar, { flex: 1, marginBottom: 0 }]}>
-              <Pressable
-                onPress={() => setMonthlyDate(new Date(histYear, histMonth - 2, 1))}
-                style={styles.iconBtn}
-              >
-                <ChevronLeft size={16} color={colors.primary} />
-              </Pressable>
-              <Text style={styles.dateBarText}>
+          {/* Centered Month Navigator (tappable title opens month picker) */}
+          <View style={styles.monthPickerCenterRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tháng trước"
+              onPress={() => setMonthlyDate(new Date(histYear, histMonth - 2, 1))}
+              hitSlop={10}
+              style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
+            >
+              <ChevronLeft size={19} strokeWidth={1.8} color="#334155" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Chọn tháng và năm"
+              onPress={() => openMonthPicker('monthly')}
+              hitSlop={6}
+              style={({ pressed }) => [styles.monthPickerTrigger, pressed && { opacity: 0.55 }]}
+            >
+              <Text style={styles.monthPickerTriggerText}>
                 Tháng {histMonth}/{histYear}
               </Text>
-              <Pressable
-                onPress={() => setMonthlyDate(new Date(histYear, histMonth, 1))}
-                style={styles.iconBtn}
-              >
-                <ChevronRight size={16} color={colors.primary} />
-              </Pressable>
-            </Card>
-            <View style={styles.modeToggle}>
-              <Pressable
-                onPress={() => setCellMode('coeff')}
-                style={[styles.modeToggleBtn, cellMode === 'coeff' && styles.modeToggleActive]}
-              >
-                <Text style={[styles.modeToggleText, cellMode === 'coeff' && styles.modeToggleTextActive]}>
-                  Công
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setCellMode('hours')}
-                style={[styles.modeToggleBtn, cellMode === 'hours' && styles.modeToggleActive]}
-              >
-                <Text style={[styles.modeToggleText, cellMode === 'hours' && styles.modeToggleTextActive]}>
-                  Giờ
-                </Text>
-              </Pressable>
-            </View>
+              <ChevronDown size={15} strokeWidth={1.9} color="#64748B" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tháng sau"
+              onPress={() => setMonthlyDate(new Date(histYear, histMonth, 1))}
+              hitSlop={10}
+              style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
+            >
+              <ChevronRight size={19} strokeWidth={1.8} color="#334155" />
+            </Pressable>
           </View>
 
           {canEditAttendance ? (
-            <TextInput
-              value={monthlySearch}
-              onChangeText={setMonthlySearch}
-              placeholder="Tìm nhân viên theo tên..."
-              placeholderTextColor="#94A3B8"
-              style={[styles.searchField, { marginBottom: 12 }]}
-            />
+            <View style={styles.searchWrap}>
+              <Search size={16} strokeWidth={1.7} color="#94A3B8" />
+              <TextInput
+                value={monthlySearch}
+                onChangeText={setMonthlySearch}
+                placeholder="Tìm nhân viên theo tên..."
+                placeholderTextColor="#94A3B8"
+                style={styles.searchInput}
+              />
+            </View>
           ) : null}
 
           {loading ? (
@@ -805,23 +976,20 @@ function AttendanceAndCalendarSection({
               </Pressable>
             </Card>
           ) : !monthlyRows.length ? (
-            <Card style={styles.stateCard}>
-              <Text style={styles.muted}>
-                Không có dữ liệu bảng công Tháng {histMonth}/{histYear}.
-              </Text>
-            </Card>
+            <View style={styles.stateCard}>
+              <IgenHrEmptyState message={`Không có dữ liệu bảng công Tháng ${histMonth}/${histYear}.`} />
+            </View>
           ) : (
             <View style={[styles.tableWrap, styles.tableContentRow]}>
-              {/* Frozen Left Columns: # | Họ và Tên | Số công */}
+              {/* Frozen Left Columns: Họ và Tên | Số công */}
               <View style={styles.tableLeft}>
                 <View style={[styles.tableHeaderRow, styles.tableHeaderLeft]}>
-                  <Text style={[styles.thText, { width: 24, textAlign: 'center' }]}>#</Text>
-                  <Text style={[styles.thText, { flex: 1, paddingHorizontal: 4 }]} numberOfLines={1}>
+                  <Text style={[styles.thText, styles.thNameCol]} numberOfLines={1}>
                     Họ và Tên
                   </Text>
-                  <Text style={[styles.thText, styles.thTotalCol]}>
-                    {cellMode === 'coeff' ? 'Công' : 'Giờ'}
-                  </Text>
+                  <View style={styles.thTotalCol}>
+                    <Text style={styles.thText}>Công</Text>
+                  </View>
                 </View>
 
                 {monthlyRows.map((row, rIdx) => (
@@ -829,15 +997,19 @@ function AttendanceAndCalendarSection({
                     key={row.key}
                     style={[styles.tableBodyRow, rIdx % 2 === 1 && styles.tableRowAlt]}
                   >
-                    <Text style={styles.tdIndex}>{rIdx + 1}</Text>
                     <View style={styles.tdNameWrap}>
                       <Text numberOfLines={1} style={styles.tdName}>
                         {row.name}
                       </Text>
                     </View>
                     <View style={styles.tdTotalCol}>
-                      <Text style={styles.tdTotalVal}>
-                        {cellMode === 'coeff' ? row.totalCoeff : `${row.totalHours}h`}
+                      <Text
+                        style={[
+                          styles.tdTotalVal,
+                          row.totalCoeff === 0 && styles.tdTotalValZero,
+                        ]}
+                      >
+                        {row.totalCoeff}
                       </Text>
                     </View>
                   </View>
@@ -930,7 +1102,7 @@ function AttendanceAndCalendarSection({
                           const isAbsent = coeff === 0;
                           const statusTxt = shortAttendanceStatus(log?.attendanceStatus || log?.status);
                           const cellColor = isAbsent
-                            ? '#DC2626'
+                            ? '#E11D48'
                             : isFull
                               ? '#059669'
                               : '#D97706';
@@ -957,18 +1129,8 @@ function AttendanceAndCalendarSection({
                               }}
                               style={[styles.dayCell, isToday && styles.dayCellToday]}
                             >
-                              <Text style={[styles.dayCellVal, { color: cellColor }]}>
-                                {cellMode === 'coeff'
-                                  ? coeff === 1
-                                    ? '1'
-                                    : coeff === 0
-                                      ? '0'
-                                      : String(coeff)
-                                  : log?.workHours && log.workHours > 0
-                                    ? `${log.workHours}h`
-                                    : isFull
-                                      ? '8h'
-                                      : '0h'}
+                              <Text style={[styles.dayCellVal, { color: cellColor }, isAbsent && styles.dayCellValAbsent]}>
+                                {coeff === 1 ? '1' : coeff === 0 ? '0' : String(coeff)}
                               </Text>
                               {statusTxt ? (
                                 <Text numberOfLines={1} style={[styles.dayCellStatus, { color: cellColor }]}>
@@ -984,86 +1146,59 @@ function AttendanceAndCalendarSection({
               </ScrollView>
             </View>
           )}
-
-          <Text style={[styles.subMeta, { marginTop: 8, textAlign: 'center' }]}>
-            Vuốt ngang bảng để xem các ngày 1–{daysInHistMonth}
-            {canEditAttendance
-              ? ' · Chạm ô có dữ liệu để xem / chỉnh sửa'
-              : ' · Chi tiết chấm công của nhân sự khác được ẩn'}
-          </Text>
         </>
       ) : (
         <>
-          {/* Month Navigator */}
-          <View style={styles.headRow}>
-            <Card style={[styles.dateBar, { flex: 1, marginBottom: 0 }]}>
-              <Pressable
-                onPress={() => navigateCalMonth(-1)}
-                style={styles.iconBtn}
-              >
-                <ChevronLeft size={16} color={colors.primary} />
-              </Pressable>
-              <Text style={styles.dateBarText}>
+          {/* Centered Month Navigator (tappable title opens month picker) */}
+          <View style={styles.monthPickerCenterRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tháng trước"
+              onPress={() => navigateCalMonth(-1)}
+              hitSlop={10}
+              style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
+            >
+              <ChevronLeft size={19} strokeWidth={1.8} color="#334155" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Chọn tháng và năm"
+              onPress={() => openMonthPicker('calendar')}
+              hitSlop={6}
+              style={({ pressed }) => [styles.monthPickerTrigger, pressed && { opacity: 0.55 }]}
+            >
+              <Text style={styles.monthPickerTriggerText}>
                 Tháng {calMonth + 1}/{calYear}
               </Text>
-              <Pressable
-                onPress={() => navigateCalMonth(1)}
-                style={styles.iconBtn}
-              >
-                <ChevronRight size={16} color={colors.primary} />
-              </Pressable>
-            </Card>
+              <ChevronDown size={15} strokeWidth={1.9} color="#64748B" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tháng sau"
+              onPress={() => navigateCalMonth(1)}
+              hitSlop={10}
+              style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
+            >
+              <ChevronRight size={19} strokeWidth={1.8} color="#334155" />
+            </Pressable>
           </View>
 
-          {/* Monthly Type Filter & Count Pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0, marginTop: 10 }}
-            contentContainerStyle={{ gap: 6, paddingRight: 4 }}
-          >
-            <Pressable
-              onPress={() => setCalFilterType('all')}
-              style={[styles.chip, calFilterType === 'all' && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, calFilterType === 'all' && styles.chipTextActive]}>
-                Tất cả ({monthAllEvents.length})
-              </Text>
-            </Pressable>
-            {(['event', 'leave', 'wfh', 'exception', 'reminder'] as const).map((t) => {
-              const active = calFilterType === t;
-              const palette = EVENT_TYPE_COLORS[t];
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => setCalFilterType(t)}
-                  style={[
-                    styles.chip,
-                    { flexDirection: 'row', alignItems: 'center', gap: 5 },
-                    active && styles.chipActive,
-                  ]}
-                >
-                  <View style={[styles.dot, { backgroundColor: active ? colors.white : palette.dot, width: 6, height: 6, borderRadius: 3 }]} />
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {EVENT_TYPE_LABELS[t]} ({monthTypeCounts[t]})
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          {/* 7-column Calendar Grid */}
-          <Card style={styles.calCard}>
+          {/* Borderless 7-column Full Month Overview Grid */}
+          <View style={styles.calFlatWrap}>
             <View style={styles.calHeaderRow}>
-              {DAYS_OF_WEEK.map((d) => (
-                <Text key={d.v} style={styles.calHeaderText}>
+              {DAYS_OF_WEEK.map((d, idx) => (
+                <Text
+                  key={d.v}
+                  style={[styles.calHeaderText, idx >= 5 && styles.calHeaderWeekend]}
+                >
                   {d.l}
                 </Text>
               ))}
             </View>
             <View style={styles.calGrid}>
-              {calendarDays.map((cell) => {
+              {calendarDays.map((cell, cellIdx) => {
                 if (!cell.day) return <View key={cell.key} style={styles.calCell} />;
+                const isWeekendCol = cellIdx % 7 >= 5;
                 const isSelected = cell.key === pickedDayKey;
                 const isToday = cell.key === today;
                 const hasHoliday = holidayMap.has(cell.key);
@@ -1076,133 +1211,134 @@ function AttendanceAndCalendarSection({
                       setPickedDayKey(cell.key);
                       setCalListScope('day');
                     }}
-                    style={[
-                      styles.calCell,
-                      isToday && styles.calCellToday,
-                      isSelected && styles.calCellSelected,
-                    ]}
+                    style={styles.calCell}
                   >
-                    <Text
+                    <View
                       style={[
-                        styles.calDayNum,
-                        hasHoliday && !isSelected && { color: '#DC2626' },
-                        isSelected && { color: colors.white },
+                        styles.calDayPill,
+                        isToday && !isSelected && styles.calDayPillToday,
+                        isSelected && styles.calDayPillSelected,
                       ]}
                     >
-                      {cell.day}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.calDayNum,
+                          isWeekendCol && !isSelected && styles.calDayNumWeekend,
+                          isToday && !isSelected && { color: colors.primary, fontWeight: '600' },
+                          hasHoliday && !isSelected && { color: '#DC2626' },
+                          isSelected && { color: colors.white, fontWeight: '600' },
+                        ]}
+                      >
+                        {cell.day}
+                      </Text>
+                    </View>
                     <View style={styles.dotRow}>
-                      {hasHoliday ? <View style={[styles.dot, { backgroundColor: isSelected ? '#FECACA' : '#EF4444' }]} /> : null}
+                      {hasHoliday ? <View style={[styles.dot, { backgroundColor: '#EF4444' }]} /> : null}
                       {uniqueTypes.map((type) => (
                         <View
                           key={type}
                           style={[
                             styles.dot,
-                            { backgroundColor: isSelected ? colors.white : (EVENT_TYPE_COLORS[type]?.dot || colors.primary) },
+                            { backgroundColor: EVENT_TYPE_COLORS[type]?.dot || colors.primary },
                           ]}
                         />
                       ))}
                       {dayEvs.length > 3 ? (
-                        <Text style={[styles.calMoreText, isSelected && { color: colors.white }]}>+</Text>
+                        <Text style={styles.calMoreText}>+</Text>
                       ) : null}
                     </View>
                   </Pressable>
                 );
               })}
             </View>
-          </Card>
+          </View>
 
-          {/* Scope switcher: Picked Day vs Full Month */}
-          <View style={styles.segmentRow}>
-            <Pressable
-              onPress={() => setCalListScope('month')}
-              style={[styles.segmentBtn, calListScope === 'month' && styles.segmentBtnActive]}
-            >
-              <Text style={[styles.segmentText, calListScope === 'month' && styles.segmentTextActive]}>
-                Cả tháng {calMonth + 1}/{calYear} ({monthFilteredEvents.length + monthHolidays.length})
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setCalListScope('day')}
-              style={[styles.segmentBtn, calListScope === 'day' && styles.segmentBtnActive]}
-            >
-              <Text style={[styles.segmentText, calListScope === 'day' && styles.segmentTextActive]}>
-                Ngày {formatViDate(pickedDayKey)} ({pickedEvents.length + pickedHolidays.length})
-              </Text>
-            </Pressable>
+          {/* Clean Selected Day Banner */}
+          <View style={styles.calDateBanner}>
+            <Text style={styles.calDateBannerText}>
+              {formatViWeekdayDate(pickedDayKey)}
+            </Text>
+            {pickedDayKey !== today ? (
+              <Pressable
+                onPress={() => {
+                  const now = new Date();
+                  setCalMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+                  setPickedDayKey(today);
+                  setCalListScope('day');
+                }}
+                hitSlop={8}
+                style={({ pressed }) => [styles.calDateBannerAction, pressed && { opacity: 0.55 }]}
+              >
+                <Text style={styles.calDateBannerActionText}>Hôm nay</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           {(() => {
-            const visibleHolidays = calListScope === 'month' ? monthHolidays : pickedHolidays;
-            const visibleEvents = calListScope === 'month' ? monthFilteredEvents : pickedEvents;
-            if (!visibleHolidays.length && !visibleEvents.length) {
+            if (!pickedHolidays.length && !pickedEvents.length) {
               return (
-                <Card style={styles.stateCard}>
-                  <Text style={styles.muted}>
-                    {calListScope === 'month'
-                      ? `Không có lịch trình hoặc sự kiện nào trong tháng ${calMonth + 1}/${calYear}.`
-                      : `Không có sự kiện hoặc lịch trình nào trong ngày ${formatViDate(pickedDayKey)}.`}
-                  </Text>
-                </Card>
+                <View style={styles.calEmptyWrap}>
+                  <IgenHrEmptyState
+                    message={`Không có lịch trình nào trong ngày ${formatViDate(pickedDayKey)}.`}
+                  />
+                </View>
               );
             }
             return (
-              <View style={styles.list}>
-                {visibleHolidays.map((hol) => (
-                  <Card
+              <View style={styles.calEventList}>
+                {pickedHolidays.map((hol) => (
+                  <View
                     key={hol._id || `${hol.date}-${hol.name}`}
-                    style={[
-                      styles.listItem,
-                      { backgroundColor: '#FEF2F2' },
-                      !hol.isApplied && { opacity: 0.65 },
-                    ]}
+                    style={[styles.calEventRow, !hol.isApplied && { opacity: 0.55 }]}
                   >
-                    <View style={styles.headRow}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[styles.badgeInfo, { backgroundColor: '#FEE2E2', color: '#B91C1C' }]}>
-                          {HOLIDAY_TYPE_LABELS[hol.dayType]}
-                        </Text>
-                        <Text style={styles.badgeNeutral}>
-                          {hol.source === 'system' ? 'Hệ thống' : 'Admin'}
-                        </Text>
-                        {!hol.isApplied ? (
-                          <Text style={styles.badgeNeutral}>Đã tắt</Text>
-                        ) : null}
-                      </View>
-                      <Text style={[styles.subMeta, { color: '#B91C1C', fontWeight: '700' }]}>{formatViDate(hol.date)}</Text>
+                    <View style={styles.calEventBody}>
+                      <Text style={styles.calEventTitle}>{hol.name}</Text>
+                      <Text style={styles.calEventMeta}>
+                        {HOLIDAY_TYPE_LABELS[hol.dayType]}
+                        {!hol.isApplied ? ' · Đã tắt' : ''}
+                      </Text>
                     </View>
-                    <Text style={[styles.rowTitle, { color: '#991B1B' }]}>{hol.name}</Text>
-                  </Card>
+                  </View>
                 ))}
-                {visibleEvents.map((ev) => {
-                  const palette = EVENT_TYPE_COLORS[ev.type] || EVENT_TYPE_COLORS.event;
-                  const sKey = normalizeDateKey(ev.startDate);
-                  const eKey = normalizeDateKey(ev.endDate) || sKey;
+                {pickedEvents.map((ev) => {
                   const sClock = formatEventClock(ev.startDate);
                   const eClock = formatEventClock(ev.endDate);
                   const clockText = sClock ? (eClock && eClock !== sClock ? `${sClock} – ${eClock}` : sClock) : '';
                   const isMergedLeave = ev.id.startsWith('leave_app_');
+                  const metaParts = [
+                    clockText || EVENT_TYPE_LABELS[ev.type] || null,
+                    ev.employeeName || null,
+                  ].filter(Boolean);
+                  const descLines = splitCalendarDescLines(ev.description);
                   return (
-                    <Card key={ev.id} style={styles.listItem}>
-                      <View style={styles.headRow}>
-                        <Text style={[styles.badgeInfo, { backgroundColor: palette.bg, color: palette.fg }]}>
-                          {EVENT_TYPE_LABELS[ev.type] || ev.type}
-                        </Text>
-                        {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
-                          <Pressable onPress={() => onDeleteEvent(ev)} hitSlop={8}>
-                            <Trash2 size={14} color="#B91C1C" />
-                          </Pressable>
+                    <View key={ev.id} style={styles.calEventRow}>
+                      <View style={styles.calEventBody}>
+                        <Text style={styles.calEventTitle}>{cleanCalendarTitle(ev.title)}</Text>
+                        {metaParts.length ? (
+                          <Text style={styles.calEventMeta}>{metaParts.join(' · ')}</Text>
+                        ) : null}
+                        {ev.location ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                            <MapPin size={12} strokeWidth={1.8} color="#94A3B8" />
+                            <Text style={styles.calEventMeta}>{ev.location}</Text>
+                          </View>
+                        ) : null}
+                        {descLines.length ? (
+                          <View style={{ gap: 2, marginTop: 2 }}>
+                            {descLines.map((line, idx) => (
+                              <Text key={idx} style={styles.calEventDesc}>
+                                {line}
+                              </Text>
+                            ))}
+                          </View>
                         ) : null}
                       </View>
-                      <Text style={styles.rowTitle}>{ev.title}</Text>
-                      <Text style={styles.subMeta}>
-                        {formatViDate(sKey)}
-                        {eKey && eKey !== sKey ? ` → ${formatViDate(eKey)}` : ''}
-                        {clockText ? ` · ${clockText}` : ''}
-                        {ev.employeeName ? ` · ${ev.employeeName}` : ''}
-                      </Text>
-                      {ev.description ? <Text style={styles.muted}>{ev.description}</Text> : null}
-                    </Card>
+                      {!isMergedLeave && (canManageCalendar || ev.creatorId === (user?._id || user?.id)) ? (
+                        <Pressable onPress={() => onDeleteEvent(ev)} hitSlop={8} style={{ padding: 4 }}>
+                          <Trash2 size={15} strokeWidth={1.6} color="#94A3B8" />
+                        </Pressable>
+                      ) : null}
+                    </View>
                   );
                 })}
               </View>
@@ -1220,87 +1356,248 @@ function AttendanceAndCalendarSection({
         saving={savingRec}
         onClose={() => setEditingRec(null)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.muted}>
-            {editingRec?.employeeName || editingRec?.displayName} · {formatViDate(editingRec?.date)}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Giờ vào (HH:mm)</Text>
-              <TextInput value={editIn} onChangeText={setEditIn} placeholder="08:30" style={styles.field} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Giờ ra (HH:mm)</Text>
-              <TextInput value={editOut} onChangeText={setEditOut} placeholder="17:30" style={styles.field} />
-            </View>
+        <View>
+          <HrFormSectionTitle title="Thông tin chấm công" />
+          <View style={{ paddingVertical: 10 }}>
+            <Text style={styles.muted}>
+              {editingRec?.employeeName || editingRec?.displayName} · {formatViDate(editingRec?.date)}
+            </Text>
           </View>
-          <Text style={styles.label}>Ghi chú</Text>
-          <TextInput value={editNote} onChangeText={setEditNote} placeholder="Lý do điều chỉnh..." style={styles.field} />
-          <Pressable
-            disabled={savingRec}
-            onPress={() => void onSaveRec()}
-            style={[styles.submitBtn, savingRec && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>{savingRec ? 'Đang lưu...' : 'Lưu điều chỉnh'}</Text>
-          </Pressable>
+          <HrFormInputRow label="Giờ vào (HH:mm)" value={editIn} onChangeText={setEditIn} placeholder="08:30" />
+          <HrFormInputRow label="Giờ ra (HH:mm)" value={editOut} onChangeText={setEditOut} placeholder="17:30" />
+          <HrFormInputRow label="Ghi chú" value={editNote} onChangeText={setEditNote} placeholder="Lý do điều chỉnh..." last />
         </View>
       </FullScreenFormModal>
 
       {/* Create Calendar Event full-screen page */}
       <FullScreenFormModal
         visible={eventModalOpen}
-        title="Thêm lịch làm việc"
+        title="Tạo sự kiện"
         cancelLabel="Hủy"
+        saveLabel="Tạo sự kiện"
         onSave={() => void onCreateEvent()}
         saving={savingEv}
         onClose={() => setEventModalOpen(false)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.label}>Loại lịch</Text>
-          <View style={styles.wrapRow}>
-            {(Object.keys(EVENT_TYPE_LABELS) as HrCalendarEventType[]).map((t) => (
-              <Pressable
-                key={t}
-                onPress={() => setEvType(t)}
-                style={[styles.chip, evType === t && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, evType === t && styles.chipTextActive]}>
-                  {EVENT_TYPE_LABELS[t]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.label}>Tiêu đề *</Text>
-          <TextInput value={evTitle} onChangeText={setEvTitle} placeholder="VD: Họp giao ban đầu tuần" style={styles.field} />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Từ ngày (YYYY-MM-DD)</Text>
-              <TextInput value={evStart} onChangeText={setEvStart} style={styles.field} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Đến ngày</Text>
-              <TextInput value={evEnd} onChangeText={setEvEnd} style={styles.field} />
-            </View>
-          </View>
-          <Text style={styles.label}>Mô tả</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Thông tin sự kiện" />
+          <HrFormInputRow
+            label="Tên sự kiện *"
+            value={evTitle}
+            onChangeText={setEvTitle}
+            placeholder="Ví dụ: Họp toàn công ty, Đào tạo nội bộ..."
+          />
+          <HrFormSelectRow
+            label="Danh mục"
+            sheetTitle="Chọn danh mục sự kiện"
+            value={evType}
+            options={CREATE_EVENT_TYPES}
+            onSelect={(val) => setEvType(val as CreateCalendarEventKind)}
+          />
+          <HrFormCustomRow label="Từ ngày">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openEventPicker('startDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>
+                {formatViDate(evStart)}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Đến ngày">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openEventPicker('endDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>
+                {formatViDate(evEnd)}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormSwitchRow label="Cả ngày" value={evIsAllDay} onValueChange={setEvIsAllDay} />
+          {!evIsAllDay ? (
+            <>
+              <HrFormCustomRow label="Giờ bắt đầu">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openEventPicker('startTime')}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                >
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{evStartTime}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+              <HrFormCustomRow label="Giờ kết thúc">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openEventPicker('endTime')}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                >
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{evEndTime}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+            </>
+          ) : null}
+          <HrFormInputRow
+            label="Địa điểm"
+            value={evLocation}
+            onChangeText={setEvLocation}
+            placeholder="Phòng họp, văn phòng hoặc link trực tuyến..."
+          />
+          <HrFormInputRow
+            label="Mô tả"
             value={evDesc}
             onChangeText={setEvDesc}
             multiline
-            placeholder="Ghi chú chi tiết..."
-            style={[styles.field, { minHeight: 56, textAlignVertical: 'top' }]}
+            placeholder="Nội dung hoặc ghi chú cho sự kiện..."
+            last
           />
-          <Pressable
-            disabled={savingEv}
-            onPress={() => void onCreateEvent()}
-            style={[styles.submitBtn, savingEv && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>{savingEv ? 'Đang lưu...' : 'Tạo lịch'}</Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
 
+      {Platform.OS !== 'android' && activeEventPicker ? (
+        <Modal
+          visible
+          transparent
+          animationType="fade"
+          onRequestClose={() => setActiveEventPicker(null)}
+        >
+          <Pressable style={styles.backdrop} onPress={() => setActiveEventPicker(null)}>
+            <Pressable style={[styles.sheet, styles.timePickerSheet]} onPress={() => {}}>
+              <Text style={styles.sheetTitle}>
+                {activeEventPicker.target === 'startDate'
+                  ? 'Chọn ngày bắt đầu'
+                  : activeEventPicker.target === 'endDate'
+                    ? 'Chọn ngày kết thúc'
+                    : activeEventPicker.target === 'startTime'
+                      ? 'Chọn giờ bắt đầu'
+                      : 'Chọn giờ kết thúc'}
+              </Text>
+              <DateTimePicker
+                value={activeEventPicker.value}
+                mode={
+                  activeEventPicker.target === 'startDate' || activeEventPicker.target === 'endDate'
+                    ? 'date'
+                    : 'time'
+                }
+                display="spinner"
+                locale="vi-VN"
+                is24Hour
+                onChange={(_event, selected) => {
+                  if (selected) {
+                    setActiveEventPicker((current) =>
+                      current ? { ...current, value: selected } : current,
+                    );
+                  }
+                }}
+              />
+              <View style={styles.timePickerActions}>
+                <Pressable onPress={() => setActiveEventPicker(null)} style={styles.outlineBtn}>
+                  <Text style={styles.outlineBtnText}>Hủy</Text>
+                </Pressable>
+                <Pressable onPress={savePickedEventValue} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Xác nhận</Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : null}
+
     </ScrollView>
+
+    {mode === 'calendar' ? (
+      <HrFab label="Tạo sự kiện" onPress={() => openCreateEventModal(pickedDayKey)} />
+    ) : null}
+
+    {/* Month / Year Picker Bottom Sheet */}
+    <Modal
+      visible={Boolean(monthPickerTarget)}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => setMonthPickerTarget(null)}
+    >
+      <View style={styles.monthSheetBackdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setMonthPickerTarget(null)}
+        />
+        <View style={[styles.monthSheet, { paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
+          <View style={styles.monthSheetHandle} />
+          <View style={styles.monthSheetHeader}>
+            <View style={styles.monthSheetYearRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Năm trước"
+                onPress={() => setPickerYear((y) => y - 1)}
+                hitSlop={10}
+                style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
+              >
+                <ChevronLeft size={19} strokeWidth={1.8} color="#334155" />
+              </Pressable>
+              <Text style={styles.monthSheetYearText}>{pickerYear}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Năm sau"
+                onPress={() => setPickerYear((y) => y + 1)}
+                hitSlop={10}
+                style={({ pressed }) => [styles.monthArrowBtn, pressed && { opacity: 0.45 }]}
+              >
+                <ChevronRight size={19} strokeWidth={1.8} color="#334155" />
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={() => {
+                const now = new Date();
+                selectPickedMonth(now.getFullYear(), now.getMonth());
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.monthTodayBtn, pressed && { opacity: 0.55 }]}
+            >
+              <Text style={styles.monthTodayBtnText}>Tháng này</Text>
+            </Pressable>
+          </View>
+          <View style={styles.monthGrid}>
+            {Array.from({ length: 12 }, (_, idx) => {
+              const activeYear = monthPickerTarget === 'calendar' ? calYear : histYear;
+              const activeMonthIdx = monthPickerTarget === 'calendar' ? calMonth : histMonth - 1;
+              const now = new Date();
+              const isSelected = pickerYear === activeYear && idx === activeMonthIdx;
+              const isCurrent = pickerYear === now.getFullYear() && idx === now.getMonth();
+              return (
+                <Pressable
+                  key={idx}
+                  onPress={() => selectPickedMonth(pickerYear, idx)}
+                  style={({ pressed }) => [
+                    styles.monthGridCell,
+                    isCurrent && !isSelected && styles.monthGridCellCurrent,
+                    isSelected && styles.monthGridCellSelected,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.monthGridCellText,
+                      isCurrent && !isSelected && styles.monthGridCellTextCurrent,
+                      isSelected && styles.monthGridCellTextSelected,
+                    ]}
+                  >
+                    Thg {idx + 1}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    </Modal>
+    </View>
   );
 }
 
@@ -1308,6 +1605,7 @@ function AttendanceAndCalendarSection({
 // 2. CA LÀM VIỆC & PHÂN CA
 // =========================================================================
 function WorkShiftsSection({ branchId }: { branchId?: string }) {
+  const insets = useSafeAreaInsets();
   const [shifts, setShifts] = useState<HrWorkShift[]>([]);
   const [employees, setEmployees] = useState<HrShiftAssignmentEmployee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1328,12 +1626,25 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
 
   // Assignment
   const [assignShiftId, setAssignShiftId] = useState('');
+  const [assignSheetOpen, setAssignSheetOpen] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(() => getTodayKey());
   const [activeEffectiveDatePicker, setActiveEffectiveDatePicker] = useState<Date | null>(null);
   const [selectedEmpIds, setSelectedEmpIds] = useState<string[]>([]);
+  const [empSearch, setEmpSearch] = useState('');
   const [assigning, setAssigning] = useState(false);
 
   const shiftMap = useMemo(() => new Map(shifts.map((s) => [s._id, s])), [shifts]);
+  const activeShifts = useMemo(() => shifts.filter((s) => s.isActive !== false), [shifts]);
+  const filteredEmployees = useMemo(() => {
+    const q = empSearch.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter(
+      (emp) =>
+        (emp.displayName || '').toLowerCase().includes(q) ||
+        (emp.email || '').toLowerCase().includes(q) ||
+        (emp.department || '').toLowerCase().includes(q),
+    );
+  }, [empSearch, employees]);
 
   const openShiftTimePicker = (target: 'startTime' | 'endTime' | 'lunchStart' | 'lunchEnd') => {
     const currentValue = { startTime, endTime, lunchStart, lunchEnd }[target];
@@ -1467,6 +1778,25 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
     }
   };
 
+  const onDeleteShift = (shift: HrWorkShift) => {
+    showHrConfirm({
+      title: 'Xóa ca làm việc?',
+      message: `Xóa ca "${shift.name}"${shift.code ? ` (${shift.code})` : ''}? Thao tác này không thể hoàn tác.`,
+      confirmLabel: 'Xóa ca',
+      onConfirm: async () => {
+        try {
+          await deleteHrWorkShift(shift._id, branchId);
+          if (assignShiftId === shift._id) setAssignShiftId('');
+          setEditing(null);
+          Alert.alert('Thành công', 'Đã xóa ca làm việc.');
+          void load();
+        } catch (err) {
+          Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể xóa ca làm việc.');
+        }
+      },
+    });
+  };
+
   const onAssign = async () => {
     if (!assignShiftId || !selectedEmpIds.length) {
       Alert.alert('Thiếu thông tin', 'Hãy chọn ca làm việc và ít nhất 1 nhân viên.');
@@ -1486,6 +1816,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
         branchId,
       );
       setSelectedEmpIds([]);
+      setAssignSheetOpen(false);
       Alert.alert('Thành công', `Đã phân ca cho ${selectedEmpIds.length} nhân viên.`);
       void load();
     } catch (err) {
@@ -1496,140 +1827,142 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
   };
 
   return (
-    <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 92 }]} showsVerticalScrollIndicator={false}>
-      <View style={[styles.headRow, { marginBottom: 10 }]}>
-        <Text style={styles.sectionTitle}>Danh sách ca làm việc ({shifts.length})</Text>
-      </View>
-
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
+    <ScrollView
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingTop: 6,
+          paddingBottom: selectedEmpIds.length > 0 ? 116 : Math.max(insets.bottom, 14) + 82,
+        },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Ca làm việc — compact horizontal monochrome strip */}
       {loading ? (
-        <Card style={styles.stateCard}>
+        <View style={styles.shiftStripLoading}>
           <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
-      ) : !shifts.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.muted}>Chưa có ca làm việc nào. Giờ chung của công ty vẫn đang áp dụng.</Text>
-        </Card>
-      ) : (
-        <View style={styles.list}>
-          {shifts.map((s) => (
-            <Card key={s._id} style={styles.listItem}>
-              <View style={styles.headRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                  <View style={[styles.colorDot, { backgroundColor: s.color || colors.primary }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{s.name}</Text>
-                    <Text style={styles.subMeta}>
-                      {s.code}
-                      {s.isDefault ? ' · MẶC ĐỊNH' : ''}
-                    </Text>
-                  </View>
-                </View>
-                <Pressable onPress={() => openEditor(s)} style={styles.iconBtn}>
-                  <Pencil size={14} color={colors.primary} />
-                </Pressable>
-              </View>
-              <Text style={styles.muted}>
-                ⏱ {s.startTime} – {s.endTime}
-                {s.crossesMidnight ? ' (+1 ngày)' : ''} · 👥 {s.employeeCount || 0} nhân viên
-              </Text>
-            </Card>
-          ))}
         </View>
+      ) : !shifts.length ? (
+        <View style={styles.stateCard}>
+          <IgenHrEmptyState message="Chưa có ca làm việc nào. Giờ chung của công ty vẫn đang áp dụng." />
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.shiftStripScroll}
+          contentContainerStyle={styles.shiftStripContent}
+        >
+          {shifts.map((s) => (
+            <Pressable
+              key={s._id}
+              accessibilityRole="button"
+              accessibilityLabel={`Chỉnh sửa ca ${s.name}`}
+              onPress={() => openEditor(s)}
+              style={({ pressed }) => [styles.shiftMiniCard, pressed && { opacity: 0.72 }]}
+            >
+              <View style={styles.shiftMiniCardTop}>
+                <Text style={styles.shiftMiniName} numberOfLines={1}>{s.name}</Text>
+                <Pencil size={12.5} color="#94A3B8" strokeWidth={1.8} />
+              </View>
+              <View style={styles.shiftMiniMeta}>
+                <Clock3 size={12} color="#94A3B8" strokeWidth={1.8} />
+                <Text style={styles.shiftMiniTime} numberOfLines={1}>
+                  {s.startTime} – {s.endTime}
+                  {s.crossesMidnight ? ' (+1)' : ''}
+                </Text>
+              </View>
+              <View style={styles.shiftMiniMeta}>
+                <Users size={12} color="#94A3B8" strokeWidth={1.8} />
+                <Text style={styles.shiftMiniFoot} numberOfLines={1}>
+                  {s.employeeCount || 0} người{s.isDefault ? ' · Mặc định' : ''}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
       )}
 
-      {/* Phân ca nhân viên */}
-      <Text style={[styles.sectionTitle, { marginTop: 18 }]}>Phân ca nhân viên</Text>
-      <Card style={[styles.card, { gap: 8, marginBottom: 10 }]}>
-        <Text style={styles.label}>Chọn ca áp dụng</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {shifts
-            .filter((s) => s.isActive !== false)
-            .map((s) => (
-              <Pressable
-                key={s._id}
-                onPress={() => setAssignShiftId(s._id)}
-                style={[styles.chip, assignShiftId === s._id && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, assignShiftId === s._id && styles.chipTextActive]}>
-                  {s.name}
-                </Text>
-              </Pressable>
-            ))}
-        </ScrollView>
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Hiệu lực từ</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={openEffectiveDatePicker}
-              style={styles.pickerField}
-            >
-              <Text style={styles.pickerFieldText}>{formatViDate(effectiveFrom)}</Text>
-              <CalendarDays size={15} color={colors.primary} />
-            </Pressable>
-          </View>
+      {/* Phân ca nhân viên — clean search + plain text actions + minimal list */}
+      <View style={[styles.shiftSearchWrap, { marginTop: 8 }]}>
+        <Search size={15} color="#94A3B8" />
+        <TextInput
+          value={empSearch}
+          onChangeText={setEmpSearch}
+          placeholder="Tìm theo tên, phòng ban..."
+          placeholderTextColor="#94A3B8"
+          style={styles.shiftSearchInput}
+        />
+        {empSearch ? (
+          <Pressable onPress={() => setEmpSearch('')} hitSlop={8}>
+            <X size={15} color="#94A3B8" />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.shiftQuickBar}>
+        <View style={styles.shiftQuickLeft}>
           <Pressable
-            disabled={assigning || !selectedEmpIds.length || !assignShiftId}
-            onPress={() => void onAssign()}
-            style={[
-              styles.primaryBtn,
-              { minHeight: 38, justifyContent: 'center' },
-              (assigning || !selectedEmpIds.length || !assignShiftId) && styles.disabled,
-            ]}
+            onPress={() => setSelectedEmpIds(filteredEmployees.map((e) => e._id))}
+            hitSlop={6}
+            style={({ pressed }) => [pressed && { opacity: 0.55 }]}
           >
-            <Text style={styles.primaryBtnText}>
-              {assigning ? 'Đang gán...' : `Gán (${selectedEmpIds.length})`}
-            </Text>
+            <Text style={styles.shiftQuickText}>Chọn tất cả</Text>
+          </Pressable>
+          <Text style={styles.shiftQuickSep}>·</Text>
+          <Pressable
+            onPress={() => setSelectedEmpIds(filteredEmployees.filter((e) => !e.assignment).map((e) => e._id))}
+            hitSlop={6}
+            style={({ pressed }) => [pressed && { opacity: 0.55 }]}
+          >
+            <Text style={styles.shiftQuickText}>Chưa có ca</Text>
           </Pressable>
         </View>
-        <View style={styles.wrapRow}>
+        {selectedEmpIds.length > 0 ? (
           <Pressable
-            onPress={() => setSelectedEmpIds(employees.map((e) => e._id))}
-            style={styles.chip}
+            onPress={() => setSelectedEmpIds([])}
+            hitSlop={6}
+            style={({ pressed }) => [pressed && { opacity: 0.55 }]}
           >
-            <Text style={styles.chipText}>Chọn tất cả ({employees.length})</Text>
+            <Text style={styles.shiftQuickClear}>Bỏ chọn</Text>
           </Pressable>
-          <Pressable
-            onPress={() => setSelectedEmpIds(employees.filter((e) => !e.assignment).map((e) => e._id))}
-            style={styles.chip}
-          >
-            <Text style={styles.chipText}>Chưa có ca</Text>
-          </Pressable>
-          {selectedEmpIds.length > 0 ? (
-            <Pressable onPress={() => setSelectedEmpIds([])} style={styles.chip}>
-              <Text style={[styles.chipText, { color: '#B91C1C' }]}>Bỏ chọn</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </Card>
+        ) : null}
+      </View>
 
       <View style={styles.list}>
-        {employees.map((emp) => {
+        {filteredEmployees.map((emp) => {
           const checked = selectedEmpIds.includes(emp._id);
-          const currentShift = emp.assignment ? shiftMap.get(emp.assignment.shiftId)?.name : 'Ca mặc định';
+          const assignedShiftName = emp.assignment ? shiftMap.get(emp.assignment.shiftId)?.name : undefined;
+          const displayName = emp.displayName || emp.email || 'Nhân viên';
           return (
-            <Card
+            <Pressable
               key={emp._id}
               onPress={() =>
                 setSelectedEmpIds((prev) =>
                   prev.includes(emp._id) ? prev.filter((id) => id !== emp._id) : [...prev, emp._id],
                 )
               }
-              style={[styles.listItem, checked && { backgroundColor: '#F0F7FF' }]}
+              style={({ pressed }) => [
+                styles.shiftEmpRow,
+                checked && styles.shiftEmpRowSelected,
+                pressed && { opacity: 0.78 },
+              ]}
             >
-              <View style={styles.headRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{emp.displayName || emp.email}</Text>
-                  <Text style={styles.subMeta}>
-                    {emp.department || 'Chưa phân phòng'} · {currentShift}
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={styles.shiftEmpName} numberOfLines={1}>{displayName}</Text>
+                <Text style={styles.shiftEmpSub} numberOfLines={1}>
+                  {emp.department || 'Chưa phân phòng'}
+                  {' · '}
+                  <Text style={assignedShiftName ? styles.shiftAssignedText : styles.shiftDefaultText}>
+                    {assignedShiftName || 'Ca mặc định'}
                   </Text>
-                </View>
-                <Text style={{ color: checked ? colors.primary : colors.muted, fontWeight: '800' }}>
-                  {checked ? '☑' : '☐'}
                 </Text>
               </View>
-            </Card>
+              <View style={[styles.iosCheckbox, checked && styles.iosCheckboxChecked]}>
+                {checked ? <Check size={12.5} color={colors.white} strokeWidth={2.6} /> : null}
+              </View>
+            </Pressable>
           );
         })}
       </View>
@@ -1643,91 +1976,65 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
         saving={saving}
         onClose={() => setEditing(null)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Mã ca *</Text>
-              <TextInput value={code} onChangeText={setCode} autoCapitalize="characters" placeholder="CA_SANG" style={styles.field} />
+        <View>
+          <HrFormSectionTitle title="Thông tin ca làm việc" />
+          <HrFormInputRow label="Mã ca *" value={code} onChangeText={setCode} autoCapitalize="characters" placeholder="CA_SANG" />
+          <HrFormInputRow label="Tên ca *" value={name} onChangeText={setName} placeholder="Ca hành chính" />
+          <HrFormCustomRow label="Giờ bắt đầu">
+            <Pressable accessibilityRole="button" onPress={() => openShiftTimePicker('startTime')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{startTime}</Text>
+              <Clock3 size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Giờ kết thúc">
+            <Pressable accessibilityRole="button" onPress={() => openShiftTimePicker('endTime')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{endTime}</Text>
+              <Clock3 size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Nghỉ trưa từ">
+            <Pressable accessibilityRole="button" onPress={() => openShiftTimePicker('lunchStart')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{lunchStart}</Text>
+              <Clock3 size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Nghỉ trưa đến">
+            <Pressable accessibilityRole="button" onPress={() => openShiftTimePicker('lunchEnd')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{lunchEnd}</Text>
+              <Clock3 size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Ngày làm việc trong tuần">
+            <View style={[styles.wrapRow, { marginTop: 6 }]}>
+              {DAYS_OF_WEEK.map((d) => {
+                const active = workingDays.includes(d.v);
+                return (
+                  <Pressable
+                    key={d.v}
+                    onPress={() =>
+                      setWorkingDays((prev) =>
+                        prev.includes(d.v) ? prev.filter((x) => x !== d.v) : [...prev, d.v],
+                      )
+                    }
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{d.l}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Tên ca *</Text>
-              <TextInput value={name} onChangeText={setName} placeholder="Ca hành chính" style={styles.field} />
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Bắt đầu</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openShiftTimePicker('startTime')}
-                style={styles.pickerField}
-              >
-                <Text style={styles.pickerFieldText}>{startTime}</Text>
-                <Clock3 size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Kết thúc</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openShiftTimePicker('endTime')}
-                style={styles.pickerField}
-              >
-                <Text style={styles.pickerFieldText}>{endTime}</Text>
-                <Clock3 size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Nghỉ trưa từ</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openShiftTimePicker('lunchStart')}
-                style={styles.pickerField}
-              >
-                <Text style={styles.pickerFieldText}>{lunchStart}</Text>
-                <Clock3 size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Đến</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openShiftTimePicker('lunchEnd')}
-                style={styles.pickerField}
-              >
-                <Text style={styles.pickerFieldText}>{lunchEnd}</Text>
-                <Clock3 size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-          </View>
-          <Text style={styles.label}>Ngày làm việc trong tuần</Text>
-          <View style={styles.wrapRow}>
-            {DAYS_OF_WEEK.map((d) => {
-              const active = workingDays.includes(d.v);
-              return (
-                <Pressable
-                  key={d.v}
-                  onPress={() =>
-                    setWorkingDays((prev) =>
-                      prev.includes(d.v) ? prev.filter((x) => x !== d.v) : [...prev, d.v],
-                    )
-                  }
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{d.l}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={styles.switchRow}>
-            <Text style={styles.label}>Đặt làm ca mặc định</Text>
-            <Switch value={isDefault} onValueChange={setIsDefault} trackColor={{ true: colors.primary, false: '#CBD5E1' }} />
-          </View>
-          <Pressable disabled={saving} onPress={() => void onSaveShift()} style={[styles.submitBtn, saving && styles.disabled]}>
-            <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Lưu ca làm việc'}</Text>
-          </Pressable>
+          </HrFormCustomRow>
+          <HrFormSwitchRow label="Đặt làm ca mặc định" value={isDefault} onValueChange={setIsDefault} last />
+          {editing && editing !== 'new' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onDeleteShift(editing)}
+              style={({ pressed }) => [styles.deleteShiftBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Trash2 size={15} color="#DC2626" strokeWidth={1.8} />
+              <Text style={styles.deleteShiftBtnText}>Xóa ca làm việc</Text>
+            </Pressable>
+          ) : null}
         </View>
       </FullScreenFormModal>
 
@@ -1803,7 +2110,110 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
         </Modal>
       ) : null}
     </ScrollView>
-    <HrFab label="Thêm ca làm việc" onPress={() => openEditor()} />
+
+    {/* Assign Shift Bottom Sheet */}
+    <Modal
+      visible={assignSheetOpen}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => setAssignSheetOpen(false)}
+    >
+      <Pressable style={styles.assignSheetBackdrop} onPress={() => setAssignSheetOpen(false)}>
+        <Pressable
+          style={[styles.assignSheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+          onPress={() => {}}
+        >
+          <View style={styles.assignSheetHandle} />
+          <View style={styles.assignSheetHeader}>
+            <Text style={styles.assignSheetTitle}>
+              Phân ca ({selectedEmpIds.length} nhân viên)
+            </Text>
+            <Pressable onPress={() => setAssignSheetOpen(false)} hitSlop={8}>
+              <X size={18} color="#64748B" />
+            </Pressable>
+          </View>
+
+          <Text style={styles.assignSheetLabel}>Chọn ca làm việc</Text>
+          <ScrollView style={{ maxHeight: 240 }} showsVerticalScrollIndicator={false}>
+            {activeShifts.map((s) => {
+              const selected = assignShiftId === s._id;
+              return (
+                <Pressable
+                  key={s._id}
+                  onPress={() => setAssignShiftId(s._id)}
+                  style={[styles.assignSheetRow, selected && styles.assignSheetRowActive]}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.assignSheetRowTitle, selected && styles.assignSheetRowTitleActive]} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={styles.assignSheetRowSub} numberOfLines={1}>
+                      {s.startTime} – {s.endTime}
+                      {s.crossesMidnight ? ' (+1 ngày)' : ''}
+                      {s.isDefault ? ' · Mặc định' : ''}
+                    </Text>
+                  </View>
+                  {selected ? <Check size={18} color={colors.primary} strokeWidth={2.2} /> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={openEffectiveDatePicker}
+            style={styles.assignSheetDateRow}
+          >
+            <Text style={styles.assignSheetDateLabel}>Hiệu lực từ</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.assignSheetDateValue}>{formatViDate(effectiveFrom)}</Text>
+              <CalendarDays size={15} color="#64748B" />
+            </View>
+          </Pressable>
+
+          <Pressable
+            disabled={assigning || !assignShiftId}
+            onPress={() => void onAssign()}
+            style={({ pressed }) => [
+              styles.assignSheetSubmit,
+              (assigning || !assignShiftId) && styles.stickyAssignBtnDisabled,
+              pressed && !assigning && assignShiftId && { opacity: 0.85 },
+            ]}
+          >
+            <Text
+              style={[
+                styles.assignSheetSubmitText,
+                (assigning || !assignShiftId) && styles.stickyAssignBtnTextDisabled,
+              ]}
+            >
+              {assigning ? 'Đang phân ca...' : 'Xác nhận phân ca'}
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+
+    {selectedEmpIds.length > 0 ? (
+      <View style={styles.stickyAssignBar}>
+        <Text style={styles.stickyAssignCount} numberOfLines={1}>
+          Đã chọn {selectedEmpIds.length} nhân viên
+        </Text>
+        <Pressable
+          onPress={() => {
+            if (!assignShiftId && activeShifts.length > 0) {
+              setAssignShiftId(activeShifts[0]._id);
+            }
+            setAssignSheetOpen(true);
+          }}
+          style={({ pressed }) => [styles.stickyAssignBtn, pressed && { opacity: 0.85 }]}
+        >
+          <Text style={styles.stickyAssignBtnText}>Chọn ca & Gán</Text>
+        </Pressable>
+      </View>
+    ) : (
+      <HrFab label="Thêm ca làm việc" onPress={() => openEditor()} />
+    )}
     </View>
   );
 }
@@ -1812,12 +2222,12 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
 // 3. LỊCH NGHỈ LỄ & NGÀY LÀM BÙ
 // =========================================================================
 function WorkHolidaysSection({ branchId }: { branchId?: string }) {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const year = new Date().getFullYear();
   const [days, setDays] = useState<HrWorkCalendarDay[]>([]);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [detailDay, setDetailDay] = useState<HrWorkCalendarDay | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [fDate, setFDate] = useState(`${new Date().getFullYear()}-01-01`);
   const [fName, setFName] = useState('');
@@ -1841,20 +2251,6 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const onSync = async () => {
-    setSyncing(true);
-    try {
-      const synced = await syncHrWorkCalendar(year, branchId);
-      const fresh = await listHrWorkCalendar(year, false, branchId).catch(() => synced);
-      setDays(fresh.length ? fresh : synced);
-      Alert.alert('Thành công', `Đã đồng bộ ${fresh.length || synced.length} ngày nghỉ lễ năm ${year}.`);
-    } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể đồng bộ.');
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const onToggle = async (day: HrWorkCalendarDay) => {
     if (day.isApplied) {
@@ -1951,72 +2347,111 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
   return (
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 92 }]} showsVerticalScrollIndicator={false}>
-      <View style={[styles.headRow, { marginBottom: 10 }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Pressable onPress={() => setYear((y) => y - 1)} style={styles.iconBtn}>
-            <ChevronLeft size={15} color={colors.primary} />
-          </Pressable>
-          <Text style={styles.dateBarText}>{year}</Text>
-          <Pressable onPress={() => setYear((y) => y + 1)} style={styles.iconBtn}>
-            <ChevronRight size={15} color={colors.primary} />
-          </Pressable>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Pressable disabled={syncing} onPress={() => void onSync()} style={styles.outlineBtn}>
-            <RefreshCw size={13} color={colors.primary} />
-            <Text style={styles.outlineBtnText}>{syncing ? '...' : 'Đồng bộ'}</Text>
-          </Pressable>
-        </View>
-      </View>
-
       {loading ? (
         <Card style={styles.stateCard}>
           <ActivityIndicator size="small" color={colors.primary} />
         </Card>
       ) : !days.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.muted}>Chưa có ngày nghỉ lễ năm {year}. Bấm "Đồng bộ" để nạp lịch chuẩn.</Text>
-        </Card>
+        <View style={styles.stateCard}>
+          <IgenHrEmptyState message={`Chưa có ngày nghỉ lễ năm ${year}.`} />
+        </View>
       ) : (
         <View style={styles.list}>
           {days.map((day) => (
-            <Card key={day._id} style={[styles.listItem, !day.isApplied && { opacity: 0.55 }]}>
+            <Card
+              key={day._id}
+              onPress={() => setDetailDay(day)}
+              style={[styles.listItem, !day.isApplied && { opacity: 0.55 }]}
+            >
               <View style={styles.headRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>{day.name}</Text>
                   <Text style={styles.subMeta}>
-                    {formatViDate(day.date)} · {HOLIDAY_TYPE_LABELS[day.dayType]} ·{' '}
-                    {day.source === 'system' ? 'Hệ thống' : 'Admin'}
+                    {formatViDate(day.date)} · {HOLIDAY_TYPE_LABELS[day.dayType]}
                   </Text>
                 </View>
-                <Switch
+                <AppSwitch
                   value={day.isApplied}
                   onValueChange={() => void onToggle(day)}
-                  trackColor={{ true: colors.primary, false: '#CBD5E1' }}
                 />
               </View>
-              {day.source === 'admin' ? (
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                  <Pressable
-                    onPress={() => {
-                      setEditingId(day._id);
-                      setFDate(day.date);
-                      setFName(day.name);
-                      setFType(day.dayType);
-                      setFormOpen(true);
-                    }}
-                  >
-                    <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>Sửa</Text>
-                  </Pressable>
-                  <Pressable onPress={() => onDeleteDay(day)}>
-                    <Text style={{ color: '#B91C1C', fontSize: 11, fontWeight: '700' }}>Xóa</Text>
-                  </Pressable>
-                </View>
-              ) : null}
             </Card>
           ))}
         </View>
       )}
+
+      {/* Holiday Detail Full-Screen Page */}
+      <FullScreenFormModal
+        visible={Boolean(detailDay)}
+        title="Chi tiết ngày nghỉ lễ"
+        onClose={() => setDetailDay(null)}
+        menuItems={
+          detailDay && detailDay.source === 'admin'
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa',
+                  icon: <Pencil size={18} color={colors.ink} />,
+                  onPress: () => {
+                    const target = detailDay;
+                    setDetailDay(null);
+                    setEditingId(target._id);
+                    setFDate(target.date);
+                    setFName(target.name);
+                    setFType(target.dayType);
+                    setFormOpen(true);
+                  },
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa ngày',
+                  icon: <Trash2 size={18} color="#DC2626" />,
+                  destructive: true,
+                  onPress: () => {
+                    const target = detailDay;
+                    setDetailDay(null);
+                    onDeleteDay(target);
+                  },
+                },
+              ]
+            : undefined
+        }
+      >
+        {detailDay ? (
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin ngày nghỉ lễ" />
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Tên ngày</Text>
+              <Text style={styles.holidayDetailValue}>{detailDay.name}</Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Ngày</Text>
+              <Text style={styles.holidayDetailValue}>{formatViDate(detailDay.date)}</Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Loại ngày</Text>
+              <Text style={styles.holidayDetailValue}>{HOLIDAY_TYPE_LABELS[detailDay.dayType]}</Text>
+            </View>
+            <View style={styles.holidayDetailRow}>
+              <Text style={styles.holidayDetailLabel}>Trạng thái</Text>
+              <Text
+                style={[
+                  styles.holidayDetailValue,
+                  { color: detailDay.isApplied ? '#16885A' : '#64748B' },
+                ]}
+              >
+                {detailDay.isApplied ? 'Đang áp dụng' : 'Đã tắt'}
+              </Text>
+            </View>
+            {detailDay.adminReason ? (
+              <View style={styles.holidayDetailRow}>
+                <Text style={styles.holidayDetailLabel}>Lý do tắt</Text>
+                <Text style={styles.holidayDetailValue}>{detailDay.adminReason}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </FullScreenFormModal>
 
       {/* Create / Edit Holiday Modal */}
       <FullScreenFormModal
@@ -2026,31 +2461,26 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
         onSave={() => void onSaveDay()}
         onClose={() => setFormOpen(false)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.label}>Ngày *</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={openHolidayDatePicker}
-            style={styles.pickerField}
-          >
-            <Text style={styles.pickerFieldText}>{formatViDate(fDate)}</Text>
-            <CalendarDays size={15} color={colors.primary} />
-          </Pressable>
-          <Text style={styles.label}>Tên ngày *</Text>
-          <TextInput value={fName} onChangeText={setFName} placeholder="VD: Tết Dương Lịch" style={styles.field} />
-          <Text style={styles.label}>Loại ngày</Text>
-          <View style={styles.wrapRow}>
-            {(Object.keys(HOLIDAY_TYPE_LABELS) as HrWorkCalendarDayType[]).map((t) => (
-              <Pressable key={t} onPress={() => setFType(t)} style={[styles.chip, fType === t && styles.chipActive]}>
-                <Text style={[styles.chipText, fType === t && styles.chipTextActive]}>
-                  {HOLIDAY_TYPE_LABELS[t]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <Pressable onPress={() => void onSaveDay()} style={styles.submitBtn}>
-            <Text style={styles.submitBtnText}>Lưu thay đổi</Text>
-          </Pressable>
+        <View>
+          <HrFormSectionTitle title="Thông tin ngày công ty" />
+          <HrFormCustomRow label="Ngày *">
+            <Pressable accessibilityRole="button" onPress={openHolidayDatePicker} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{formatViDate(fDate)}</Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormInputRow label="Tên ngày *" value={fName} onChangeText={setFName} placeholder="VD: Tết Dương Lịch" />
+          <HrFormSelectRow
+            label="Loại ngày"
+            sheetTitle="Chọn loại ngày"
+            value={fType}
+            options={(Object.keys(HOLIDAY_TYPE_LABELS) as HrWorkCalendarDayType[]).map((t) => ({
+              value: t,
+              label: HOLIDAY_TYPE_LABELS[t],
+            }))}
+            onSelect={(val) => setFType(val as HrWorkCalendarDayType)}
+            last
+          />
         </View>
       </FullScreenFormModal>
 
@@ -2098,18 +2528,16 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
         saveLabel="Xác nhận"
         onClose={() => setDisableTarget(null)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.label}>Lý do tắt áp dụng *</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Thông tin tắt áp dụng" />
+          <HrFormInputRow
+            label="Lý do tắt áp dụng *"
             value={disableReason}
             onChangeText={setDisableReason}
             multiline
             placeholder="Nhập lý do chi tiết..."
-            style={[styles.field, { minHeight: 72, textAlignVertical: 'top' }]}
+            last
           />
-          <Pressable onPress={() => void onConfirmDisable()} style={styles.submitBtn}>
-            <Text style={styles.submitBtnText}>Xác nhận</Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
     </ScrollView>
@@ -2270,13 +2698,16 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={[styles.content, { paddingTop: 6 }]}
+      showsVerticalScrollIndicator={false}
+    >
       <TextInput
         value={search}
         onChangeText={setSearch}
         placeholder="Tìm nhân viên theo tên hoặc email..."
         placeholderTextColor="#94A3B8"
-        style={[styles.searchField, { marginBottom: 12 }]}
+        style={[styles.searchField, { marginBottom: 8 }]}
       />
 
       {loading ? (
@@ -2284,26 +2715,25 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
           <ActivityIndicator size="small" color={colors.primary} />
         </Card>
       ) : !filtered.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.muted}>Không có nhân viên nào.</Text>
-        </Card>
+        <View style={styles.stateCard}>
+          <IgenHrEmptyState message="Không có nhân viên nào." />
+        </View>
       ) : (
         <View style={styles.list}>
           {filtered.map((emp) => {
             const custom = emp.workHoursConfig?.useCustom;
             return (
               <Card key={emp._id} onPress={() => openEdit(emp)} style={styles.listItem}>
-                <View style={styles.headRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{emp.displayName || emp.fullName || emp.email}</Text>
-                    <Text style={styles.subMeta}>{emp.email || '—'}</Text>
-                  </View>
-                  <Text style={custom ? styles.badgeInfo : styles.badgeNeutral}>
+                <Text style={styles.rowTitle}>{emp.displayName || emp.fullName || emp.email}</Text>
+                <Text style={styles.subMeta}>{emp.email || '—'}</Text>
+                <Text style={styles.subMeta}>
+                  Giờ làm việc:{' '}
+                  <Text style={custom ? { color: colors.primary, fontWeight: '500' } : undefined}>
                     {custom
                       ? `${emp.workHoursConfig?.checkInLimit} – ${emp.workHoursConfig?.checkOutLimit}`
                       : 'Theo công ty'}
                   </Text>
-                </View>
+                </Text>
               </Card>
             );
           })}
@@ -2319,138 +2749,94 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
         saving={saving}
         onClose={() => setEditing(null)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <View style={styles.switchRow}>
-            <Text style={styles.label}>Dùng giờ làm việc riêng</Text>
-            <Switch
-              value={form.useCustom}
-              onValueChange={(v) => setForm((f) => ({ ...f, useCustom: v }))}
-              trackColor={{ true: colors.primary, false: '#CBD5E1' }}
-            />
-          </View>
-
-          <Text style={styles.label}>Trạng thái nhân sự</Text>
-          <View style={styles.wrapRow}>
-            {(['official', 'probation', 'internship'] as const).map((st) => (
-              <Pressable
-                key={st}
-                onPress={() => setForm((f) => ({ ...f, employmentStatus: st }))}
-                style={[styles.chip, form.employmentStatus === st && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, form.employmentStatus === st && styles.chipTextActive]}>
-                  {EMPLOYMENT_STATUS_LABELS[st]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Ngày chính thức</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openWorkHoursPicker('officialDate')}
-                style={styles.pickerField}
-              >
-                <Text style={styles.pickerFieldText}>
-                  {form.officialDate ? formatViDate(form.officialDate) : 'Chọn ngày'}
-                </Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Phép năm riêng</Text>
-              <TextInput
-                value={form.annualLeaveDays != null ? String(form.annualLeaveDays) : ''}
-                onChangeText={(v) =>
-                  setForm((f) => ({ ...f, annualLeaveDays: v.trim() === '' ? undefined : Number(v) }))
-                }
-                keyboardType="numeric"
-                placeholder="Theo công ty"
-                style={styles.field}
-              />
-            </View>
-          </View>
+        <View>
+          <HrFormSectionTitle title="Cấu hình giờ làm việc" />
+          <HrFormSwitchRow
+            label="Dùng giờ làm việc riêng"
+            value={form.useCustom}
+            onValueChange={(v) => setForm((f) => ({ ...f, useCustom: v }))}
+          />
+          <HrFormSelectRow
+            label="Trạng thái nhân sự"
+            sheetTitle="Chọn trạng thái nhân sự"
+            value={form.employmentStatus || 'official'}
+            options={(['official', 'probation', 'internship'] as const).map((st) => ({
+              value: st,
+              label: EMPLOYMENT_STATUS_LABELS[st],
+            }))}
+            onSelect={(val) => setForm((f) => ({ ...f, employmentStatus: val as typeof f.employmentStatus }))}
+          />
+          <HrFormCustomRow label="Ngày chính thức">
+            <Pressable accessibilityRole="button" onPress={() => openWorkHoursPicker('officialDate')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+              <Text style={{ color: form.officialDate ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: form.officialDate ? '500' : '400' }}>
+                {form.officialDate ? formatViDate(form.officialDate) : 'Chọn ngày'}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormInputRow
+            label="Phép năm riêng"
+            value={form.annualLeaveDays != null ? String(form.annualLeaveDays) : ''}
+            onChangeText={(v) =>
+              setForm((f) => ({ ...f, annualLeaveDays: v.trim() === '' ? undefined : Number(v) }))
+            }
+            keyboardType="numeric"
+            placeholder="Theo công ty"
+            last={!form.useCustom}
+          />
 
           {form.useCustom ? (
             <>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Giờ vào</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => openWorkHoursPicker('checkInLimit')}
-                    style={styles.pickerField}
-                  >
-                    <Text style={styles.pickerFieldText}>{form.checkInLimit || '08:30'}</Text>
-                    <Clock3 size={15} color={colors.primary} />
-                  </Pressable>
+              <HrFormCustomRow label="Giờ vào">
+                <Pressable accessibilityRole="button" onPress={() => openWorkHoursPicker('checkInLimit')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{form.checkInLimit || '08:30'}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+              <HrFormCustomRow label="Giờ ra">
+                <Pressable accessibilityRole="button" onPress={() => openWorkHoursPicker('checkOutLimit')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{form.checkOutLimit || '17:30'}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+              <HrFormCustomRow label="Nghỉ trưa từ">
+                <Pressable accessibilityRole="button" onPress={() => openWorkHoursPicker('lunchBreakStart')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{form.lunchBreakStart || '12:00'}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+              <HrFormCustomRow label="Nghỉ trưa đến">
+                <Pressable accessibilityRole="button" onPress={() => openWorkHoursPicker('lunchBreakEnd')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}>
+                  <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{form.lunchBreakEnd || '13:00'}</Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+              </HrFormCustomRow>
+              <HrFormCustomRow label="Ngày làm việc" last>
+                <View style={[styles.wrapRow, { marginTop: 6 }]}>
+                  {DAYS_OF_WEEK.map((d) => {
+                    const list = form.workingDays || [];
+                    const active = list.includes(d.v);
+                    return (
+                      <Pressable
+                        key={d.v}
+                        onPress={() =>
+                          setForm((f) => ({
+                            ...f,
+                            workingDays: active ? list.filter((x) => x !== d.v) : [...list, d.v],
+                          }))
+                        }
+                        style={[styles.chip, active && styles.chipActive]}
+                      >
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>{d.l}</Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Giờ ra</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => openWorkHoursPicker('checkOutLimit')}
-                    style={styles.pickerField}
-                  >
-                    <Text style={styles.pickerFieldText}>{form.checkOutLimit || '17:30'}</Text>
-                    <Clock3 size={15} color={colors.primary} />
-                  </Pressable>
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Nghỉ trưa từ</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => openWorkHoursPicker('lunchBreakStart')}
-                    style={styles.pickerField}
-                  >
-                    <Text style={styles.pickerFieldText}>{form.lunchBreakStart || '12:00'}</Text>
-                    <Clock3 size={15} color={colors.primary} />
-                  </Pressable>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Đến</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => openWorkHoursPicker('lunchBreakEnd')}
-                    style={styles.pickerField}
-                  >
-                    <Text style={styles.pickerFieldText}>{form.lunchBreakEnd || '13:00'}</Text>
-                    <Clock3 size={15} color={colors.primary} />
-                  </Pressable>
-                </View>
-              </View>
-              <Text style={styles.label}>Ngày làm việc</Text>
-              <View style={styles.wrapRow}>
-                {DAYS_OF_WEEK.map((d) => {
-                  const list = form.workingDays || [];
-                  const active = list.includes(d.v);
-                  return (
-                    <Pressable
-                      key={d.v}
-                      onPress={() =>
-                        setForm((f) => ({
-                          ...f,
-                          workingDays: active ? list.filter((x) => x !== d.v) : [...list, d.v],
-                        }))
-                      }
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{d.l}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              </HrFormCustomRow>
             </>
           ) : (
-            <Text style={styles.muted}>Nhân viên này đang áp dụng giờ làm việc chung của công ty.</Text>
+            <Text style={[styles.muted, { marginTop: 8 }]}>Nhân viên này đang áp dụng giờ làm việc chung của công ty.</Text>
           )}
-
-          <Pressable disabled={saving} onPress={() => void onSave()} style={[styles.submitBtn, saving && styles.disabled]}>
-            <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Lưu cấu hình'}</Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
 
@@ -2533,11 +2919,193 @@ const styles = StyleSheet.create({
   subTabTextActive: { color: colors.white, fontWeight: '600' },
 
   content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  segmentRow: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 10, padding: 3, marginBottom: 12 },
-  segmentBtn: { flex: 1, paddingVertical: 7.5, borderRadius: 8, alignItems: 'center' },
-  segmentBtnActive: { backgroundColor: colors.white },
-  segmentText: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
-  segmentTextActive: { color: '#111827', fontWeight: '600' },
+  segmentRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 8,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 9.5,
+    alignItems: 'center',
+  },
+  segmentBtnActive: {
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+  },
+  segmentText: { color: '#64748B', fontSize: 12.5, fontWeight: '500' },
+  segmentTextActive: { color: '#0F172A', fontWeight: '600' },
+
+  monthPickerCenterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    marginBottom: 8,
+    height: 36,
+  },
+  monthArrowBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthPickerTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  monthPickerTriggerText: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  monthSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  monthSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 28,
+  },
+  monthSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  monthSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    marginBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  monthSheetYearRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  monthSheetYearText: {
+    color: '#0F172A',
+    fontSize: 16,
+    fontWeight: '600',
+    minWidth: 48,
+    textAlign: 'center',
+  },
+  monthTodayBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  monthTodayBtnText: {
+    color: colors.primary,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 6,
+    columnGap: 6,
+  },
+  monthGridCell: {
+    width: '23%',
+    flexGrow: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthGridCellCurrent: {
+    backgroundColor: '#EFF6FF',
+  },
+  monthGridCellSelected: {
+    backgroundColor: colors.primary,
+  },
+  monthGridCellText: {
+    color: '#1E293B',
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  monthGridCellTextCurrent: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  monthGridCellTextSelected: {
+    color: colors.white,
+    fontWeight: '600',
+  },
+  toolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    gap: 10,
+  },
+  calToolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+    marginBottom: 4,
+  },
+  monthNavInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  monthNavBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthNavTitle: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '600',
+    minWidth: 112,
+    textAlign: 'center',
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    height: 36,
+    marginBottom: 10,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0F172A',
+    paddingVertical: 0,
+  },
 
   dateBar: { ...HAIRLINE_CARD, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, marginBottom: 10 },
   dateBarText: { color: '#111827', fontSize: 13.5, fontWeight: '600' },
@@ -2548,17 +3116,246 @@ const styles = StyleSheet.create({
   kpiVal: { color: '#111827', fontSize: 16, fontWeight: '600' },
   kpiLabel: { color: colors.muted, fontSize: 10.5, fontWeight: '400', marginTop: 2 },
 
-  calCard: { ...HAIRLINE_CARD, padding: 12, marginTop: 10, marginBottom: 12 },
+  igenTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingTop: 2,
+  },
+  igenTopLeft: {
+    width: 84,
+    alignItems: 'flex-start',
+  },
+  igenCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  igenMonthPill: {
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  igenMonthPillText: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  igenActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 40,
+    paddingHorizontal: 6,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    gap: 4,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  igenActionPillBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calWeekCell: { width: '14.285%', height: 50, alignItems: 'center', justifyContent: 'center' },
+  calWeekDayNum: { color: '#0F172A', fontSize: 16.5, fontWeight: '400' },
+  timelineWrap: {
+    marginHorizontal: -14,
+    paddingTop: 4,
+    backgroundColor: colors.white,
+  },
+  timelineAllDaySection: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+    marginBottom: 4,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    minHeight: 54,
+    paddingLeft: 14,
+    paddingRight: 14,
+  },
+  timelineHourLabel: {
+    width: 48,
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '400',
+    marginTop: -7,
+  },
+  timelineSlot: {
+    flex: 1,
+    minHeight: 54,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#F1F5F9',
+    paddingVertical: 4,
+    gap: 4,
+  },
+  timelineEventBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderLeftWidth: 3,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  timelineEventTitle: {
+    color: '#0F172A',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  timelineEventMeta: {
+    color: '#64748B',
+    fontSize: 11.5,
+  },
+  igenBottomBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  igenTodayPill: {
+    height: 42,
+    paddingHorizontal: 20,
+    borderRadius: 21,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  igenTodayPillText: {
+    color: '#0F172A',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  calFlatWrap: {
+    marginHorizontal: -6,
+    paddingTop: 4,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
   calHeaderRow: { flexDirection: 'row', marginBottom: 6 },
-  calHeaderText: { width: '14.285%', textAlign: 'center', color: '#6B7280', fontSize: 11, fontWeight: '500' },
+  calHeaderText: { width: '14.285%', textAlign: 'center', color: '#64748B', fontSize: 12, fontWeight: '500' },
+  calHeaderWeekend: { color: '#94A3B8' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  calCell: { width: '14.285%', height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
-  calCellToday: { backgroundColor: '#EAF2FF' },
-  calCellSelected: { backgroundColor: colors.primary },
-  calDayNum: { color: '#111827', fontSize: 12.5, fontWeight: '500' },
-  dotRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2, height: 8 },
+  calCell: { width: '14.285%', height: 48, alignItems: 'center', justifyContent: 'center' },
+  calDayPill: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  calDayPillToday: { backgroundColor: '#EFF6FF' },
+  calDayPillSelected: { backgroundColor: colors.primary },
+  calDayNum: { color: '#0F172A', fontSize: 15, fontWeight: '400' },
+  calDayNumWeekend: { color: '#94A3B8' },
+  dotRow: { flexDirection: 'row', alignItems: 'center', gap: 2.5, marginTop: 2, height: 6 },
   dot: { width: 4, height: 4, borderRadius: 2 },
   calMoreText: { fontSize: 8.5, fontWeight: '600', color: colors.primary, lineHeight: 8 },
+
+  calDateBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    marginHorizontal: -14,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+    position: 'relative',
+  },
+  calDateBannerText: {
+    color: '#0F172A',
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  calDateBannerAction: {
+    position: 'absolute',
+    right: 16,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  calDateBannerActionText: {
+    color: colors.primary,
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  calEmptyWrap: {
+    paddingVertical: 28,
+    alignItems: 'center',
+  },
+  calEventList: {
+    marginHorizontal: -14,
+    backgroundColor: colors.white,
+  },
+  calEventRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+    backgroundColor: colors.white,
+  },
+  calEventBar: {
+    width: 3,
+    alignSelf: 'stretch',
+    borderRadius: 2,
+    minHeight: 34,
+  },
+  calEventBody: {
+    flex: 1,
+    gap: 3,
+  },
+  calEventTitle: {
+    color: '#0F172A',
+    fontSize: 14.5,
+    fontWeight: '500',
+  },
+  calEventMeta: {
+    color: '#64748B',
+    fontSize: 12.5,
+    fontWeight: '400',
+  },
+  calEventDesc: {
+    color: '#94A3B8',
+    fontSize: 12,
+    lineHeight: 17,
+  },
 
   list: {
     marginHorizontal: -14,
@@ -2592,37 +3389,41 @@ const styles = StyleSheet.create({
   badgeNeutral: { color: '#64748B', backgroundColor: '#F1F5F9', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
   timeBadge: { color: '#111827', backgroundColor: '#F6F8FC', borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, fontSize: 11, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 },
-  modeToggle: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 9, padding: 2 },
-  modeToggleBtn: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7 },
-  modeToggleActive: { backgroundColor: colors.primary },
-  modeToggleText: { color: '#6B7280', fontSize: 11, fontWeight: '600' },
-  modeToggleTextActive: { color: colors.white },
-  tableWrap: { ...HAIRLINE_CARD, borderColor: '#DCE7F4', overflow: 'hidden' },
+  tableWrap: {
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
   tableContentRow: { flexDirection: 'row' },
-  tableLeft: { width: 174, borderRightWidth: 1, borderRightColor: '#DCE7F4', backgroundColor: colors.white },
-  tableHeaderRow: { flexDirection: 'row', alignItems: 'center', height: 46, backgroundColor: '#EEF6FF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#DCE7F4' },
-  tableHeaderLeft: { paddingLeft: 2 },
-  thText: { color: '#1D4ED8', fontSize: 10.5, fontWeight: '600' },
-  thTotalCol: { width: 44, textAlign: 'center', backgroundColor: '#E2EFFD', height: '100%', textAlignVertical: 'center', paddingTop: 15 },
-  tableBodyRow: { flexDirection: 'row', alignItems: 'center', height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EDF2F8', backgroundColor: colors.white },
-  tableRowAlt: { backgroundColor: '#FAFBFD' },
-  tdIndex: { width: 24, textAlign: 'center', color: '#6B7280', fontSize: 10.5, fontWeight: '500' },
-  tdNameWrap: { flex: 1, paddingHorizontal: 4 },
-  tdName: { color: '#1D4ED8', fontSize: 11.5, fontWeight: '600' },
+  tableLeft: { width: 178, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#E2E8F0', backgroundColor: colors.white },
+  tableHeaderRow: { flexDirection: 'row', alignItems: 'center', height: 44, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E2E8F0' },
+  tableHeaderLeft: { paddingLeft: 0 },
+  thText: { color: '#64748B', fontSize: 11, fontWeight: '600' },
+  thNameCol: { flex: 1, paddingLeft: 12, paddingRight: 6 },
+  thTotalCol: { width: 44, height: '100%', backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  tableBodyRow: { flexDirection: 'row', alignItems: 'center', height: 46, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F1F5F9', backgroundColor: colors.white },
+  tableRowAlt: { backgroundColor: colors.white },
+  tdIndex: { width: 24, textAlign: 'center', color: '#94A3B8', fontSize: 11, fontWeight: '500' },
+  tdNameWrap: { flex: 1, paddingLeft: 12, paddingRight: 6 },
+  tdName: { color: '#0F172A', fontSize: 12.5, fontWeight: '500' },
   tdSub: { color: '#6B7280', fontSize: 9.5 },
-  tdTotalCol: { width: 44, height: '100%', backgroundColor: '#F5F9FF', alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#DCE7F4' },
-  tdTotalVal: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },
-  dayHeaderCell: { width: 48, height: 46, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#DCE7F4', backgroundColor: '#EEF6FF' },
-  dayHeaderWeekend: { backgroundColor: '#F6F8FC' },
-  dayHeaderToday: { backgroundColor: '#DBEAFE' },
-  dayDowText: { color: '#1D4ED8', fontSize: 9.5, fontWeight: '500' },
-  dayNumText: { color: '#111827', fontSize: 12, fontWeight: '600' },
-  dayCell: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#EDF2F8', paddingHorizontal: 2 },
-  dayCellWeekend: { backgroundColor: '#F8FAFC' },
-  dayCellToday: { backgroundColor: '#F0F7FF' },
-  dayCellDash: { color: '#94A3B8', fontSize: 11 },
+  tdTotalCol: { width: 44, height: '100%', backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#F1F5F9' },
+  tdTotalVal: { color: colors.primary, fontSize: 12, fontWeight: '600' },
+  tdTotalValZero: { color: '#94A3B8', fontWeight: '500' },
+  dayHeaderCell: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#F1F5F9', backgroundColor: '#F8FAFC' },
+  dayHeaderWeekend: { backgroundColor: '#F8FAFC' },
+  dayHeaderToday: { backgroundColor: '#EFF6FF' },
+  dayDowText: { color: '#94A3B8', fontSize: 10, fontWeight: '500' },
+  dayNumText: { color: '#0F172A', fontSize: 12.5, fontWeight: '600', marginTop: 1 },
+  dayCell: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: '#F1F5F9', paddingHorizontal: 2 },
+  dayCellWeekend: { backgroundColor: '#FAFBFD' },
+  dayCellToday: { backgroundColor: '#F5F9FF' },
+  dayCellDash: { color: '#CBD5E1', fontSize: 11 },
   dayCellDot: { color: '#CBD5E1', fontSize: 14 },
   dayCellVal: { fontSize: 12, fontWeight: '600', lineHeight: 15 },
+  dayCellValAbsent: { fontWeight: '500', opacity: 0.72 },
   dayCellStatus: { fontSize: 9, fontWeight: '500', marginTop: 1 },
   colorDot: { width: 12, height: 12, borderRadius: 6 },
 
@@ -2653,5 +3454,209 @@ const styles = StyleSheet.create({
   submitBtn: { backgroundColor: colors.primary, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   disabled: { opacity: 0.45 },
+
+  // Shifts UI — minimal Apple-grade layout
+  shiftSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginBottom: 10,
+  },
+  shiftSectionTitle: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
+  shiftSectionCount: { color: '#94A3B8', fontSize: 13, fontWeight: '500' },
+  shiftStripLoading: { paddingVertical: 20, alignItems: 'center' },
+  shiftStripScroll: { marginHorizontal: -14 },
+  shiftStripContent: { paddingHorizontal: 14, gap: 10 },
+  shiftMiniCard: {
+    width: 158,
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E6ECF5',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    gap: 5,
+  },
+  shiftMiniCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 2,
+  },
+  shiftMiniName: { color: '#0F172A', fontSize: 14, fontWeight: '600', flex: 1 },
+  shiftMiniMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  shiftMiniTime: { color: '#475569', fontSize: 12, fontWeight: '400', flex: 1 },
+  shiftMiniFoot: { color: '#64748B', fontSize: 11.5, fontWeight: '400', flex: 1 },
+  shiftSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F4F6FA',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  shiftSearchInput: { flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 0 },
+  shiftQuickBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 2,
+  },
+  shiftQuickLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  shiftQuickText: { color: '#475569', fontSize: 12.5, fontWeight: '500' },
+  shiftQuickSep: { color: '#CBD5E1', fontSize: 12.5 },
+  shiftQuickClear: { color: '#DC2626', fontSize: 12.5, fontWeight: '500' },
+  shiftEmpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#F1F5F9',
+  },
+  shiftEmpRowSelected: { backgroundColor: '#F5F9FF' },
+  shiftEmpName: { color: '#0F172A', fontSize: 14.5, fontWeight: '500' },
+  shiftEmpSub: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
+  shiftAssignedText: { color: '#334155', fontWeight: '500' },
+  shiftDefaultText: { color: '#94A3B8', fontWeight: '400' },
+  iosCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iosCheckboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
+  stickyAssignBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#DCE5F2',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  stickyAssignCount: { color: '#0F172A', fontSize: 13.5, fontWeight: '600', flex: 1 },
+  stickyAssignBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    minHeight: 40,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickyAssignBtnDisabled: { backgroundColor: '#E2E8F0' },
+  stickyAssignBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
+  stickyAssignBtnTextDisabled: { color: '#64748B' },
+  assignSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  assignSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  assignSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  assignSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  assignSheetTitle: { color: '#0F172A', fontSize: 16, fontWeight: '600' },
+  assignSheetLabel: { color: '#64748B', fontSize: 12, fontWeight: '500', marginBottom: 6 },
+  assignSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  assignSheetRowActive: { backgroundColor: '#F5F9FF' },
+  assignSheetRowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '500' },
+  assignSheetRowTitleActive: { color: colors.primary, fontWeight: '600' },
+  assignSheetRowSub: { color: '#64748B', fontSize: 12, marginTop: 1 },
+  assignSheetDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    marginTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#EEF2F7',
+  },
+  assignSheetDateLabel: { color: '#475569', fontSize: 13.5, fontWeight: '500' },
+  assignSheetDateValue: { color: '#0F172A', fontSize: 14, fontWeight: '500' },
+  assignSheetSubmit: {
+    backgroundColor: colors.primary,
+    minHeight: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  assignSheetSubmitText: { color: colors.white, fontSize: 14.5, fontWeight: '600' },
+  deleteShiftBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 20,
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+  },
+  deleteShiftBtnText: { color: '#DC2626', fontSize: 14, fontWeight: '600' },
+  holidayDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  holidayDetailLabel: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  holidayDetailValue: {
+    color: '#111827',
+    fontSize: 13.5,
+    fontWeight: '500',
+    textAlign: 'right',
+    flexShrink: 1,
+  },
 });
 

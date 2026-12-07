@@ -161,7 +161,11 @@ export function MarketingOverviewView({
       <BreakdownBars rows={funnelRows} emptyText="Chưa có cơ hội CRM nào." />
 
       <SectionHeading title="Cơ hội cần theo dõi" />
-      <ListPanel items={followUpItems} emptyText="Không có cơ hội đang mở cần theo dõi." />
+      <ListPanel
+        items={followUpItems}
+        emptyText="Không có cơ hội đang mở cần theo dõi."
+        emptyVariant="calendar"
+      />
     </View>
   );
 }

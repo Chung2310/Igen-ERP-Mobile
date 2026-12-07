@@ -15,21 +15,35 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import {
   AlertTriangle,
+  ArrowRight,
+  BellRing,
   CalendarDays,
+  Check,
+  ChevronDown,
   ExternalLink,
   FileText,
-  Pencil,
   Plus,
-  RefreshCw,
-  Settings,
+  Search,
   Upload,
+  UserPlus,
+  X,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
+import { SlidingSegmentBar } from '@/components/CenteringChipBar';
+import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { HrEditIcon, HrRenewIcon } from '@/features/hr/components/HrActionIcons';
+import {
+  HrFormCustomRow,
+  HrFormInputRow,
+  HrFormSectionTitle,
+  HrFormSelectRow,
+} from '@/features/hr/components/HrFormFields';
 import { HrFab } from '@/features/hr/components/HrFab';
 import {
   createHrContractExtension,
@@ -87,6 +101,30 @@ function daysUntilExpiry(endDate?: string): number | null {
   return Math.ceil((expUtc - todayUtc) / 86_400_000);
 }
 
+function getInitials(name?: string): string {
+  const parts = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getStatusTone(status?: string): { bg: string; fg: string; dot: string } {
+  switch (status) {
+    case 'active':
+      return { bg: '#ECFDF5', fg: '#15803D', dot: '#16A34A' };
+    case 'expired':
+      return { bg: '#FEF2F2', fg: '#DC2626', dot: '#EF4444' };
+    case 'terminated':
+      return { bg: '#F1F5F9', fg: '#475569', dot: '#64748B' };
+    case 'draft':
+    default:
+      return { bg: '#F8FAFC', fg: '#64748B', dot: '#94A3B8' };
+  }
+}
+
 export function HrContractsPanel({
   companyCode,
   branchId,
@@ -96,7 +134,10 @@ export function HrContractsPanel({
   branchId?: string;
   canManage: boolean;
 }) {
+  const insets = useSafeAreaInsets();
   const [subTab, setSubTab] = useState<'contracts' | 'extensions'>('contracts');
+  const [statusFilter, setStatusFilter] = useState<'all' | HrContractStatus | 'without_contract'>('all');
+  const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const [contracts, setContracts] = useState<HrContract[]>([]);
   const [extensions, setExtensions] = useState<HrContractExtension[]>([]);
   const [expiryAlerts, setExpiryAlerts] = useState<HrContractExpiryAlert[]>([]);
@@ -466,10 +507,72 @@ export function HrContractsPanel({
     [contracts],
   );
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<HrContractStatus, number> = {
+      active: 0,
+      expired: 0,
+      draft: 0,
+      terminated: 0,
+    };
+    for (const c of contracts) {
+      const st = (c.status as HrContractStatus) || 'active';
+      if (counts[st] !== undefined) counts[st] += 1;
+    }
+    return counts;
+  }, [contracts]);
+
+  const filteredContracts = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? contracts
+        : statusFilter === 'without_contract'
+          ? []
+          : contracts.filter((c) => ((c.status as HrContractStatus) || 'active') === statusFilter),
+    [contracts, statusFilter],
+  );
+
+  const filteredWithoutContract = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const empMap = new Map(employees.map((e) => [e._id, e]));
+    return withoutContract
+      .map((item) => {
+        const emp = empMap.get(item.id);
+        return {
+          id: item.id,
+          name: item.name,
+          email: emp?.email,
+          department: emp?.department,
+        };
+      })
+      .filter((item) => {
+        if (!q) return true;
+        return (
+          item.name.toLowerCase().includes(q) ||
+          (item.email || '').toLowerCase().includes(q) ||
+          (item.department || '').toLowerCase().includes(q)
+        );
+      });
+  }, [employees, search, withoutContract]);
+
+  const filteredExtensions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return extensions;
+    return extensions.filter(
+      (ext) =>
+        (ext.employeeName || '').toLowerCase().includes(q) ||
+        (ext.reason || '').toLowerCase().includes(q) ||
+        formatViDate(ext.extensionDate).includes(q) ||
+        formatViDate(ext.newEndDate).includes(q),
+    );
+  }, [extensions, search]);
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
     <ScrollView
-      contentContainerStyle={[styles.content, { paddingBottom: 92 }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom, 16) + 96 },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -483,38 +586,67 @@ export function HrContractsPanel({
         />
       }
     >
-      {/* Sub-tabs: Hợp đồng | Lịch sử gia hạn */}
-      <View style={styles.segmentRow}>
-        <Pressable
-          onPress={() => setSubTab('contracts')}
-          style={[styles.segmentBtn, subTab === 'contracts' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'contracts' && styles.segmentTextActive]}>
-            Hợp đồng ({contracts.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSubTab('extensions')}
-          style={[styles.segmentBtn, subTab === 'extensions' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'extensions' && styles.segmentTextActive]}>
-            Gia hạn ({extensions.length})
-          </Text>
-        </Pressable>
-      </View>
+      {/* Sub-tabs: Hợp đồng | Gia hạn (underline tabs) */}
+      <SlidingSegmentBar
+        items={[
+          { key: 'contracts', label: `Hợp đồng (${contracts.length})` },
+          { key: 'extensions', label: `Gia hạn (${extensions.length})` },
+        ]}
+        activeKey={subTab}
+        onSelect={setSubTab}
+        style={{ marginHorizontal: -14, marginTop: -6, marginBottom: 10 }}
+      />
 
-      {/* Search & actions */}
+      {/* Status filter dropdown matching Employee Directory ("Tất cả phòng ban") */}
+      {subTab === 'contracts' && (contracts.length > 0 || withoutContract.length > 0) ? (
+        <View style={styles.filterTopBar}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setStatusFilterOpen(true)}
+            style={({ pressed }) => [styles.filterTriggerBtn, pressed && { opacity: 0.65 }]}
+          >
+            <FileText size={17} strokeWidth={1.6} color={colors.ink} />
+            <Text numberOfLines={1} style={styles.filterTriggerText}>
+              {statusFilter === 'all'
+                ? 'Tất cả tình trạng'
+                : statusFilter === 'without_contract'
+                  ? 'Chưa có hợp đồng'
+                  : statusLabel(statusFilter)}
+            </Text>
+            <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Search & expiry alert settings */}
       <View style={styles.searchRow}>
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Tìm theo tên nhân viên, loại hợp đồng..."
-          placeholderTextColor="#94A3B8"
-          style={styles.searchField}
-        />
+        <View style={styles.searchBox}>
+          <Search size={15} color="#94A3B8" strokeWidth={1.9} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder={
+              subTab === 'extensions'
+                ? 'Tìm nhân viên, lý do gia hạn...'
+                : 'Tìm theo tên nhân viên, loại hợp đồng...'
+            }
+            placeholderTextColor="#94A3B8"
+            style={styles.searchField}
+          />
+          {search ? (
+            <Pressable onPress={() => setSearch('')} hitSlop={8}>
+              <X size={15} color="#94A3B8" />
+            </Pressable>
+          ) : null}
+        </View>
         {canManage ? (
-          <Pressable onPress={() => setSettingsOpen(true)} style={styles.iconActionBtn}>
-            <Settings size={15} color={colors.primary} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cài đặt cảnh báo hết hạn"
+            onPress={() => setSettingsOpen(true)}
+            style={({ pressed }) => [styles.iconActionBtn, pressed && { opacity: 0.7 }]}
+          >
+            <BellRing size={16} color={colors.primary} strokeWidth={1.9} />
           </Pressable>
         ) : null}
       </View>
@@ -538,24 +670,19 @@ export function HrContractsPanel({
         </Card>
       ) : null}
 
-      {/* Employees without contract */}
-      {subTab === 'contracts' && canManage && withoutContract.length > 0 ? (
-        <Card style={styles.missingBanner}>
-          <Text style={styles.missingTitle}>
-            Chưa có hợp đồng ({withoutContract.length} nhân sự) — chạm để tạo nhanh:
+      {/* Notice line for employees without contract — tap to switch filter */}
+      {subTab === 'contracts' && statusFilter !== 'without_contract' && withoutContract.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setStatusFilter('without_contract')}
+          style={({ pressed }) => [styles.missingNoticeRow, pressed && { opacity: 0.65 }]}
+        >
+          <Text style={styles.missingNoticeText}>
+            Chú ý: hiện đang có{' '}
+            <Text style={styles.missingNoticeCount}>{withoutContract.length}</Text> nhân sự chưa có
+            hợp đồng
           </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 6 }}>
-            {withoutContract.slice(0, 15).map((emp) => (
-              <Pressable
-                key={emp.id}
-                onPress={() => openContractModal(undefined, emp.id)}
-                style={styles.missingChip}
-              >
-                <Text style={styles.missingChipText}>+ {emp.name}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </Card>
+        </Pressable>
       ) : null}
 
       {loading ? (
@@ -570,126 +697,202 @@ export function HrContractsPanel({
           </Pressable>
         </Card>
       ) : subTab === 'contracts' ? (
-        !contracts.length ? (
-          <Card style={styles.stateCard}>
-            <Text style={styles.muted}>Chưa có hợp đồng lao động nào.</Text>
-          </Card>
+        statusFilter === 'without_contract' ? (
+          !filteredWithoutContract.length ? (
+            <View style={styles.stateCard}>
+              <IgenHrEmptyState message="Tất cả nhân sự đều đã có hợp đồng." />
+            </View>
+          ) : (
+            <View style={styles.list}>
+              {filteredWithoutContract.map((emp) => (
+                <Card
+                  key={emp.id}
+                  onPress={canManage ? () => openContractModal(undefined, emp.id) : undefined}
+                  style={styles.card}
+                >
+                  <View style={styles.itemRow}>
+                    <View style={[styles.avatar, { backgroundColor: '#F1F5F9' }]}>
+                      <Text style={[styles.avatarText, { color: '#475569' }]}>
+                        {getInitials(emp.name)}
+                      </Text>
+                    </View>
+                    <View style={styles.itemBody}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {emp.name}
+                      </Text>
+                      {emp.department || emp.email ? (
+                        <Text numberOfLines={1} style={styles.contractTypeText}>
+                          {[emp.department, emp.email].filter(Boolean).join(' · ')}
+                        </Text>
+                      ) : null}
+                      <Text numberOfLines={1} style={styles.statusLine}>
+                        Tình trạng:{' '}
+                        <Text style={styles.statusLineValue}>Chưa có hợp đồng</Text>
+                      </Text>
+                    </View>
+                  </View>
+                </Card>
+              ))}
+            </View>
+          )
+        ) : !filteredContracts.length ? (
+          <View style={styles.stateCard}>
+            <IgenHrEmptyState
+              message={
+                statusFilter !== 'all'
+                  ? 'Không có hợp đồng nào thuộc trạng thái này.'
+                  : 'Chưa có hợp đồng lao động nào.'
+              }
+            />
+          </View>
         ) : (
           <View style={styles.list}>
-            {contracts.map((c) => {
+            {filteredContracts.map((c) => {
               const rem = daysUntilExpiry(c.endDate);
-              const expiringSoon = c.status === 'active' && rem !== null && rem >= 1 && rem <= expiryAlertDays;
+              const expiringSoon =
+                c.status === 'active' && rem !== null && rem >= 1 && rem <= expiryAlertDays;
+              const tone = getStatusTone(c.status);
+              const displayName = c.employeeName || c.employeeEmail || 'Nhân sự';
               return (
                 <Card key={c._id} onPress={() => setDetailContract(c)} style={styles.card}>
-                  <View style={styles.headRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.rowTitle}>
-                        {c.employeeName || c.employeeEmail || 'Nhân sự'}
+                  <View style={styles.itemRow}>
+                    <View style={[styles.avatar, { backgroundColor: tone.bg }]}>
+                      <Text style={[styles.avatarText, { color: tone.fg }]}>
+                        {getInitials(displayName)}
                       </Text>
-                      <Text style={styles.subMeta}>{c.contractType || 'Hợp đồng lao động'}</Text>
                     </View>
-                    <Text
-                      style={[
-                        styles.statusBadge,
-                        c.status === 'active' && styles.statusActive,
-                        c.status === 'expired' && styles.statusWarn,
-                        c.status === 'terminated' && styles.statusDanger,
-                      ]}
-                    >
-                      {statusLabel(c.status)}
-                    </Text>
+                    <View style={styles.itemBody}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {displayName}
+                      </Text>
+
+                      <Text numberOfLines={1} style={styles.contractTypeText}>
+                        {c.contractType || 'Hợp đồng lao động'}
+                      </Text>
+
+                      <View style={styles.dateMetaRow}>
+                        <CalendarDays size={12.5} color="#94A3B8" strokeWidth={1.8} />
+                        <Text style={styles.dateMetaText}>{formatViDate(c.startDate)}</Text>
+                        <ArrowRight size={11} color="#CBD5E1" strokeWidth={2} />
+                        <Text style={styles.dateMetaText}>{formatViDate(c.endDate)}</Text>
+                      </View>
+
+                      {c.note ? (
+                        <Text numberOfLines={2} style={styles.muted}>
+                          {c.note}
+                        </Text>
+                      ) : null}
+
+                      <Text numberOfLines={1} style={styles.statusLine}>
+                        Tình trạng:{' '}
+                        <Text style={styles.statusLineValue}>
+                          {statusLabel(c.status)}
+                          {expiringSoon ? ` · Còn ${rem} ngày` : ''}
+                        </Text>
+                      </Text>
+
+                      {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
+                        <View style={[styles.wrapRow, { marginTop: 4 }]}>
+                          {c.contractFileUrl ? (
+                            <Pressable
+                              onPress={() => void Linking.openURL(c.contractFileUrl!)}
+                              style={styles.fileChip}
+                            >
+                              <FileText size={11} color={colors.primary} />
+                              <Text numberOfLines={1} style={styles.fileChipText}>
+                                {c.contractFileName || 'File hợp đồng'}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          {c.signedImageUrl ? (
+                            <Pressable
+                              onPress={() => void Linking.openURL(c.signedImageUrl!)}
+                              style={styles.fileChip}
+                            >
+                              <ExternalLink size={11} color="#16885A" />
+                              <Text numberOfLines={1} style={[styles.fileChipText, { color: '#16885A' }]}>
+                                Ảnh đã ký
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          {c.electronicSignatureUrl ? (
+                            <Pressable
+                              onPress={() => void Linking.openURL(c.electronicSignatureUrl!)}
+                              style={styles.fileChip}
+                            >
+                              <ExternalLink size={11} color="#7C3AED" />
+                              <Text numberOfLines={1} style={[styles.fileChipText, { color: '#7C3AED' }]}>
+                                Chữ ký điện tử
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
-
-                  <Text style={styles.subMeta}>
-                    📅 {formatViDate(c.startDate)} → {formatViDate(c.endDate)}
-                    {expiringSoon ? ` · ⚠️ Còn ${rem} ngày` : ''}
-                  </Text>
-
-                  {c.note ? <Text style={styles.muted}>{c.note}</Text> : null}
-
-                  {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
-                    <View style={styles.wrapRow}>
-                      {c.contractFileUrl ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(c.contractFileUrl!)}
-                          style={styles.fileChip}
-                        >
-                          <FileText size={11} color={colors.primary} />
-                          <Text numberOfLines={1} style={styles.fileChipText}>
-                            {c.contractFileName || 'File hợp đồng'}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      {c.signedImageUrl ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(c.signedImageUrl!)}
-                          style={styles.fileChip}
-                        >
-                          <ExternalLink size={11} color="#16885A" />
-                          <Text numberOfLines={1} style={[styles.fileChipText, { color: '#16885A' }]}>
-                            Ảnh đã ký
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      {c.electronicSignatureUrl ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(c.electronicSignatureUrl!)}
-                          style={styles.fileChip}
-                        >
-                          <ExternalLink size={11} color="#7C3AED" />
-                          <Text numberOfLines={1} style={[styles.fileChipText, { color: '#7C3AED' }]}>
-                            Chữ ký điện tử
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {canManage ? (
-                    <View style={styles.actionRow}>
-                      <Pressable onPress={() => openContractModal(c)} style={styles.smallEditBtn}>
-                        <Pencil size={12} color={colors.primary} />
-                        <Text style={styles.smallEditBtnText}>Sửa</Text>
-                      </Pressable>
-                      <Pressable onPress={() => openExtendModal(c)} style={styles.smallExtendBtn}>
-                        <RefreshCw size={12} color="#16885A" />
-                        <Text style={styles.smallExtendBtnText}>Gia hạn</Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
                 </Card>
               );
             })}
           </View>
         )
-      ) : !extensions.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.muted}>Chưa có lịch sử gia hạn hợp đồng nào.</Text>
-        </Card>
+      ) : !filteredExtensions.length ? (
+        <View style={styles.stateCard}>
+          <IgenHrEmptyState
+            message={
+              search.trim()
+                ? 'Không tìm thấy lịch sử gia hạn phù hợp.'
+                : 'Chưa có lịch sử gia hạn hợp đồng nào.'
+            }
+          />
+        </View>
       ) : (
         <View style={styles.list}>
-          {extensions.map((ext) => (
+          {filteredExtensions.map((ext) => (
             <Card key={ext._id} onPress={() => setDetailExtension(ext)} style={styles.card}>
-              <View style={styles.headRow}>
-                <Text style={[styles.rowTitle, { flex: 1 }]}>{ext.employeeName}</Text>
-                <Text style={styles.subMeta}>Ngày GH: {formatViDate(ext.extensionDate)}</Text>
+              <View style={styles.itemRow}>
+                <View style={[styles.avatar, { backgroundColor: '#ECFDF5' }]}>
+                  <Text style={[styles.avatarText, { color: '#15803D' }]}>
+                    {getInitials(ext.employeeName)}
+                  </Text>
+                </View>
+                <View style={styles.itemBody}>
+                  <Text numberOfLines={1} style={styles.rowTitle}>
+                    {ext.employeeName}
+                  </Text>
+
+                  <View style={styles.dateMetaRow}>
+                    <CalendarDays size={12.5} color="#94A3B8" strokeWidth={1.8} />
+                    <Text style={styles.dateMetaText}>{formatViDate(ext.previousEndDate)}</Text>
+                    <ArrowRight size={11} color="#CBD5E1" strokeWidth={1.8} />
+                    <Text style={styles.dateMetaText}>{formatViDate(ext.newEndDate)}</Text>
+                  </View>
+
+                  {ext.reason ? (
+                    <Text numberOfLines={2} style={styles.muted}>
+                      Lý do: {ext.reason}
+                    </Text>
+                  ) : null}
+
+                  <Text numberOfLines={1} style={styles.statusLine}>
+                    Tình trạng:{' '}
+                    <Text style={styles.statusLineValue}>
+                      Gia hạn {formatViDate(ext.extensionDate)}
+                    </Text>
+                  </Text>
+
+                  {ext.extensionFileUrl ? (
+                    <Pressable
+                      onPress={() => void Linking.openURL(ext.extensionFileUrl!)}
+                      style={[styles.fileChip, { alignSelf: 'flex-start', marginTop: 4 }]}
+                    >
+                      <FileText size={11} color={colors.primary} />
+                      <Text style={styles.fileChipText}>
+                        {ext.extensionFileName || 'Phụ lục gia hạn'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
-              <Text style={styles.subMeta}>
-                Hạn cũ: {formatViDate(ext.previousEndDate)} →{' '}
-                <Text style={{ color: '#16885A', fontWeight: '800' }}>
-                  Hạn mới: {formatViDate(ext.newEndDate)}
-                </Text>
-              </Text>
-              {ext.reason ? <Text style={styles.muted}>Lý do: {ext.reason}</Text> : null}
-              {ext.extensionFileUrl ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(ext.extensionFileUrl!)}
-                  style={[styles.fileChip, { alignSelf: 'flex-start' }]}
-                >
-                  <FileText size={11} color={colors.primary} />
-                  <Text style={styles.fileChipText}>{ext.extensionFileName || 'Phụ lục gia hạn'}</Text>
-                </Pressable>
-              ) : null}
             </Card>
           ))}
         </View>
@@ -704,127 +907,95 @@ export function HrContractsPanel({
         saving={saving || Boolean(uploadingKind)}
         onClose={() => setEditing(null)}
       >
-        <View style={{ gap: 8, paddingBottom: 14 }}>
-          <Text style={styles.label}>Nhân viên *</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {employees.slice(0, 35).map((emp) => {
-              const active = cEmployeeId === emp._id;
-              return (
-                <Pressable
-                  key={emp._id}
-                  onPress={() => setCEmployeeId(emp._id)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {emp.displayName || emp.email}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <Text style={styles.label}>Loại hợp đồng *</Text>
-          <View style={styles.wrapRow}>
-            {CONTRACT_TYPES.map((t) => (
-              <Pressable
-                key={t}
-                onPress={() => setCType(t)}
-                style={[styles.chip, cType === t && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, cType === t && styles.chipTextActive]}>{t}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Ngày bắt đầu *</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openContractDatePicker('start')}
-                style={styles.datePickerField}
-              >
-                <Text style={styles.datePickerText}>
-                  {cStartDate ? formatViDate(cStartDate) : 'Chọn ngày'}
-                </Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Ngày kết thúc *</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openContractDatePicker('end')}
-                style={styles.datePickerField}
-              >
-                <Text style={styles.datePickerText}>
-                  {cEndDate ? formatViDate(cEndDate) : 'Chọn ngày'}
-                </Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-          </View>
-
-          <Text style={styles.label}>Trạng thái</Text>
-          <View style={styles.wrapRow}>
-            {STATUS_OPTIONS.map((st) => (
-              <Pressable
-                key={st.value}
-                onPress={() => setCStatus(st.value)}
-                style={[styles.chip, cStatus === st.value && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, cStatus === st.value && styles.chipTextActive]}>
-                  {st.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={styles.label}>Tệp hợp đồng (PDF / DOC / DOCX)</Text>
-          <Pressable
-            disabled={Boolean(uploadingKind)}
-            onPress={() => void pickAndUpload('contract')}
-            style={styles.uploadBtn}
-          >
-            <Upload size={13} color={colors.primary} />
-            <Text style={styles.uploadBtnText}>
-              {uploadingKind === 'contract'
-                ? 'Đang tải tệp...'
-                : cFileName || (cFileUrl ? 'Đã có tệp hợp đồng (Bấm để thay)' : 'Tải tệp hợp đồng lên')}
-            </Text>
-          </Pressable>
-
-          <Text style={styles.label}>Ảnh bản cứng đã ký (JPG / PNG)</Text>
-          <Pressable
-            disabled={Boolean(uploadingKind)}
-            onPress={() => void pickAndUpload('signed')}
-            style={styles.uploadBtn}
-          >
-            <Upload size={13} color={colors.primary} />
-            <Text style={styles.uploadBtnText}>
-              {uploadingKind === 'signed'
-                ? 'Đang tải ảnh...'
-                : cSignedName || (cSignedUrl ? 'Đã có ảnh đã ký (Bấm để thay)' : 'Tải ảnh đã ký lên')}
-            </Text>
-          </Pressable>
-
-          <Text style={styles.label}>Ghi chú</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Thông tin hợp đồng" />
+          <HrFormSelectRow
+            label="Nhân viên *"
+            sheetTitle="Chọn nhân viên"
+            value={cEmployeeId}
+            placeholder="Chọn nhân viên"
+            options={employees.map((emp) => ({
+              value: emp._id,
+              label: emp.displayName || emp.email || emp._id,
+              subtitle: [emp.department, emp.email].filter(Boolean).join(' · ') || undefined,
+            }))}
+            onSelect={setCEmployeeId}
+          />
+          <HrFormSelectRow
+            label="Loại hợp đồng *"
+            sheetTitle="Chọn loại hợp đồng"
+            value={cType}
+            placeholder="Chọn loại hợp đồng"
+            options={CONTRACT_TYPES.map((t) => ({ value: t, label: t }))}
+            onSelect={setCType}
+          />
+          <HrFormCustomRow label="Ngày bắt đầu *">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openContractDatePicker('start')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: cStartDate ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: cStartDate ? '500' : '400' }}>
+                {cStartDate ? formatViDate(cStartDate) : 'Chọn ngày'}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Ngày kết thúc *">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openContractDatePicker('end')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: cEndDate ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: cEndDate ? '500' : '400' }}>
+                {cEndDate ? formatViDate(cEndDate) : 'Chọn ngày'}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormSelectRow
+            label="Trạng thái"
+            sheetTitle="Chọn trạng thái hợp đồng"
+            value={cStatus}
+            options={STATUS_OPTIONS.map((st) => ({ value: st.value, label: st.label }))}
+            onSelect={(val) => setCStatus(val as typeof cStatus)}
+          />
+          <HrFormCustomRow label="Tệp hợp đồng (PDF / DOC / DOCX)">
+            <Pressable
+              disabled={Boolean(uploadingKind)}
+              onPress={() => void pickAndUpload('contract')}
+              style={[styles.uploadBtn, { marginTop: 4 }]}
+            >
+              <Upload size={13} color={colors.primary} />
+              <Text style={styles.uploadBtnText}>
+                {uploadingKind === 'contract'
+                  ? 'Đang tải tệp...'
+                  : cFileName || (cFileUrl ? 'Đã có tệp hợp đồng (Bấm để thay)' : 'Tải tệp hợp đồng lên')}
+              </Text>
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Ảnh bản cứng đã ký (JPG / PNG)">
+            <Pressable
+              disabled={Boolean(uploadingKind)}
+              onPress={() => void pickAndUpload('signed')}
+              style={[styles.uploadBtn, { marginTop: 4 }]}
+            >
+              <Upload size={13} color={colors.primary} />
+              <Text style={styles.uploadBtnText}>
+                {uploadingKind === 'signed'
+                  ? 'Đang tải ảnh...'
+                  : cSignedName || (cSignedUrl ? 'Đã có ảnh đã ký (Bấm để thay)' : 'Tải ảnh đã ký lên')}
+              </Text>
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormInputRow
+            label="Ghi chú"
             value={cNote}
             onChangeText={setCNote}
             multiline
             placeholder="Ghi chú thêm về hợp đồng..."
-            placeholderTextColor={colors.muted}
-            style={[styles.field, { minHeight: 60, textAlignVertical: 'top' }]}
+            last
           />
-
-          <Pressable
-            disabled={saving || Boolean(uploadingKind)}
-            onPress={() => void onSaveContract()}
-            style={[styles.submitBtn, (saving || Boolean(uploadingKind)) && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Lưu hợp đồng'}</Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
 
@@ -880,82 +1051,67 @@ export function HrContractsPanel({
         saving={saving || Boolean(uploadingKind)}
         onClose={() => setExtOpen(false)}
       >
-        <View style={{ gap: 8, paddingBottom: 12 }}>
-          <Text style={styles.label}>Chọn hợp đồng *</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {activeContracts.map((c) => (
-              <Pressable
-                key={c._id}
-                onPress={() => {
-                  setExtContractId(c._id);
-                  if (!extNewEndDate && c.endDate) setExtNewEndDate(c.endDate.slice(0, 10));
-                }}
-                style={[styles.chip, extContractId === c._id && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, extContractId === c._id && styles.chipTextActive]}>
-                  {c.employeeName} ({formatViDate(c.endDate)})
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Ngày gia hạn</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openExtensionDatePicker('extensionDate')}
-                style={styles.datePickerField}
-              >
-                <Text style={styles.datePickerText}>{formatViDate(extDate)}</Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Hạn mới *</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openExtensionDatePicker('newEndDate')}
-                style={styles.datePickerField}
-              >
-                <Text style={styles.datePickerText}>
-                  {extNewEndDate ? formatViDate(extNewEndDate) : 'Chọn ngày'}
-                </Text>
-                <CalendarDays size={15} color={colors.primary} />
-              </Pressable>
-            </View>
-          </View>
-
-          <Text style={styles.label}>Lý do gia hạn</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Thông tin gia hạn" />
+          <HrFormSelectRow
+            label="Chọn hợp đồng *"
+            sheetTitle="Chọn hợp đồng cần gia hạn"
+            value={extContractId}
+            placeholder="Chọn hợp đồng"
+            options={activeContracts.map((c) => ({
+              value: c._id,
+              label: c.employeeName || c._id,
+              subtitle: `Hạn hiện tại: ${formatViDate(c.endDate)}`,
+            }))}
+            onSelect={(id) => {
+              setExtContractId(id);
+              const found = activeContracts.find((c) => c._id === id);
+              if (!extNewEndDate && found?.endDate) setExtNewEndDate(found.endDate.slice(0, 10));
+            }}
+          />
+          <HrFormCustomRow label="Ngày gia hạn">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openExtensionDatePicker('extensionDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: '#111827', fontSize: 15, fontWeight: '500' }}>{formatViDate(extDate)}</Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Hạn mới *">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openExtensionDatePicker('newEndDate')}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+            >
+              <Text style={{ color: extNewEndDate ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: extNewEndDate ? '500' : '400' }}>
+                {extNewEndDate ? formatViDate(extNewEndDate) : 'Chọn ngày'}
+              </Text>
+              <CalendarDays size={16} color="#9CA3AF" />
+            </Pressable>
+          </HrFormCustomRow>
+          <HrFormInputRow
+            label="Lý do gia hạn"
             value={extReason}
             onChangeText={setExtReason}
             multiline
             placeholder="Ghi chú lý do gia hạn..."
-            style={[styles.field, { minHeight: 56, textAlignVertical: 'top' }]}
           />
-
-          <Text style={styles.label}>Phụ lục gia hạn (PDF / DOC)</Text>
-          <Pressable
-            disabled={Boolean(uploadingKind)}
-            onPress={() => void pickAndUpload('extension')}
-            style={styles.uploadBtn}
-          >
-            <Upload size={13} color={colors.primary} />
-            <Text style={styles.uploadBtnText}>
-              {uploadingKind === 'extension'
-                ? 'Đang tải...'
-                : extFileName || 'Tải file phụ lục gia hạn'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            disabled={saving || Boolean(uploadingKind)}
-            onPress={() => void onSaveExtension()}
-            style={[styles.submitBtn, (saving || Boolean(uploadingKind)) && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>{saving ? 'Đang lưu...' : 'Xác nhận gia hạn'}</Text>
-          </Pressable>
+          <HrFormCustomRow label="Phụ lục gia hạn (PDF / DOC)" last>
+            <Pressable
+              disabled={Boolean(uploadingKind)}
+              onPress={() => void pickAndUpload('extension')}
+              style={[styles.uploadBtn, { marginTop: 4 }]}
+            >
+              <Upload size={13} color={colors.primary} />
+              <Text style={styles.uploadBtnText}>
+                {uploadingKind === 'extension'
+                  ? 'Đang tải...'
+                  : extFileName || 'Tải file phụ lục gia hạn'}
+              </Text>
+            </Pressable>
+          </HrFormCustomRow>
         </View>
       </FullScreenFormModal>
 
@@ -1011,21 +1167,16 @@ export function HrContractsPanel({
         saving={savingSettings}
         onClose={() => setSettingsOpen(false)}
       >
-        <View style={{ gap: 8 }}>
-          <Text style={styles.label}>Báo trước số ngày (1–365)</Text>
-          <TextInput
+        <View>
+          <HrFormSectionTitle title="Cấu hình cảnh báo" />
+          <HrFormInputRow
+            label="Báo trước số ngày (1–365)"
             value={settingDaysStr}
             onChangeText={setSettingDaysStr}
             keyboardType="numeric"
-            style={styles.field}
+            placeholder="30"
+            last
           />
-          <Pressable
-            disabled={savingSettings}
-            onPress={() => void onSaveSettings()}
-            style={[styles.submitBtn, savingSettings && styles.disabled]}
-          >
-            <Text style={styles.submitBtnText}>{savingSettings ? 'Đang lưu...' : 'Lưu cài đặt'}</Text>
-          </Pressable>
         </View>
       </FullScreenFormModal>
 
@@ -1034,6 +1185,32 @@ export function HrContractsPanel({
         visible={Boolean(detailContract)}
         title="Chi tiết hợp đồng"
         onClose={() => setDetailContract(null)}
+        menuItems={
+          detailContract && canManage
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa hợp đồng',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: () => {
+                    const target = detailContract;
+                    setDetailContract(null);
+                    openContractModal(target);
+                  },
+                },
+                {
+                  key: 'extend',
+                  label: 'Gia hạn hợp đồng',
+                  icon: <HrRenewIcon size={20} />,
+                  onPress: () => {
+                    const target = detailContract;
+                    setDetailContract(null);
+                    openExtendModal(target);
+                  },
+                },
+              ]
+            : undefined
+        }
       >
         {detailContract ? (
           <View style={{ gap: 8, paddingBottom: 12 }}>
@@ -1100,30 +1277,6 @@ export function HrContractsPanel({
                 </View>
               </>
             ) : null}
-            {canManage ? (
-              <View style={styles.actionRow}>
-                <Pressable
-                  onPress={() => {
-                    const target = detailContract;
-                    setDetailContract(null);
-                    openContractModal(target);
-                  }}
-                  style={[styles.submitBtn, { flex: 1, marginTop: 0 }]}
-                >
-                  <Text style={styles.submitBtnText}>Chỉnh sửa</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const target = detailContract;
-                    setDetailContract(null);
-                    openExtendModal(target);
-                  }}
-                  style={[styles.submitBtn, { flex: 1, marginTop: 0, backgroundColor: '#16885A' }]}
-                >
-                  <Text style={styles.submitBtnText}>Gia hạn</Text>
-                </Pressable>
-              </View>
-            ) : null}
           </View>
         ) : null}
       </FullScreenFormModal>
@@ -1172,6 +1325,80 @@ export function HrContractsPanel({
           </View>
         ) : null}
       </FullScreenFormModal>
+
+      {/* Status Filter Bottom Sheet matching OrgChartPanel */}
+      <Modal
+        visible={statusFilterOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setStatusFilterOpen(false)}
+      >
+        <Pressable
+          style={styles.filterSheetBackdrop}
+          onPress={() => setStatusFilterOpen(false)}
+        >
+          <Pressable
+            style={[styles.filterSheet, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}
+            onPress={() => {}}
+          >
+            <View style={styles.filterSheetHandle} />
+            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+              {[
+                { key: 'all' as const, label: 'Tất cả tình trạng', visible: true },
+                {
+                  key: 'active' as const,
+                  label: 'Còn hiệu lực',
+                  visible: statusCounts.active > 0 || statusFilter === 'active',
+                },
+                {
+                  key: 'expired' as const,
+                  label: 'Hết hạn',
+                  visible: statusCounts.expired > 0 || statusFilter === 'expired',
+                },
+                {
+                  key: 'draft' as const,
+                  label: 'Bản nháp',
+                  visible: statusCounts.draft > 0 || statusFilter === 'draft',
+                },
+                {
+                  key: 'terminated' as const,
+                  label: 'Đã chấm dứt',
+                  visible: statusCounts.terminated > 0 || statusFilter === 'terminated',
+                },
+                {
+                  key: 'without_contract' as const,
+                  label: 'Chưa có hợp đồng',
+                  visible: withoutContract.length > 0 || statusFilter === 'without_contract',
+                },
+              ]
+                .filter((item) => item.visible)
+                .map((item) => {
+                  const selected = statusFilter === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => {
+                        setStatusFilter(item.key);
+                        setStatusFilterOpen(false);
+                      }}
+                      style={[styles.filterSheetRow, selected && styles.filterSheetRowActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterSheetRowText,
+                          selected && styles.filterSheetRowTextActive,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                      {selected ? <Check size={17} color={colors.primary} /> : null}
+                    </Pressable>
+                  );
+                })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </ScrollView>
     {canManage ? (
       <HrFab
@@ -1195,24 +1422,112 @@ const HAIRLINE_CARD = {
 } as const;
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  segmentRow: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 10, padding: 3, marginBottom: 10 },
-  segmentBtn: { flex: 1, paddingVertical: 7.5, borderRadius: 8, alignItems: 'center' },
-  segmentBtnActive: { backgroundColor: colors.white },
-  segmentText: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
-  segmentTextActive: { color: '#111827', fontWeight: '600' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  searchField: { flex: 1, backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, height: 40, fontSize: 13.5, color: '#111827' },
-  iconActionBtn: { ...HAIRLINE_CARD, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 28, backgroundColor: colors.white },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F6F8FC',
+    borderColor: '#DCE5F2',
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 13,
+    height: 40,
+  },
+  searchField: { flex: 1, fontSize: 13.5, color: '#111827', paddingVertical: 0 },
+  iconActionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    paddingTop: 2,
+    paddingBottom: 10,
+    gap: 10,
+  },
+  filterTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  filterTriggerText: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '400',
+    flexShrink: 1,
+  },
+  filterSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  filterSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  filterSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  filterSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  filterSheetRowActive: {
+    backgroundColor: '#F0F6FF',
+  },
+  filterSheetRowText: {
+    color: colors.ink,
+    fontSize: 14.5,
+    fontWeight: '400',
+  },
+  filterSheetRowTextActive: {
+    color: colors.primary,
+    fontWeight: '500',
+  },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
   alertBanner: { ...HAIRLINE_CARD, backgroundColor: '#FFFBEB', borderColor: '#FDE68A', padding: 12, marginBottom: 10, gap: 4 },
   alertTitle: { color: '#92400E', fontSize: 12.5, fontWeight: '600', flex: 1 },
   alertItem: { color: '#92400E', fontSize: 11.5 },
-  missingBanner: { ...HAIRLINE_CARD, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', padding: 12, marginBottom: 10 },
-  missingTitle: { color: '#111827', fontSize: 12.5, fontWeight: '600' },
-  missingChip: { backgroundColor: colors.white, borderColor: '#DCE5F2', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99 },
-  missingChipText: { color: colors.primary, fontSize: 11.5, fontWeight: '500' },
+  missingNoticeRow: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    marginBottom: 8,
+  },
+  missingNoticeText: {
+    color: '#64748B',
+    fontSize: 12.5,
+    fontWeight: '400',
+  },
+  missingNoticeCount: {
+    color: colors.primary,
+    fontWeight: '600',
+  },
 
   stateCard: { ...HAIRLINE_CARD, padding: 22, alignItems: 'center', gap: 10 },
   errorText: { color: '#B91C1C', fontSize: 12.5, textAlign: 'center' },
@@ -1234,18 +1549,38 @@ const styles = StyleSheet.create({
     shadowRadius: 0,
     shadowOffset: { width: 0, height: 0 },
     elevation: 0,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 4,
   },
+  itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  avatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  avatarText: { fontSize: 12.5, fontWeight: '700' },
+  itemBody: { flex: 1, minWidth: 0, gap: 3 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
-  muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
-  subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400' },
-  statusBadge: { color: '#475569', backgroundColor: '#F1F5F9', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
-  statusActive: { color: '#16885A', backgroundColor: '#E9F8F1' },
-  statusWarn: { color: '#B45309', backgroundColor: '#FFF3E5' },
-  statusDanger: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  contractTypeText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
+  dateMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
+  dateMetaText: { color: '#64748B', fontSize: 12, fontWeight: '400' },
+  statusLine: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '400',
+    marginTop: 2,
+  },
+  statusLineValue: {
+    color: '#334155',
+    fontWeight: '500',
+  },
+  muted: { color: '#64748B', fontSize: 12, fontWeight: '400', lineHeight: 17, marginTop: 1 },
+  subMeta: { color: '#64748B', fontSize: 12, fontWeight: '400' },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5 },
   fileChipText: { color: colors.primary, fontSize: 11, fontWeight: '500', maxWidth: 150 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
