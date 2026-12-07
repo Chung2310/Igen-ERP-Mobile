@@ -23,6 +23,8 @@ import {
   ArrowRight,
   BellRing,
   CalendarDays,
+  Check,
+  ChevronDown,
   ExternalLink,
   FileText,
   Plus,
@@ -32,6 +34,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
+import { SlidingSegmentBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { HrEditIcon, HrRenewIcon } from '@/features/hr/components/HrActionIcons';
@@ -133,7 +136,8 @@ export function HrContractsPanel({
 }) {
   const insets = useSafeAreaInsets();
   const [subTab, setSubTab] = useState<'contracts' | 'extensions'>('contracts');
-  const [statusFilter, setStatusFilter] = useState<'all' | HrContractStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | HrContractStatus | 'without_contract'>('all');
+  const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const [contracts, setContracts] = useState<HrContract[]>([]);
   const [extensions, setExtensions] = useState<HrContractExtension[]>([]);
   const [expiryAlerts, setExpiryAlerts] = useState<HrContractExpiryAlert[]>([]);
@@ -521,9 +525,34 @@ export function HrContractsPanel({
     () =>
       statusFilter === 'all'
         ? contracts
-        : contracts.filter((c) => ((c.status as HrContractStatus) || 'active') === statusFilter),
+        : statusFilter === 'without_contract'
+          ? []
+          : contracts.filter((c) => ((c.status as HrContractStatus) || 'active') === statusFilter),
     [contracts, statusFilter],
   );
+
+  const filteredWithoutContract = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const empMap = new Map(employees.map((e) => [e._id, e]));
+    return withoutContract
+      .map((item) => {
+        const emp = empMap.get(item.id);
+        return {
+          id: item.id,
+          name: item.name,
+          email: emp?.email,
+          department: emp?.department,
+        };
+      })
+      .filter((item) => {
+        if (!q) return true;
+        return (
+          item.name.toLowerCase().includes(q) ||
+          (item.email || '').toLowerCase().includes(q) ||
+          (item.department || '').toLowerCase().includes(q)
+        );
+      });
+  }, [employees, search, withoutContract]);
 
   const filteredExtensions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -557,25 +586,37 @@ export function HrContractsPanel({
         />
       }
     >
-      {/* Sub-tabs: Hợp đồng | Lịch sử gia hạn */}
-      <View style={styles.segmentRow}>
-        <Pressable
-          onPress={() => setSubTab('contracts')}
-          style={[styles.segmentBtn, subTab === 'contracts' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'contracts' && styles.segmentTextActive]}>
-            Hợp đồng ({contracts.length})
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setSubTab('extensions')}
-          style={[styles.segmentBtn, subTab === 'extensions' && styles.segmentBtnActive]}
-        >
-          <Text style={[styles.segmentText, subTab === 'extensions' && styles.segmentTextActive]}>
-            Gia hạn ({extensions.length})
-          </Text>
-        </Pressable>
-      </View>
+      {/* Sub-tabs: Hợp đồng | Gia hạn (underline tabs) */}
+      <SlidingSegmentBar
+        items={[
+          { key: 'contracts', label: `Hợp đồng (${contracts.length})` },
+          { key: 'extensions', label: `Gia hạn (${extensions.length})` },
+        ]}
+        activeKey={subTab}
+        onSelect={setSubTab}
+        style={{ marginHorizontal: -14, marginTop: -6, marginBottom: 10 }}
+      />
+
+      {/* Status filter dropdown matching Employee Directory ("Tất cả phòng ban") */}
+      {subTab === 'contracts' && (contracts.length > 0 || withoutContract.length > 0) ? (
+        <View style={styles.filterTopBar}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setStatusFilterOpen(true)}
+            style={({ pressed }) => [styles.filterTriggerBtn, pressed && { opacity: 0.65 }]}
+          >
+            <FileText size={17} strokeWidth={1.6} color={colors.ink} />
+            <Text numberOfLines={1} style={styles.filterTriggerText}>
+              {statusFilter === 'all'
+                ? 'Tất cả tình trạng'
+                : statusFilter === 'without_contract'
+                  ? 'Chưa có hợp đồng'
+                  : statusLabel(statusFilter)}
+            </Text>
+            <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
+          </Pressable>
+        </View>
+      ) : null}
 
       {/* Search & expiry alert settings */}
       <View style={styles.searchRow}>
@@ -610,39 +651,6 @@ export function HrContractsPanel({
         ) : null}
       </View>
 
-      {/* Quick status filter pills */}
-      {subTab === 'contracts' && contracts.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScroll}
-          contentContainerStyle={styles.filterRow}
-        >
-          {[
-            { key: 'all' as const, label: `Tất cả (${contracts.length})`, visible: true },
-            { key: 'active' as const, label: `Còn hiệu lực (${statusCounts.active})`, visible: statusCounts.active > 0 },
-            { key: 'expired' as const, label: `Hết hạn (${statusCounts.expired})`, visible: statusCounts.expired > 0 },
-            { key: 'draft' as const, label: `Bản nháp (${statusCounts.draft})`, visible: statusCounts.draft > 0 },
-            { key: 'terminated' as const, label: `Đã chấm dứt (${statusCounts.terminated})`, visible: statusCounts.terminated > 0 },
-          ]
-            .filter((item) => item.visible)
-            .map((item) => {
-              const active = statusFilter === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => setStatusFilter(item.key)}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                >
-                  <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-        </ScrollView>
-      ) : null}
-
       {/* Expiry alert banner */}
       {subTab === 'contracts' && expiryAlerts.length > 0 ? (
         <Card style={styles.alertBanner}>
@@ -662,46 +670,19 @@ export function HrContractsPanel({
         </Card>
       ) : null}
 
-      {/* Employees without contract — compact quick-create strip */}
-      {subTab === 'contracts' && canManage && withoutContract.length > 0 ? (
-        <View style={styles.missingBanner}>
-          <View style={styles.missingHeader}>
-            <View style={styles.missingHeaderLeft}>
-              <UserPlus size={14} color={colors.primary} strokeWidth={2} />
-              <Text style={styles.missingTitle}>Chưa có hợp đồng</Text>
-              <View style={styles.missingCountBadge}>
-                <Text style={styles.missingCountText}>{withoutContract.length}</Text>
-              </View>
-            </View>
-            <Text style={styles.missingHint}>Chạm để tạo nhanh</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.missingChipsRow}
-          >
-            {withoutContract.slice(0, 15).map((emp) => (
-              <Pressable
-                key={emp.id}
-                onPress={() => openContractModal(undefined, emp.id)}
-                style={({ pressed }) => [styles.missingChip, pressed && { opacity: 0.72 }]}
-              >
-                <Plus size={12} color={colors.primary} strokeWidth={2.2} />
-                <Text numberOfLines={1} style={styles.missingChipText}>
-                  {emp.name}
-                </Text>
-              </Pressable>
-            ))}
-            {withoutContract.length > 15 ? (
-              <Pressable
-                onPress={() => openContractModal()}
-                style={({ pressed }) => [styles.missingMoreChip, pressed && { opacity: 0.72 }]}
-              >
-                <Text style={styles.missingMoreText}>+{withoutContract.length - 15} khác</Text>
-              </Pressable>
-            ) : null}
-          </ScrollView>
-        </View>
+      {/* Notice line for employees without contract — tap to switch filter */}
+      {subTab === 'contracts' && statusFilter !== 'without_contract' && withoutContract.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setStatusFilter('without_contract')}
+          style={({ pressed }) => [styles.missingNoticeRow, pressed && { opacity: 0.65 }]}
+        >
+          <Text style={styles.missingNoticeText}>
+            Chú ý: hiện đang có{' '}
+            <Text style={styles.missingNoticeCount}>{withoutContract.length}</Text> nhân sự chưa có
+            hợp đồng
+          </Text>
+        </Pressable>
       ) : null}
 
       {loading ? (
@@ -716,7 +697,45 @@ export function HrContractsPanel({
           </Pressable>
         </Card>
       ) : subTab === 'contracts' ? (
-        !filteredContracts.length ? (
+        statusFilter === 'without_contract' ? (
+          !filteredWithoutContract.length ? (
+            <View style={styles.stateCard}>
+              <IgenHrEmptyState message="Tất cả nhân sự đều đã có hợp đồng." />
+            </View>
+          ) : (
+            <View style={styles.list}>
+              {filteredWithoutContract.map((emp) => (
+                <Card
+                  key={emp.id}
+                  onPress={canManage ? () => openContractModal(undefined, emp.id) : undefined}
+                  style={styles.card}
+                >
+                  <View style={styles.itemRow}>
+                    <View style={[styles.avatar, { backgroundColor: '#F1F5F9' }]}>
+                      <Text style={[styles.avatarText, { color: '#475569' }]}>
+                        {getInitials(emp.name)}
+                      </Text>
+                    </View>
+                    <View style={styles.itemBody}>
+                      <Text numberOfLines={1} style={styles.rowTitle}>
+                        {emp.name}
+                      </Text>
+                      {emp.department || emp.email ? (
+                        <Text numberOfLines={1} style={styles.contractTypeText}>
+                          {[emp.department, emp.email].filter(Boolean).join(' · ')}
+                        </Text>
+                      ) : null}
+                      <Text numberOfLines={1} style={styles.statusLine}>
+                        Tình trạng:{' '}
+                        <Text style={styles.statusLineValue}>Chưa có hợp đồng</Text>
+                      </Text>
+                    </View>
+                  </View>
+                </Card>
+              ))}
+            </View>
+          )
+        ) : !filteredContracts.length ? (
           <View style={styles.stateCard}>
             <IgenHrEmptyState
               message={
@@ -764,20 +783,13 @@ export function HrContractsPanel({
                         </Text>
                       ) : null}
 
-                      <View style={styles.badgeRow}>
-                        <View style={[styles.statusPill, { backgroundColor: tone.bg }]}>
-                          <View style={[styles.statusDot, { backgroundColor: tone.dot }]} />
-                          <Text style={[styles.statusPillText, { color: tone.fg }]}>
-                            {statusLabel(c.status)}
-                          </Text>
-                        </View>
-                        {expiringSoon ? (
-                          <View style={styles.expiringPill}>
-                            <AlertTriangle size={10.5} color="#B45309" strokeWidth={2} />
-                            <Text style={styles.expiringPillText}>Còn {rem} ngày</Text>
-                          </View>
-                        ) : null}
-                      </View>
+                      <Text numberOfLines={1} style={styles.statusLine}>
+                        Tình trạng:{' '}
+                        <Text style={styles.statusLineValue}>
+                          {statusLabel(c.status)}
+                          {expiringSoon ? ` · Còn ${rem} ngày` : ''}
+                        </Text>
+                      </Text>
 
                       {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
                         <View style={[styles.wrapRow, { marginTop: 4 }]}>
@@ -851,8 +863,8 @@ export function HrContractsPanel({
                   <View style={styles.dateMetaRow}>
                     <CalendarDays size={12.5} color="#94A3B8" strokeWidth={1.8} />
                     <Text style={styles.dateMetaText}>{formatViDate(ext.previousEndDate)}</Text>
-                    <ArrowRight size={11.5} color="#16A34A" strokeWidth={2.2} />
-                    <Text style={styles.extNewEndText}>{formatViDate(ext.newEndDate)}</Text>
+                    <ArrowRight size={11} color="#CBD5E1" strokeWidth={1.8} />
+                    <Text style={styles.dateMetaText}>{formatViDate(ext.newEndDate)}</Text>
                   </View>
 
                   {ext.reason ? (
@@ -861,13 +873,12 @@ export function HrContractsPanel({
                     </Text>
                   ) : null}
 
-                  <View style={styles.badgeRow}>
-                    <View style={styles.extDatePill}>
-                      <Text style={styles.extDatePillText}>
-                        Gia hạn {formatViDate(ext.extensionDate)}
-                      </Text>
-                    </View>
-                  </View>
+                  <Text numberOfLines={1} style={styles.statusLine}>
+                    Tình trạng:{' '}
+                    <Text style={styles.statusLineValue}>
+                      Gia hạn {formatViDate(ext.extensionDate)}
+                    </Text>
+                  </Text>
 
                   {ext.extensionFileUrl ? (
                     <Pressable
@@ -1314,6 +1325,80 @@ export function HrContractsPanel({
           </View>
         ) : null}
       </FullScreenFormModal>
+
+      {/* Status Filter Bottom Sheet matching OrgChartPanel */}
+      <Modal
+        visible={statusFilterOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setStatusFilterOpen(false)}
+      >
+        <Pressable
+          style={styles.filterSheetBackdrop}
+          onPress={() => setStatusFilterOpen(false)}
+        >
+          <Pressable
+            style={[styles.filterSheet, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}
+            onPress={() => {}}
+          >
+            <View style={styles.filterSheetHandle} />
+            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+              {[
+                { key: 'all' as const, label: 'Tất cả tình trạng', visible: true },
+                {
+                  key: 'active' as const,
+                  label: 'Còn hiệu lực',
+                  visible: statusCounts.active > 0 || statusFilter === 'active',
+                },
+                {
+                  key: 'expired' as const,
+                  label: 'Hết hạn',
+                  visible: statusCounts.expired > 0 || statusFilter === 'expired',
+                },
+                {
+                  key: 'draft' as const,
+                  label: 'Bản nháp',
+                  visible: statusCounts.draft > 0 || statusFilter === 'draft',
+                },
+                {
+                  key: 'terminated' as const,
+                  label: 'Đã chấm dứt',
+                  visible: statusCounts.terminated > 0 || statusFilter === 'terminated',
+                },
+                {
+                  key: 'without_contract' as const,
+                  label: 'Chưa có hợp đồng',
+                  visible: withoutContract.length > 0 || statusFilter === 'without_contract',
+                },
+              ]
+                .filter((item) => item.visible)
+                .map((item) => {
+                  const selected = statusFilter === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => {
+                        setStatusFilter(item.key);
+                        setStatusFilterOpen(false);
+                      }}
+                      style={[styles.filterSheetRow, selected && styles.filterSheetRowActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterSheetRowText,
+                          selected && styles.filterSheetRowTextActive,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                      {selected ? <Check size={17} color={colors.primary} /> : null}
+                    </Pressable>
+                  );
+                })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </ScrollView>
     {canManage ? (
       <HrFab
@@ -1338,24 +1423,6 @@ const HAIRLINE_CARD = {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 28, backgroundColor: colors.white },
-  segmentRow: {
-    flexDirection: 'row',
-    backgroundColor: '#EFF4FB',
-    borderRadius: 11,
-    padding: 3,
-    marginBottom: 10,
-  },
-  segmentBtn: { flex: 1, paddingVertical: 8, borderRadius: 8.5, alignItems: 'center' },
-  segmentBtnActive: {
-    backgroundColor: colors.white,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  segmentText: { color: '#64748B', fontSize: 12.5, fontWeight: '500' },
-  segmentTextActive: { color: '#0F172A', fontWeight: '600' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchBox: {
     flex: 1,
@@ -1380,78 +1447,87 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterScroll: { flexGrow: 0, marginHorizontal: -14, marginBottom: 10 },
-  filterRow: { paddingHorizontal: 14, gap: 6 },
-  filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  filterTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    paddingTop: 2,
+    paddingBottom: 10,
+    gap: 10,
+  },
+  filterTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  filterTriggerText: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '400',
+    flexShrink: 1,
+  },
+  filterSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  filterSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  filterSheetHandle: {
+    width: 38,
+    height: 4,
     borderRadius: 99,
-    backgroundColor: '#F8FAFC',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E2E8F0',
+    backgroundColor: '#D6DFEC',
+    alignSelf: 'center',
+    marginBottom: 12,
   },
-  filterPillActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
+  filterSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 12,
+    marginBottom: 4,
   },
-  filterPillText: { color: '#64748B', fontSize: 12, fontWeight: '500' },
-  filterPillTextActive: { color: colors.primary, fontWeight: '600' },
+  filterSheetRowActive: {
+    backgroundColor: '#F0F6FF',
+  },
+  filterSheetRowText: {
+    color: colors.ink,
+    fontSize: 14.5,
+    fontWeight: '400',
+  },
+  filterSheetRowTextActive: {
+    color: colors.primary,
+    fontWeight: '500',
+  },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.primary, minHeight: 40, paddingHorizontal: 12, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
   alertBanner: { ...HAIRLINE_CARD, backgroundColor: '#FFFBEB', borderColor: '#FDE68A', padding: 12, marginBottom: 10, gap: 4 },
   alertTitle: { color: '#92400E', fontSize: 12.5, fontWeight: '600', flex: 1 },
   alertItem: { color: '#92400E', fontSize: 11.5 },
-  missingBanner: {
-    backgroundColor: '#F6FAFF',
-    borderColor: '#DCE8FA',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    marginBottom: 10,
+  missingNoticeRow: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    marginBottom: 8,
   },
-  missingHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+  missingNoticeText: {
+    color: '#64748B',
+    fontSize: 12.5,
+    fontWeight: '400',
   },
-  missingHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  missingNoticeCount: {
+    color: colors.primary,
+    fontWeight: '600',
   },
-  missingTitle: { color: '#0F172A', fontSize: 12.5, fontWeight: '600' },
-  missingCountBadge: {
-    backgroundColor: '#DBEAFE',
-    borderRadius: 99,
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-  },
-  missingCountText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-  missingHint: { color: '#64748B', fontSize: 11, fontWeight: '500' },
-  missingChipsRow: { gap: 6, marginTop: 8, paddingRight: 4 },
-  missingChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.white,
-    borderColor: '#D6E4F7',
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 5.5,
-    borderRadius: 99,
-    maxWidth: 170,
-  },
-  missingChipText: { color: colors.primary, fontSize: 12, fontWeight: '500' },
-  missingMoreChip: {
-    backgroundColor: '#EAF2FF',
-    paddingHorizontal: 10,
-    paddingVertical: 5.5,
-    borderRadius: 99,
-    justifyContent: 'center',
-  },
-  missingMoreText: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },
 
   stateCard: { ...HAIRLINE_CARD, padding: 22, alignItems: 'center', gap: 10 },
   errorText: { color: '#B91C1C', fontSize: 12.5, textAlign: 'center' },
@@ -1493,46 +1569,16 @@ const styles = StyleSheet.create({
   contractTypeText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
   dateMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
   dateMetaText: { color: '#64748B', fontSize: 12, fontWeight: '400' },
-  expiringPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 99,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginLeft: 2,
+  statusLine: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '400',
+    marginTop: 2,
   },
-  expiringPillText: { color: '#B45309', fontSize: 10.5, fontWeight: '600' },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8.5,
-    paddingVertical: 3.5,
-    borderRadius: 99,
-    flexShrink: 0,
+  statusLineValue: {
+    color: '#334155',
+    fontWeight: '500',
   },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
-  },
-  statusDot: { width: 5.5, height: 5.5, borderRadius: 3 },
-  statusPillText: { fontSize: 11, fontWeight: '600' },
-  extDatePill: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 99,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    flexShrink: 0,
-  },
-  extDatePillText: { color: '#475569', fontSize: 11, fontWeight: '500' },
-  extNewEndText: { color: '#15803D', fontSize: 12, fontWeight: '700' },
   muted: { color: '#64748B', fontSize: 12, fontWeight: '400', lineHeight: 17, marginTop: 1 },
   subMeta: { color: '#64748B', fontSize: 12, fontWeight: '400' },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5 },

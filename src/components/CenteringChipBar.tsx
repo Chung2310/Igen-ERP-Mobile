@@ -66,16 +66,20 @@ export function CenteringChipBar<T extends string>({
       const layout = itemLayoutsRef.current[key];
       if (!layout || layout.width <= 0) return;
 
-      setIndicatorWidth(layout.width);
+      const inset = Math.min(14, Math.max(0, Math.floor((layout.width - 16) / 2)));
+      const targetX = layout.x + inset;
+      const targetWidth = Math.max(16, layout.width - inset * 2);
+
+      setIndicatorWidth(targetWidth);
       if (!animated || !indicatorInitRef.current) {
         indicatorInitRef.current = true;
-        indicatorX.setValue(layout.x);
+        indicatorX.setValue(targetX);
         return;
       }
 
       indicatorX.stopAnimation();
       Animated.spring(indicatorX, {
-        toValue: layout.x,
+        toValue: targetX,
         useNativeDriver: true,
         speed: 28,
         bounciness: 2,
@@ -211,6 +215,7 @@ export function SlidingSegmentBar<T extends string>({
   textActiveStyle,
 }: SlidingSegmentBarProps<T>) {
   const layoutsRef = useRef<Record<string, { x: number; width: number }>>({});
+  const textWidthsRef = useRef<Record<string, number>>({});
   const indicatorX = useRef(new Animated.Value(0)).current;
   const [indicatorWidth, setIndicatorWidth] = useState(0);
   const initializedRef = useRef(false);
@@ -220,16 +225,24 @@ export function SlidingSegmentBar<T extends string>({
       const target = layoutsRef.current[key];
       if (!target || target.width <= 0) return;
 
-      setIndicatorWidth(target.width);
+      const measuredTextW = textWidthsRef.current[key];
+      const fallbackInset = Math.min(14, Math.max(0, Math.floor((target.width - 16) / 2)));
+      const targetWidth =
+        measuredTextW && measuredTextW > 0
+          ? Math.min(Math.max(16, target.width - 16), Math.max(20, measuredTextW))
+          : Math.max(16, target.width - fallbackInset * 2);
+      const targetX = target.x + (target.width - targetWidth) / 2;
+
+      setIndicatorWidth(targetWidth);
       if (!animated || !initializedRef.current) {
         initializedRef.current = true;
-        indicatorX.setValue(target.x);
+        indicatorX.setValue(targetX);
         return;
       }
 
       indicatorX.stopAnimation();
       Animated.spring(indicatorX, {
-        toValue: target.x,
+        toValue: targetX,
         useNativeDriver: true,
         speed: 28,
         bounciness: 2,
@@ -261,6 +274,12 @@ export function SlidingSegmentBar<T extends string>({
           >
             <Text
               numberOfLines={1}
+              onLayout={(e) => {
+                textWidthsRef.current[item.key] = e.nativeEvent.layout.width;
+                if (item.key === activeKey) {
+                  moveIndicator(activeKey, initializedRef.current);
+                }
+              }}
               style={[
                 styles.tabText,
                 textStyle,

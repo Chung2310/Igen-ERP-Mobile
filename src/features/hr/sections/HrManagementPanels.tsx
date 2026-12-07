@@ -737,6 +737,12 @@ export function PayrollPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentPeriod = getTodayKey().slice(0, 7);
+  const formatPeriodDisplay = (periodKey?: string) => {
+    if (!periodKey) return '';
+    const match = /^(\d{4})-(\d{1,2})$/.exec(periodKey.trim());
+    if (!match) return periodKey;
+    return `${match[2].padStart(2, '0')}/${match[1]}`;
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -768,7 +774,7 @@ export function PayrollPanel({
             style={[styles.chip, scope === 'period' && styles.chipActive]}
           >
             <Text style={[styles.chipText, scope === 'period' && styles.chipTextActive]}>
-              Kỳ {currentPeriod}
+              Kỳ {formatPeriodDisplay(currentPeriod)}
             </Text>
           </Pressable>
           <Pressable
@@ -803,7 +809,7 @@ export function PayrollPanel({
             <Card key={row._id || row.id || row.runId || idx} style={styles.card}>
               <View style={styles.headRow}>
                 <Text numberOfLines={1} style={[styles.rowTitle, { flex: 1 }]}>
-                  {row.employeeName || `Kỳ lương ${row.periodKey || currentPeriod}`}
+                  {row.employeeName || `Kỳ lương ${formatPeriodDisplay(row.periodKey || currentPeriod)}`}
                 </Text>
                 <Text style={styles.moneyVal}>{formatCompactMoney(row.netSalary ?? row.grossSalary)}</Text>
               </View>
