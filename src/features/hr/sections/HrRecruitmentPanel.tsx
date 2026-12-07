@@ -32,6 +32,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { Card } from '@/components/Card';
+import { AnimatedFilterContent, SlidingSegmentBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { HrApproveIcon, HrEditIcon, HrRejectIcon, HrScheduleIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
@@ -1181,27 +1182,16 @@ export function HrRecruitmentPanel({
         }
       >
         {/* 3 Sub-tabs matching web RecruitmentTab */}
-        <View style={styles.segmentRow}>
-          {(
-            [
-              { key: 'jobs', label: `Tin (${jobs.length})`, Icon: BriefcaseBusiness },
-              { key: 'applicants', label: `Ứng viên (${applicants.length})`, Icon: Users },
-              { key: 'interviews', label: `Phỏng vấn (${interviews.length})`, Icon: CalendarClock },
-            ] as const
-          ).map(({ key, label, Icon }) => {
-            const active = view === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setView(key)}
-                style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-              >
-                <Icon size={12} color={active ? colors.primary : colors.muted} />
-                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SlidingSegmentBar
+          items={[
+            { key: 'jobs', label: `Tin (${jobs.length})` },
+            { key: 'applicants', label: `Ứng viên (${applicants.length})` },
+            { key: 'interviews', label: `Phỏng vấn (${interviews.length})` },
+          ]}
+          activeKey={view}
+          onSelect={setView}
+          style={{ marginHorizontal: -14, marginBottom: 10 }}
+        />
 
         {/* Filter trigger matching Employee Directory "Tất cả phòng ban" */}
         {view === 'jobs' || (view === 'applicants' && stages.length > 0) || view === 'interviews' ? (
@@ -1261,6 +1251,7 @@ export function HrRecruitmentPanel({
           </View>
         </View>
 
+        <AnimatedFilterContent transitionKey={view}>
         {loading ? (
           <Card style={styles.stateCard}>
             <ActivityIndicator size="small" color={colors.primary} />
@@ -1398,6 +1389,7 @@ export function HrRecruitmentPanel({
             })}
           </View>
         )}
+        </AnimatedFilterContent>
 
         {/* Job Detail Full-Screen Page */}
         <FullScreenFormModal
@@ -1735,11 +1727,6 @@ const HAIRLINE_CARD = {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 14, paddingBottom: 28, backgroundColor: colors.white },
-  segmentRow: { flexDirection: 'row', backgroundColor: '#EAF1FA', borderRadius: 10, padding: 3, marginBottom: 10 },
-  segmentBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 7.5, borderRadius: 8 },
-  segmentBtnActive: { backgroundColor: colors.white },
-  segmentText: { color: '#6B7280', fontSize: 11.5, fontWeight: '500' },
-  segmentTextActive: { color: '#111827', fontWeight: '600' },
   filterTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2, paddingBottom: 10, gap: 10 },
   filterTriggerBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
   filterTriggerText: { color: colors.ink, fontSize: 15, fontWeight: '400', flexShrink: 1 },
