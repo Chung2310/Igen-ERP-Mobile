@@ -1,3 +1,4 @@
+import { File as ExpoFile } from 'expo-file-system';
 import { apiRequest } from '@/core/network/apiClient';
 import type {
   ChatAttachment,
@@ -42,7 +43,11 @@ export async function getChatMessages(
     `/chat/rooms/${encodeURIComponent(roomId)}/messages?${qs.toString()}`,
     { signal },
   );
-  return res?.data ?? [];
+  const list = res?.data ?? [];
+  // Server returns newest-first (createdAt: -1); normalize to chronological (oldest -> newest) for chat thread.
+  return [...list].sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
+  );
 }
 
 export async function sendChatMessage(
@@ -50,15 +55,22 @@ export async function sendChatMessage(
   content: string,
   options: { attachments?: ChatAttachment[]; replyTo?: string } = {},
 ): Promise<ChatMessage> {
+  const payload: {
+    content: string;
+    attachments?: ChatAttachment[];
+    replyTo?: string;
+  } = { content };
+  if (options.attachments && options.attachments.length > 0) {
+    payload.attachments = options.attachments;
+  }
+  if (options.replyTo) {
+    payload.replyTo = options.replyTo;
+  }
   const res = await apiRequest<{ data: ChatMessage }>(
     `/chat/rooms/${encodeURIComponent(roomId)}/messages`,
     {
       method: 'POST',
-      body: {
-        content,
-        attachments: options.attachments,
-        replyTo: options.replyTo,
-      },
+      body: payload,
     },
   );
   return res.data;
@@ -80,6 +92,13 @@ export async function togglePinChatRoom(roomId: string): Promise<ChatRoom> {
     { method: 'POST' },
   );
   return res.data;
+}
+
+export async function pinChatMessage(roomId: string, messageId: string): Promise<void> {
+  await apiRequest(`/chat/rooms/${encodeURIComponent(roomId)}/pin`, {
+    method: 'POST',
+    body: { messageId },
+  });
 }
 
 export async function deleteChatMessage(roomId: string, messageId: string): Promise<ChatMessage> {
@@ -111,5 +130,123 @@ export async function getChatColleagues(signal?: AbortSignal): Promise<ChatColle
     { signal },
   );
   return res?.data ?? res?.users ?? [];
+}
+
+const MAX_CHAT_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+function normalizeChatMimeType(mimeType?: string, fileName?: string): string {
+  const raw = (mimeType || '').trim().toLowerCase();
+  if (raw === 'audio/m4a' || raw === 'audio/x-m4a') return 'audio/mp4';
+  if (raw && raw !== 'application/octet-stream') return raw;
+  const ext = (fileName || '').split('?')[0].split('.').pop()?.toLowerCase();
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'webp':
+      return 'image/webp';
+    case 'gif':
+      return 'image/gif';
+    case 'mp4':
+      return 'video/mp4';
+    case 'mov':
+      return 'video/quicktime';
+    case 'm4a':
+      return 'audio/mp4';
+    case 'mp3':
+      return 'audio/mpeg';
+    case 'wav':
+      return 'audio/wav';
+    case 'caf':
+      return 'audio/x-caf';
+    case '3gp':
+      return 'audio/3gpp';
+    case 'pdf':
+      return 'application/pdf';
+    default:
+      return raw || 'application/octet-stream';
+  }
+}
+
+async function uriToDataUrl(
+  uri: string,
+  mimeType: string,
+): Promise<{ dataUrl: string; byteSize: number }> {
+  if (uri.startsWith('data:')) {
+    const commaIdx = uri.indexOf(',');
+    const b64 = commaIdx >= 0 ? uri.slice(commaIdx + 1) : '';
+    const byteSize = Math.ceil(b64.length * 0.75);
+    if (byteSize > MAX_CHAT_UPLOAD_BYTES) {
+      throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
+    }
+    return { dataUrl: uri, byteSize };
+  }
+
+  let knownSize = 0;
+  const localFile = new ExpoFile(uri);
+  try {
+    if (localFile.exists && typeof localFile.size === 'number' && localFile.size > 0) {
+      knownSize = localFile.size;
+    }
+  } catch {
+    // Ignore stat errors on provider-backed URIs; base64 length will be checked below.
+  }
+  if (knownSize > MAX_CHAT_UPLOAD_BYTES) {
+    throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
+  }
+
+  const base64 = await localFile.base64();
+  if (!base64) {
+    throw new Error('Không đọc được dữ liệu tệp trên thiết bị.');
+  }
+  const byteSize = knownSize || Math.ceil(base64.length * 0.75);
+  if (byteSize > MAX_CHAT_UPLOAD_BYTES) {
+    throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
+  }
+  return {
+    dataUrl: `data:${mimeType};base64,${base64}`,
+    byteSize,
+  };
+}
+
+export async function uploadChatAttachment(file: {
+  uri: string;
+  name: string;
+  mimeType?: string;
+  size?: number;
+}): Promise<ChatAttachment> {
+  const mimeType = normalizeChatMimeType(file.mimeType, file.name);
+  const { dataUrl, byteSize } = await uriToDataUrl(file.uri, mimeType);
+  const finalSize =
+    typeof file.size === 'number' && Number.isFinite(file.size) && file.size > 0
+      ? file.size
+      : byteSize;
+
+  const res = await apiRequest<{
+    url?: string;
+    uploadToken?: string;
+    data?: { url?: string; uploadToken?: string };
+  }>('/media/upload', {
+    method: 'POST',
+    body: {
+      file: dataUrl,
+      sourceType: 'chat.attachment',
+      fileName: file.name,
+      mimeType,
+      size: finalSize,
+    },
+  });
+  const url = res?.url ?? res?.data?.url;
+  const uploadToken = res?.uploadToken ?? res?.data?.uploadToken;
+  if (!url) throw new Error('Máy chủ không trả về đường dẫn tệp.');
+  return {
+    url,
+    name: file.name,
+    type: mimeType,
+    size: finalSize,
+    ...(uploadToken ? { uploadToken } : {}),
+  };
 }
 

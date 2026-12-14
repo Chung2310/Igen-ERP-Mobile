@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { File as ExpoFile, Paths } from 'expo-file-system';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Download, FileAudio, FilePlus2, Mic, Search, Sparkles } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
@@ -36,7 +37,7 @@ export function MeetingNotesPanel() {
 
   const onTranscribe = useCallback(async () => {
     try {
-      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: ['audio/*'], copyToCacheDirectory: true }));
+      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: ['audio/*'], copyToCacheDirectory: Platform.OS !== 'android' }));
       if (picked.canceled || !picked.assets[0]) return;
       const asset = picked.assets[0];
       if (asset.size && asset.size > 50 * 1024 * 1024) {
@@ -44,6 +45,11 @@ export function MeetingNotesPanel() {
         return;
       }
       setLoading(true);
+      if (Platform.OS === 'android') {
+        const cached = new ExpoFile(Paths.cache, `transcribe-${Date.now()}-${asset.name.replace(/[\\/]/g, '_')}`);
+        await new ExpoFile(asset.uri).copy(cached);
+        asset.uri = cached.uri;
+      }
       const transcript = await transcribeStudioAudio(asset);
       setSelected(transcript);
       setMeetingTitle(transcript.fileName.replace(/\.[^.]+$/, ''));

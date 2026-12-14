@@ -1,10 +1,13 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { PopupError } from '@/components/PopupError';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
 import { strToU8, unzipSync, zipSync } from 'fflate';
-import { Download, FileUp, Upload, X } from 'lucide-react-native';
+import { Download, FileSpreadsheet, FileUp, Upload } from 'lucide-react-native';
 import { bulkCreateStudentPartners, type StudentPartner } from '@/features/studentPartnersApi';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
@@ -105,8 +108,38 @@ function previewRows(fileName: string, rows: string[][]): Preview {
   return { fileName, rows: valid, invalid, duplicates };
 }
 
+function ExcelFileIcon({ size = 19, color = colors.ink }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M14 2.5H6.8A1.8 1.8 0 0 0 5 4.3v15.4a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8V7.5L14 2.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M14 2.5v5h5"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Rect x="8" y="11" width="8" height="6.8" rx="1" stroke={color} strokeWidth={1.35} />
+      <Path d="M8 14.4h8M12 11v6.8" stroke={color} strokeWidth={1.35} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 export function StudentPartnerDataTransfer({ partners, centerId, branchId, onImported }: { partners: StudentPartner[]; centerId?: string; branchId?: string; onImported: () => void }) {
-  const [open, setOpen] = useState(false); const [preview, setPreview] = useState<Preview | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [result, setResult] = useState<{ importedCount: number; skippedCount: number; errors: Array<{ row: number; name: string; phone: string; reason: string }> } | null>(null);
+  const insets = useSafeAreaInsets();
+  const sheetBottomPad = Math.max(insets.bottom, 16) + 12;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<{ importedCount: number; skippedCount: number; errors: Array<{ row: number; name: string; phone: string; reason: string }> } | null>(null);
   async function exportRows(rows: StudentPartner[], fileName: string) {
     const content = [exportHeaders, ...rows.map((row) => [row.name, row.phone, row.email, row.bankName, row.bankAccountNo, row.bankAccountName, row.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động', row.notes, row.referredStudentsCount, row.totalReferredTuition, row.totalCommission, row.totalPaid, row.unpaidBalance, row.levelName, row.ownerId])];
     await saveAndShareExport(makeXlsx(content), fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -133,12 +166,121 @@ export function StudentPartnerDataTransfer({ partners, centerId, branchId, onImp
     finally { setBusy(false); }
   }
   return <>
-    <View style={styles.row}><Pressable onPress={() => void exportRows(partners, `danh_sach_doi_tac_${new Date().toISOString().slice(0, 10)}.xlsx`)} style={styles.button}><Download size={13} color={colors.primary} /><Text style={styles.buttonText}>Xuất Excel</Text></Pressable><Pressable onPress={() => void saveAndShareExport(makeXlsx([headers, ['Nguyễn Văn A', '0912345678', 'nguyenvana@example.com', 'MB Bank', '0123456789', 'NGUYEN VAN A', 'Đang hoạt động', 'Ghi chú']]), 'mau_import_doi_tac.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} style={styles.button}><Download size={13} color={colors.primary} /><Text style={styles.buttonText}>Tải mẫu</Text></Pressable><Pressable disabled={busy} onPress={() => void chooseImport()} style={styles.button}><Upload size={13} color={colors.primary} />{busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.buttonText}>Nhập CSV/XLSX</Text>}</Pressable></View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Nhập xuất Excel đối tác"
+      onPress={() => setSheetOpen(true)}
+      style={({ pressed }) => [styles.triggerBtn, pressed && { opacity: 0.7 }]}
+    >
+      {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <ExcelFileIcon size={19} color={colors.ink} />}
+    </Pressable>
+
+    <Modal visible={sheetOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setSheetOpen(false)}>
+      <Pressable style={styles.sheetBackdrop} onPress={() => setSheetOpen(false)}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
+          <View style={styles.sheetHandle} />
+          <Text style={styles.sheetSectionLabel}>Nhập / xuất Excel</Text>
+          <Pressable
+            onPress={() => { setSheetOpen(false); void exportRows(partners, `danh_sach_doi_tac_${new Date().toISOString().slice(0, 10)}.xlsx`); }}
+            style={({ pressed }) => [styles.sheetRow, pressed && { opacity: 0.75 }]}
+          >
+            <FileSpreadsheet size={18} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.sheetRowText}>Xuất danh sách Excel</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => { setSheetOpen(false); void saveAndShareExport(makeXlsx([headers, ['Nguyễn Văn A', '0912345678', 'nguyenvana@example.com', 'MB Bank', '0123456789', 'NGUYEN VAN A', 'Đang hoạt động', 'Ghi chú']]), 'mau_import_doi_tac.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }}
+            style={({ pressed }) => [styles.sheetRow, pressed && { opacity: 0.75 }]}
+          >
+            <Download size={18} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.sheetRowText}>Tải tệp mẫu Excel</Text>
+          </Pressable>
+          <Pressable
+            disabled={busy}
+            onPress={() => { setSheetOpen(false); void chooseImport(); }}
+            style={({ pressed }) => [styles.sheetRow, styles.sheetRowLast, busy && styles.disabled, pressed && { opacity: 0.75 }]}
+          >
+            <Upload size={18} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.sheetRowText}>Nhập từ CSV / XLSX</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+
     {error ? <PopupError error={error} /> : null}
-    <Modal visible={open} animationType="slide" onRequestClose={() => { if (!busy) setOpen(false); }}><View style={styles.modal}><View style={styles.header}><View style={{ flex: 1 }}><Text style={styles.title}>{result ? 'Kết quả nhập' : 'Xem trước dữ liệu nhập'}</Text><Text style={styles.meta}>{preview?.fileName}</Text></View><Pressable onPress={() => setOpen(false)}><X size={19} color={colors.ink} /></Pressable></View>
-      {result ? <View style={styles.result}><Text style={styles.title}>Đã nhập {result.importedCount} đối tác</Text><Text style={styles.meta}>Bỏ qua: {result.skippedCount} dòng · Lỗi: {result.errors.length}</Text>{result.errors.slice(0, 20).map((item, index) => <Text key={index} style={styles.error}>Dòng {item.row}: {item.reason}</Text>)}</View> : <><View style={styles.summary}><Text style={styles.meta}>Hợp lệ: <Text style={styles.strong}>{preview?.rows.length || 0}</Text></Text><Text style={styles.meta}>Lỗi: <Text style={styles.strong}>{preview?.invalid.length || 0}</Text></Text><Text style={styles.meta}>Trùng SĐT: <Text style={styles.strong}>{preview?.duplicates || 0}</Text></Text></View><ScrollView contentContainerStyle={styles.previewRows}>{preview?.rows.slice(0, 30).map((row, index) => <View key={`${row.phone}-${index}`} style={styles.previewRow}><Text style={styles.strong}>{row.name}</Text><Text style={styles.meta}>{row.phone} · {row.email || 'Không có email'}</Text></View>)}{preview?.invalid.slice(0, 20).map((row) => <Text key={row.row} style={styles.error}>Dòng {row.row}: {row.reason}</Text>)}</ScrollView><View style={styles.footer}><Pressable onPress={() => setOpen(false)} style={styles.button}><Text style={styles.buttonText}>Đóng</Text></Pressable><Pressable disabled={busy || !preview?.rows.length} onPress={() => void importRows()} style={[styles.button, styles.primary]}><FileUp size={13} color={colors.white} /><Text style={styles.primaryText}>{busy ? 'Đang nhập…' : `Nhập ${preview?.rows.length || 0} dòng hợp lệ`}</Text></Pressable></View></>}
-    </View></Modal>
+
+    <FullScreenFormModal
+      visible={open}
+      title={result ? 'Kết quả nhập đối tác' : 'Xem trước dữ liệu nhập'}
+      onClose={() => { if (!busy) setOpen(false); }}
+      footer={
+        result ? undefined : (
+          <View style={styles.footer}>
+            <Pressable onPress={() => setOpen(false)} disabled={busy} style={styles.cancelBtn}>
+              <Text style={styles.cancelBtnText}>Đóng</Text>
+            </Pressable>
+            <Pressable disabled={busy || !preview?.rows.length} onPress={() => void importRows()} style={[styles.primaryBtn, (busy || !preview?.rows.length) && styles.disabled]}>
+              {busy ? <ActivityIndicator size="small" color={colors.white} /> : <FileUp size={15} color={colors.white} />}
+              <Text style={styles.primaryBtnText}>{busy ? 'Đang nhập…' : `Nhập ${preview?.rows.length || 0} dòng`}</Text>
+            </Pressable>
+          </View>
+        )
+      }
+    >
+      {preview?.fileName ? <Text style={styles.fileSubtitle}>{preview.fileName}</Text> : null}
+      {result ? (
+        <View style={styles.resultBox}>
+          <Text style={styles.resultTitle}>Đã nhập {result.importedCount} đối tác</Text>
+          <Text style={styles.meta}>Bỏ qua: {result.skippedCount} dòng · Lỗi: {result.errors.length}</Text>
+          {result.errors.slice(0, 20).map((item, index) => (
+            <Text key={index} style={styles.errorText}>Dòng {item.row}: {item.reason}</Text>
+          ))}
+        </View>
+      ) : (
+        <>
+          <View style={styles.summary}>
+            <Text style={styles.meta}>Hợp lệ: <Text style={styles.strong}>{preview?.rows.length || 0}</Text></Text>
+            <Text style={styles.meta}>Lỗi: <Text style={styles.strong}>{preview?.invalid.length || 0}</Text></Text>
+            <Text style={styles.meta}>Trùng SĐT: <Text style={styles.strong}>{preview?.duplicates || 0}</Text></Text>
+          </View>
+          <View style={styles.previewList}>
+            {preview?.rows.slice(0, 30).map((row, index) => (
+              <View key={`${row.phone}-${index}`} style={styles.previewRow}>
+                <Text style={styles.strong}>{row.name}</Text>
+                <Text style={styles.meta}>{row.phone} · {row.email || 'Không có email'}</Text>
+              </View>
+            ))}
+            {preview?.invalid.slice(0, 20).map((row) => (
+              <Text key={row.row} style={styles.errorText}>Dòng {row.row}: {row.reason}</Text>
+            ))}
+          </View>
+        </>
+      )}
+    </FullScreenFormModal>
   </>;
 }
 
-const styles = StyleSheet.create({ row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 7 }, button: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.white }, buttonText: { color: colors.primary, fontSize: 8, fontWeight: '800' }, error: { color: '#B42318', fontSize: 8, lineHeight: 13 }, modal: { flex: 1, backgroundColor: colors.background }, header: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderBottomWidth: 1, borderColor: colors.border }, title: { color: colors.ink, fontSize: 12, fontWeight: '800' }, meta: { color: colors.muted, fontSize: 8, lineHeight: 13 }, summary: { flexDirection: 'row', justifyContent: 'space-around', padding: 11, backgroundColor: colors.white }, strong: { color: colors.ink, fontSize: 9, fontWeight: '800' }, previewRows: { gap: 5, padding: 12 }, previewRow: { padding: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.white }, footer: { flexDirection: 'row', justifyContent: 'flex-end', gap: 7, padding: 12, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.white }, primary: { backgroundColor: colors.primary, borderColor: colors.primary }, primaryText: { color: colors.white, fontSize: 8, fontWeight: '800' }, result: { padding: 18, gap: 8 } });
+const styles = StyleSheet.create({
+  triggerBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', alignItems: 'center', justifyContent: 'center' },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
+  sheetModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10 },
+  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
+  sheetSectionLabel: { color: '#64748B', fontSize: 12.5, fontWeight: '500', marginBottom: 6, paddingHorizontal: 4 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  sheetRowLast: { borderBottomWidth: 0 },
+  sheetRowText: { color: '#111827', fontSize: 14.5, fontWeight: '500' },
+  disabled: { opacity: 0.55 },
+  fileSubtitle: { color: '#64748B', fontSize: 12.5, marginBottom: 10 },
+  summary: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 12, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7', marginBottom: 12 },
+  meta: { color: '#64748B', fontSize: 12.5, lineHeight: 18 },
+  strong: { color: '#0F172A', fontSize: 13.5, fontWeight: '600' },
+  previewList: { gap: 6 },
+  previewRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', gap: 2 },
+  errorText: { color: '#DC2626', fontSize: 12.5, lineHeight: 18, marginTop: 4 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cancelBtn: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#F1F5F9' },
+  cancelBtnText: { color: '#334155', fontSize: 13.5, fontWeight: '500' },
+  primaryBtn: { flex: 1.5, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12, backgroundColor: colors.primary },
+  primaryBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
+  resultBox: { gap: 8, paddingVertical: 8 },
+  resultTitle: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
+});

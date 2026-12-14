@@ -1,10 +1,17 @@
-import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { CenteringChipBar } from '@/components/CenteringChipBar';
+import { IgenEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmModal';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   FlatList,
+  Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,35 +20,159 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { ArrowLeft, FilePlus2, LayoutTemplate, Link2, Pencil, Plus, Search, Send, Sparkles, Star, Trash2 } from 'lucide-react-native';
-import { Card } from '@/components/Card';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
+import { ArrowLeft, FileText, Mic, Paperclip, Plus, Search, Send, Square, Star, Trash2, Volume2, X } from 'lucide-react-native';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import {
+  ASSISTANT_AGENT_CATEGORIES,
+  assistantAgentTemplates,
+  type AssistantAgentTemplate,
+} from '@/features/assistant/assistantAgentTemplates';
 import {
   chatWithAssistantAgent,
   createAssistantAgent,
+  createStudioSpeech,
   deleteAssistantAgent,
   extractAssistantAgentFile,
-  extractAssistantAgentLink,
   generateUuidV4,
   listAssistantAgents,
   setAssistantAgentFavorite,
-  updateAssistantAgent,
+  transcribeStudioAudio,
 } from '@/features/assistant/assistantApi';
-import type { AgentChatMessage, AgentKnowledge, UserAssistantAgent } from '@/features/assistant/types';
+import { VoiceAuraBackdrop, VoiceLiveWaveIcon } from '@/features/assistant/components/VoiceAuraBar';
+import type { AgentChatMessage, UserAssistantAgent } from '@/features/assistant/types';
 import { colors } from '@/theme/colors';
 
-const TONE_OPTIONS = ['Tự động', 'Chuyên nghiệp', 'Thân thiện', 'Ngắn gọn', 'Phân tích'];
-const AGENT_TEMPLATE_CATEGORIES = ['Tất cả', 'Kinh doanh', 'Marketing', 'Tài chính', 'Nhân sự', 'Hành chính công', 'CNTT'];
-const AGENT_TEMPLATES = [
-  { name: 'Trợ lý Kinh doanh', category: 'Kinh doanh', description: 'Lập kế hoạch bán hàng, chuẩn bị trao đổi và theo dõi cơ hội.', instructions: 'Bạn là trợ lý kinh doanh. Giúp xác định mục tiêu, khách hàng, nhu cầu, lợi ích sản phẩm và bước tiếp theo. Khi soạn nội dung bán hàng, dùng thông tin người dùng cung cấp và giữ lời hứa thực tế.', tone: 'Chuyên nghiệp', avatar: 0, openingQuestions: ['Giúp tôi lập kế hoạch bán hàng tuần này', 'Soạn email giới thiệu sản phẩm'] },
-  { name: 'Trợ lý Chăm sóc khách hàng', category: 'Kinh doanh', description: 'Soạn phản hồi lịch sự và đề xuất cách xử lý yêu cầu khách hàng.', instructions: 'Bạn là trợ lý chăm sóc khách hàng. Lắng nghe vấn đề, xác nhận thông tin đã biết, đề xuất bước xử lý cụ thể và giữ giọng điệu đồng cảm. Không hứa thời hạn hoặc chính sách chưa được cung cấp.', tone: 'Thân thiện', avatar: 1, openingQuestions: ['Soạn phản hồi cho khách hàng này', 'Tóm tắt các vấn đề cần xử lý'] },
-  { name: 'Trợ lý Marketing & SEO', category: 'Marketing', description: 'Phác thảo nội dung, thông điệp và kế hoạch chiến dịch.', instructions: 'Bạn là trợ lý marketing. Đề xuất nội dung phù hợp mục tiêu, đối tượng và kênh. Nêu giả định khi brief thiếu dữ liệu, tránh khẳng định hiệu quả chắc chắn và ưu tiên ý tưởng có thể triển khai.', tone: 'Chuyên nghiệp', avatar: 2, openingQuestions: ['Lên ý tưởng chiến dịch cho sản phẩm này', 'Viết dàn ý bài SEO'] },
-  { name: 'Trợ lý Phân tích Tài chính', category: 'Tài chính', description: 'Tóm tắt báo cáo, ngân sách và chênh lệch dựa trên số liệu.', instructions: 'Bạn là trợ lý phân tích tài chính. Trình bày rõ kỳ báo cáo, đơn vị, công thức và số liệu đầu vào. Phân biệt dữ kiện với nhận định, kiểm tra tổng và nêu các điểm cần xác minh.', tone: 'Phân tích', avatar: 3, openingQuestions: ['Tóm tắt ngân sách này', 'So sánh các khoản thu chi'] },
-  { name: 'Trợ lý Nhân sự', category: 'Nhân sự', description: 'Hỗ trợ JD, thông báo nội bộ và nội dung tuyển dụng.', instructions: 'Bạn là trợ lý nhân sự. Soạn nội dung rõ ràng, công bằng và dễ thực hiện. Không tự tạo chính sách, quyền lợi hoặc yêu cầu pháp lý; đánh dấu thông tin cần người phụ trách xác nhận.', tone: 'Chuyên nghiệp', avatar: 4, openingQuestions: ['Soạn mô tả công việc cho vị trí này', 'Viết thông báo nội bộ'] },
-  { name: 'Trợ lý Lập trình', category: 'CNTT', description: 'Phân tích yêu cầu và hỗ trợ viết, giải thích mã nguồn.', instructions: 'Bạn là trợ lý lập trình. Làm rõ ngôn ngữ, framework và kết quả mong muốn khi cần. Đề xuất giải pháp theo từng bước, viết mã dễ bảo trì, nêu giả định và cách kiểm tra phù hợp.', tone: 'Phân tích', avatar: 5, openingQuestions: ['Giải thích đoạn mã này', 'Đề xuất cách triển khai chức năng'] },
-];
+type AgentView = 'mine' | 'favorites' | 'explore';
 
-export function AgentsPanel() {
+const AGENT_AVATARS = [
+  require('../../../../assets/images/assistant-avatars/avatar-1.webp'),
+  require('../../../../assets/images/assistant-avatars/avatar-2.webp'),
+  require('../../../../assets/images/assistant-avatars/avatar-3.webp'),
+  require('../../../../assets/images/assistant-avatars/avatar-4.webp'),
+  require('../../../../assets/images/assistant-avatars/avatar-5.webp'),
+  require('../../../../assets/images/assistant-avatars/avatar-6.webp'),
+] as const;
+
+function AgentAvatar({ avatar = 0, size = 40 }: { avatar?: number; size?: number }) {
+  const safeIdx = Math.abs(Math.floor(avatar ?? 0)) % AGENT_AVATARS.length;
+  return (
+    <Image
+      source={AGENT_AVATARS[safeIdx]}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: '#F1F5F9',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: '#E2E8F0',
+      }}
+      resizeMode="cover"
+    />
+  );
+}
+
+const STAR_PARTICLES = [
+  { dx: -34, dy: -52, size: 14, color: '#F59E0B', delay: 0 },
+  { dx: -14, dy: -74, size: 17, color: '#FBBF24', delay: 40 },
+  { dx: 8, dy: -82, size: 15, color: '#2563EB', delay: 70 },
+  { dx: 26, dy: -66, size: 16, color: '#F59E0B', delay: 30 },
+  { dx: 38, dy: -46, size: 12, color: '#38BDF8', delay: 90 },
+  { dx: -24, dy: -36, size: 11, color: '#FCD34D', delay: 60 },
+] as const;
+
+function StarBurstEffect({ onDone }: { onDone: () => void }) {
+  const anims = useRef(STAR_PARTICLES.map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    const parallel = Animated.parallel(
+      anims.map((val, idx) =>
+        Animated.sequence([
+          Animated.delay(STAR_PARTICLES[idx].delay),
+          Animated.timing(val, {
+            toValue: 1,
+            duration: 680,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]),
+      ),
+    );
+    parallel.start(() => onDone());
+    return () => parallel.stop();
+  }, [anims, onDone]);
+
+  return (
+    <View pointerEvents="none" style={styles.starBurstWrap}>
+      {STAR_PARTICLES.map((p, idx) => {
+        const progress = anims[idx];
+        const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, p.dx] });
+        const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, p.dy] });
+        const scale = progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0.2, 1.25, 0.35] });
+        const opacity = progress.interpolate({ inputRange: [0, 0.2, 0.72, 1], outputRange: [0, 1, 0.9, 0] });
+        return (
+          <Animated.View
+            key={idx}
+            style={[
+              styles.starParticle,
+              { opacity, transform: [{ translateX }, { translateY }, { scale }] },
+            ]}
+          >
+            <Star size={p.size} color={p.color} fill={p.color} />
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
+function stripMarkdownForSpeech(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_~>-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được dữ liệu âm thanh.'));
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIndex = result.indexOf(',');
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function blobToAudioUri(blob: Blob): Promise<{ uri: string; isObjectUrl: boolean }> {
+  if (Platform.OS === 'web') {
+    return { uri: URL.createObjectURL(blob), isObjectUrl: true };
+  }
+  const file = new File(Paths.cache, `agent-voice-${Date.now()}.mp3`);
+  file.create({ overwrite: true });
+  if (typeof blob.arrayBuffer === 'function') {
+    await file.write(new Uint8Array(await blob.arrayBuffer()));
+  } else {
+    const base64 = await blobToBase64(blob);
+    await file.write(base64, { encoding: 'base64' });
+  }
+  return { uri: file.uri, isObjectUrl: false };
+}
+
+export function AgentsPanel({
+  onChatModeChange,
+}: {
+  onChatModeChange?: (inChat: boolean) => void;
+} = {}) {
   const [agents, setAgents] = useState<UserAssistantAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,28 +182,28 @@ export function AgentsPanel() {
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [attachedFile, setAttachedFile] = useState<{ name: string; text: string } | null>(null);
+  const [extractingFile, setExtractingFile] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [transcribingVoice, setTranscribingVoice] = useState(false);
+  const [voiceModeActive, setVoiceModeActive] = useState(false);
+  const [aiVoiceLoading, setAiVoiceLoading] = useState(false);
+  const [speakingMsgIdx, setSpeakingMsgIdx] = useState<number | null>(null);
+  const voiceModeRef = useRef(false);
+  voiceModeRef.current = voiceModeActive;
+  const voiceSeqRef = useRef(0);
+  const lastAudioObjectUrlRef = useRef<string | null>(null);
+  const voiceRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const aiVoicePlayer = useAudioPlayer(null);
+  const aiVoiceStatus = useAudioPlayerStatus(aiVoicePlayer);
+  const isAiSpeaking = Boolean(aiVoiceStatus?.playing);
 
-  // Agent editor
-  const [createOpen, setCreateOpen] = useState(false);
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const [templateSearch, setTemplateSearch] = useState('');
-  const [templateCategory, setTemplateCategory] = useState('Tất cả');
-  const [agentSearch, setAgentSearch] = useState('');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [editingAgent, setEditingAgent] = useState<UserAssistantAgent | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [instructions, setInstructions] = useState('');
-  const [avoid, setAvoid] = useState('');
-  const [tone, setTone] = useState('Chuyên nghiệp');
-  const [avatar, setAvatar] = useState(0);
-  const [openingQuestions, setOpeningQuestions] = useState('');
-  const [knowledge, setKnowledge] = useState<UserAssistantAgent['knowledge']>([]);
-  const [knowledgeTitle, setKnowledgeTitle] = useState('');
-  const [knowledgeContent, setKnowledgeContent] = useState('');
-  const [knowledgeLink, setKnowledgeLink] = useState('');
-  const [extracting, setExtracting] = useState(false);
-  const [saving, setSaving] = useState(false);
+  // Browse & filter state
+  const [view, setView] = useState<AgentView>('explore');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('Tất cả');
+  const [addingName, setAddingName] = useState<string | null>(null);
+  const [burstTemplateName, setBurstTemplateName] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,6 +211,7 @@ export function AgentsPanel() {
     try {
       const list = await listAssistantAgents();
       setAgents(list);
+      setView((current) => (current === 'explore' && list.length > 0 ? 'mine' : current));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được danh sách trợ lý.');
     } finally {
@@ -91,172 +223,332 @@ export function AgentsPanel() {
     void load();
   }, [load]);
 
-  const openEditor = useCallback((agent?: UserAssistantAgent) => {
-    setEditingAgent(agent ?? null);
-    setName(agent?.name ?? '');
-    setDescription(agent?.description ?? '');
-    setInstructions(agent?.instructions ?? '');
-    setAvoid(agent?.avoid ?? '');
-    setTone(agent?.tone || 'Chuyên nghiệp');
-    setAvatar(agent?.avatar ?? 0);
-    setOpeningQuestions(agent?.openingQuestions?.join('\n') ?? '');
-    setKnowledge(agent?.knowledge ?? []);
-    setKnowledgeTitle('');
-    setKnowledgeContent('');
-    setKnowledgeLink('');
-    setCreateOpen(true);
-  }, []);
+  useEffect(() => {
+    onChatModeChange?.(Boolean(activeAgent));
+    return () => onChatModeChange?.(false);
+  }, [activeAgent, onChatModeChange]);
 
-  const onSaveAgent = useCallback(async () => {
-    if (!name.trim() || !instructions.trim()) {
-      Alert.alert('Thiếu thông tin', 'Hãy nhập tên trợ lý và chỉ dẫn hoạt động.');
-      return;
+  const savedByName = useMemo(() => {
+    const map = new Map<string, UserAssistantAgent>();
+    for (const agent of agents) {
+      map.set(agent.name.trim().toLocaleLowerCase('vi-VN'), agent);
     }
-    setSaving(true);
-    try {
-      const payload = {
-        name: name.trim(),
-        description: description.trim() || 'Trợ lý AI tùy chỉnh',
-        instructions: instructions.trim(),
-        avoid: avoid.trim(),
-        tone,
-        avatar: editingAgent?.avatar ?? avatar,
-        favorite: editingAgent?.favorite ?? false,
-        openingQuestions: openingQuestions.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 4),
-        knowledge,
-      };
-      const saved = editingAgent
-        ? await updateAssistantAgent(editingAgent.id, payload)
-        : await createAssistantAgent({ id: generateUuidV4(), ...payload });
-      setAgents((prev) => editingAgent
-        ? prev.map((agent) => agent.id === saved.id ? saved : agent)
-        : [saved, ...prev]);
-      setCreateOpen(false);
-      if (editingAgent?.id === activeAgent?.id) setActiveAgent(saved);
-    } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể lưu trợ lý.');
-    } finally {
-      setSaving(false);
+    return map;
+  }, [agents]);
+
+  const favoriteCount = useMemo(() => agents.filter((a) => a.favorite).length, [agents]);
+
+  const normalizedQuery = search.trim().toLocaleLowerCase('vi-VN');
+
+  const visibleAgents = useMemo(
+    () =>
+      agents.filter(
+        (agent) =>
+          (view !== 'favorites' || agent.favorite) &&
+          (!normalizedQuery ||
+            `${agent.name} ${agent.description} ${agent.tone}`
+              .toLocaleLowerCase('vi-VN')
+              .includes(normalizedQuery)),
+      ),
+    [agents, normalizedQuery, view],
+  );
+
+  const visibleTemplates = useMemo(
+    () =>
+      assistantAgentTemplates.filter(
+        (template) =>
+          (category === 'Tất cả' || template.category === category) &&
+          (!normalizedQuery ||
+            `${template.name} ${template.description} ${template.category}`
+              .toLocaleLowerCase('vi-VN')
+              .includes(normalizedQuery)),
+      ),
+    [category, normalizedQuery],
+  );
+
+  const groupedTemplates = useMemo(() => {
+    if (category !== 'Tất cả') {
+      return visibleTemplates.length ? [{ category, items: visibleTemplates }] : [];
     }
-  }, [activeAgent?.id, avatar, avoid, description, editingAgent, instructions, knowledge, name, openingQuestions, tone]);
+    return ASSISTANT_AGENT_CATEGORIES.slice(1)
+      .map((cat) => ({
+        category: cat,
+        items: visibleTemplates.filter((item) => item.category === cat),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [category, visibleTemplates]);
 
-  const useTemplate = useCallback((template: typeof AGENT_TEMPLATES[number]) => {
-    setEditingAgent(null);
-    setName(template.name);
-    setDescription(template.description);
-    setInstructions(template.instructions);
-    setAvoid('');
-    setTone(template.tone);
-    setAvatar(template.avatar);
-    setOpeningQuestions(template.openingQuestions.join('\n'));
-    setKnowledge([]);
-    setTemplateOpen(false);
-    setCreateOpen(true);
-  }, []);
+  const onAddTemplate = useCallback(
+    async (template: AssistantAgentTemplate) => {
+      if (addingName) return;
+      const key = template.name.trim().toLocaleLowerCase('vi-VN');
+      if (savedByName.has(key)) return;
+      setAddingName(template.name);
+      try {
+        const created = await createAssistantAgent({
+          id: generateUuidV4(),
+          name: template.name,
+          description: template.description,
+          instructions: template.instructions,
+          avoid: '',
+          tone: template.tone,
+          avatar: template.avatar,
+          favorite: false,
+          openingQuestions: [],
+          knowledge: [],
+        });
+        setAgents((prev) => [created, ...prev]);
+        setBurstTemplateName(template.name);
+        setTimeout(() => {
+          showAppAlert({
+            title: 'Đã thêm trợ lý',
+            message: `“${template.name}” đã được thêm vào mục Trợ lý của tôi.`,
+            tone: 'success',
+          });
+        }, 360);
+      } catch (err) {
+        showAppAlert({
+          title: 'Không thể thêm trợ lý',
+          message: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+          tone: 'danger',
+        });
+      } finally {
+        setAddingName(null);
+      }
+    },
+    [addingName, savedByName],
+  );
 
-  const visibleAgents = useMemo(() => agents.filter((agent) =>
-    (!favoritesOnly || agent.favorite)
-    && `${agent.name} ${agent.description} ${agent.tone} ${(agent.knowledge ?? []).map((item) => item.title).join(' ')}`.toLocaleLowerCase('vi').includes(agentSearch.trim().toLocaleLowerCase('vi')),
-  ), [agentSearch, agents, favoritesOnly]);
-
-  const visibleTemplates = useMemo(() => AGENT_TEMPLATES.filter((template) =>
-    (templateCategory === 'Tất cả' || template.category === templateCategory)
-    && `${template.name} ${template.description} ${template.category}`.toLocaleLowerCase('vi').includes(templateSearch.trim().toLocaleLowerCase('vi')),
-  ), [templateCategory, templateSearch]);
-
-  const addKnowledge = useCallback((item: AgentKnowledge) => {
-    setKnowledge((prev) => [...prev, { ...item, id: generateUuidV4(), createdAt: new Date().toISOString() }]);
-    setKnowledgeTitle('');
-    setKnowledgeContent('');
-    setKnowledgeLink('');
-  }, []);
-
-  const onAddKnowledgeLink = useCallback(async () => {
-    if (!knowledgeLink.trim() || extracting) return;
-    setExtracting(true);
-    try {
-      const result = await extractAssistantAgentLink(knowledgeLink.trim());
-      if (!result.text.trim()) throw new Error('Không trích xuất được nội dung từ liên kết này.');
-      addKnowledge({ title: result.title, kind: 'link', content: result.text.slice(0, 10000) });
-    } catch (err) {
-      Alert.alert('Không tải được liên kết', err instanceof Error ? err.message : 'Vui lòng thử lại.');
-    } finally {
-      setExtracting(false);
-    }
-  }, [addKnowledge, extracting, knowledgeLink]);
-
-  const onAddKnowledgeFile = useCallback(async () => {
-    try {
-      const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'text/plain', 'text/markdown', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-        copyToCacheDirectory: true,
-      }));
-      if (picked.canceled || !picked.assets[0]) return;
-      setExtracting(true);
-      const result = await extractAssistantAgentFile(picked.assets[0]);
-      if (!result.text.trim()) throw new Error('Tệp không có nội dung để lưu làm kiến thức.');
-      addKnowledge({ title: result.fileName, kind: 'file', content: result.text.slice(0, 10000) });
-    } catch (err) {
-      Alert.alert('Không đọc được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
-    } finally {
-      setExtracting(false);
-    }
-  }, [addKnowledge]);
   const onToggleFav = useCallback(async (agent: UserAssistantAgent) => {
     try {
       const updated = await setAssistantAgentFavorite(agent.id, !agent.favorite);
       setAgents((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
     } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể cập nhật trạng thái yêu thích.');
+      showAppAlert({
+        title: 'Lỗi',
+        message: err instanceof Error ? err.message : 'Không thể cập nhật trạng thái yêu thích.',
+        tone: 'danger',
+      });
     }
   }, []);
 
-  const deleteAgent = useCallback(async (agent: UserAssistantAgent) => {
-    try {
-      await deleteAssistantAgent(agent.id);
-      setAgents((prev) => prev.filter((a) => a.id !== agent.id));
-      if (activeAgent?.id === agent.id) setActiveAgent(null);
-    } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể xóa trợ lý.');
-    }
-  }, [activeAgent?.id]);
+  const onDelete = useCallback(
+    (agent: UserAssistantAgent) => {
+      showHrConfirm({
+        title: 'Xóa trợ lý?',
+        message: `Xóa trợ lý “${agent.name}” khỏi danh sách của bạn?`,
+        confirmLabel: 'Xóa',
+        onConfirm: async () => {
+          try {
+            await deleteAssistantAgent(agent.id);
+            setAgents((prev) => prev.filter((a) => a.id !== agent.id));
+            if (activeAgent?.id === agent.id) setActiveAgent(null);
+          } catch (err) {
+            showAppAlert({
+              title: 'Lỗi',
+              message: err instanceof Error ? err.message : 'Không thể xóa trợ lý.',
+              tone: 'danger',
+            });
+          }
+        },
+      });
+    },
+    [activeAgent?.id],
+  );
 
-  const onDelete = useCallback((agent: UserAssistantAgent) => {
-    Alert.alert('Xóa trợ lý?', `Trợ lý “${agent.name}” và dữ liệu trò chuyện trên thiết bị sẽ bị xóa.`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => { void deleteAgent(agent); } },
-    ]);
-  }, [deleteAgent]);
-  const onSendAgentMsg = useCallback(async () => {
-    if (!activeAgent || !draft.trim() || sending) return;
-    const text = draft.trim();
-    const nextMessages: AgentChatMessage[] = [...messages, { role: 'user', content: text }];
-    setMessages(nextMessages);
-    setDraft('');
+  const stopAiVoice = useCallback(() => {
+    voiceSeqRef.current += 1;
+    try {
+      aiVoicePlayer.pause();
+    } catch {
+      // ignore
+    }
+    setAiVoiceLoading(false);
+    setSpeakingMsgIdx(null);
+  }, [aiVoicePlayer]);
+
+  const speakAgentReply = useCallback(
+    async (rawText: string, msgIdx: number) => {
+      const clean = stripMarkdownForSpeech(rawText);
+      if (!clean) return;
+      stopAiVoice();
+      const seq = ++voiceSeqRef.current;
+      setAiVoiceLoading(true);
+      setSpeakingMsgIdx(msgIdx);
+      try {
+        const audioBlob = await createStudioSpeech({ text: clean });
+        if (seq !== voiceSeqRef.current) return;
+        const { uri, isObjectUrl } = await blobToAudioUri(audioBlob);
+        if (seq !== voiceSeqRef.current) {
+          if (isObjectUrl) URL.revokeObjectURL(uri);
+          return;
+        }
+        if (lastAudioObjectUrlRef.current) {
+          URL.revokeObjectURL(lastAudioObjectUrlRef.current);
+          lastAudioObjectUrlRef.current = null;
+        }
+        if (isObjectUrl) lastAudioObjectUrlRef.current = uri;
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+        aiVoicePlayer.replace(uri);
+        aiVoicePlayer.play();
+      } catch (err) {
+        if (seq === voiceSeqRef.current) {
+          setSpeakingMsgIdx(null);
+          Alert.alert('Không phát được giọng nói AI', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+        }
+      } finally {
+        if (seq === voiceSeqRef.current) {
+          setAiVoiceLoading(false);
+        }
+      }
+    },
+    [aiVoicePlayer, stopAiVoice],
+  );
+
+  useEffect(() => {
+    if (aiVoiceStatus?.didJustFinish) {
+      setSpeakingMsgIdx(null);
+    }
+  }, [aiVoiceStatus?.didJustFinish]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        aiVoicePlayer.pause();
+      } catch {
+        // ignore
+      }
+      if (lastAudioObjectUrlRef.current) {
+        URL.revokeObjectURL(lastAudioObjectUrlRef.current);
+        lastAudioObjectUrlRef.current = null;
+      }
+    };
+  }, [aiVoicePlayer]);
+
+  const onPickAgentFile = useCallback(async () => {
+    if (sending || extractingFile) return;
+    try {
+      const picked = await withAppLockSuspended(() =>
+        DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true }),
+      );
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      setExtractingFile(true);
+      const extracted = await extractAssistantAgentFile(asset);
+      setAttachedFile({ name: extracted.fileName || asset.name, text: extracted.text });
+    } catch (err) {
+      Alert.alert('Không đọc được tệp', err instanceof Error ? err.message : 'Vui lòng chọn tệp khác.');
+    } finally {
+      setExtractingFile(false);
+    }
+  }, [extractingFile, sending]);
+
+  const onSendAgentMsg = useCallback(async (overrideText?: string) => {
+    const rawText = (overrideText ?? draft).trim();
+    if (!activeAgent || (!rawText && !attachedFile) || sending) return;
+    const displayContent = attachedFile
+      ? `${rawText || 'Phân tích nội dung tệp đính kèm.'}\n\n[Tệp đính kèm: ${attachedFile.name}]`
+      : rawText;
+    const apiContent = attachedFile
+      ? `${rawText || 'Phân tích nội dung tệp đính kèm.'}\n\nNội dung tệp "${attachedFile.name}":\n${attachedFile.text.slice(0, 12000)}`
+      : rawText;
+    const nextDisplayMessages: AgentChatMessage[] = [...messages, { role: 'user', content: displayContent }];
+    const nextApiMessages: AgentChatMessage[] = [...messages, { role: 'user', content: apiContent }];
+    setMessages(nextDisplayMessages);
+    if (!overrideText) setDraft('');
+    setAttachedFile(null);
     setSending(true);
     try {
-      const reply = await chatWithAssistantAgent(activeAgent, nextMessages);
+      const reply = await chatWithAssistantAgent(activeAgent, nextApiMessages);
+      const replyIdx = nextDisplayMessages.length;
       setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
+      if (voiceModeRef.current && reply?.trim()) {
+        void speakAgentReply(reply, replyIdx);
+      }
     } catch (err) {
-      Alert.alert('Lỗi', err instanceof Error ? err.message : 'Trợ lý chưa thể trả lời.');
+      showAppAlert({
+        title: 'Lỗi',
+        message: err instanceof Error ? err.message : 'Trợ lý chưa thể trả lời.',
+        tone: 'danger',
+      });
     } finally {
       setSending(false);
     }
-  }, [activeAgent, draft, messages, sending]);
+  }, [activeAgent, attachedFile, draft, messages, sending, speakAgentReply]);
+
+  const toggleVoiceRecording = useCallback(async () => {
+    if (sending || transcribingVoice) return;
+    if (recordingVoice) {
+      try {
+        await voiceRecorder.stop();
+        setRecordingVoice(false);
+        const uri = voiceRecorder.uri;
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+        if (!uri) throw new Error('Không tìm thấy tệp ghi âm vừa tạo.');
+        const extension = uri.split('?')[0].split('.').pop()?.toLowerCase();
+        const mimeType = extension === 'm4a' ? 'audio/mp4' : extension === 'caf' ? 'audio/x-caf' : 'audio/mpeg';
+        setTranscribingVoice(true);
+        const transcript = await transcribeStudioAudio({
+          uri,
+          name: `agent-voice-${Date.now()}.${extension || 'm4a'}`,
+          mimeType,
+        });
+        const spoken = transcript?.text?.trim();
+        if (spoken) {
+          if (voiceModeRef.current) {
+            void onSendAgentMsg(spoken);
+          } else {
+            setDraft((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+          }
+        } else {
+          Alert.alert('Không nhận diện được giọng nói', 'Hãy thử nói rõ hơn và ghi âm lại.');
+        }
+      } catch (err) {
+        Alert.alert('Không chuyển giọng nói thành văn bản', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+      } finally {
+        setRecordingVoice(false);
+        setTranscribingVoice(false);
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+      }
+      return;
+    }
+
+    try {
+      stopAiVoice();
+      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Chưa có quyền micro', 'Hãy cho phép ERP Mobile dùng micro để nhập bằng giọng nói.');
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await voiceRecorder.prepareToRecordAsync();
+      voiceRecorder.record();
+      setRecordingVoice(true);
+    } catch (err) {
+      Alert.alert('Không thể bật micro', err instanceof Error ? err.message : 'Vui lòng kiểm tra quyền micro.');
+    }
+  }, [onSendAgentMsg, recordingVoice, sending, stopAiVoice, transcribingVoice, voiceRecorder]);
 
   if (activeAgent) {
+    const showVoiceAura = voiceModeActive || isAiSpeaking || aiVoiceLoading;
+    const hasSendable = Boolean(draft.trim() || attachedFile);
     return (
       <View style={styles.chatWrap}>
         <View style={styles.chatHeader}>
           <Pressable
             onPress={() => {
+              stopAiVoice();
+              setVoiceModeActive(false);
+              setAttachedFile(null);
               setActiveAgent(null);
               setMessages([]);
             }}
             style={styles.backBtn}
+            hitSlop={8}
           >
-            <ArrowLeft size={17} color={colors.primary} />
+            <ArrowLeft size={18} color={colors.ink} />
           </Pressable>
+          <AgentAvatar avatar={activeAgent.avatar} size={36} />
           <View style={styles.chatHeaderCopy}>
             <Text numberOfLines={1} style={styles.chatTitle}>
               {activeAgent.name}
@@ -265,9 +557,6 @@ export function AgentsPanel() {
               {activeAgent.tone || 'Tự động'} · {activeAgent.description}
             </Text>
           </View>
-          <Pressable accessibilityLabel="Sửa trợ lý" onPress={() => openEditor(activeAgent)} style={styles.headerAction}>
-            <Pencil size={15} color={colors.primary} />
-          </Pressable>
         </View>
 
         <FlatList
@@ -276,21 +565,46 @@ export function AgentsPanel() {
           contentContainerStyle={styles.msgList}
           ListEmptyComponent={
             <View style={styles.emptyChat}>
-              <Text style={styles.emptyText}>Bắt đầu trò chuyện với trợ lý “{activeAgent.name}”.</Text>
-              {activeAgent.openingQuestions?.map((question) => (
+              <Text style={styles.emptyText}>Bắt đầu trò chuyện với “{activeAgent.name}”.</Text>
+              {activeAgent.openingQuestions?.filter(Boolean).map((question) => (
                 <Pressable key={question} style={styles.questionChip} onPress={() => setDraft(question)}>
                   <Text style={styles.questionText}>{question}</Text>
                 </Pressable>
               ))}
             </View>
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const isUser = item.role === 'user';
+            const isThisSpeaking = speakingMsgIdx === index && isAiSpeaking;
+            const isThisVoiceLoading = speakingMsgIdx === index && aiVoiceLoading;
             return (
               <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
                 <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>
                   {item.content}
                 </Text>
+                {!isUser ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={isThisSpeaking ? 'Dừng đọc giọng nói' : 'Nghe trợ lý trả lời'}
+                    hitSlop={8}
+                    onPress={() => {
+                      if (isThisSpeaking || isThisVoiceLoading) {
+                        stopAiVoice();
+                      } else {
+                        void speakAgentReply(item.content, index);
+                      }
+                    }}
+                    style={({ pressed }) => [styles.msgSpeakBtn, pressed && { opacity: 0.6 }]}
+                  >
+                    {isThisVoiceLoading ? (
+                      <ActivityIndicator size={12} color={colors.primary} />
+                    ) : isThisSpeaking ? (
+                      <Square size={11} strokeWidth={2.2} color={colors.primary} fill={colors.primary} />
+                    ) : (
+                      <Volume2 size={14} strokeWidth={1.9} color="#64748B" />
+                    )}
+                  </Pressable>
+                ) : null}
               </View>
             );
           }}
@@ -304,319 +618,597 @@ export function AgentsPanel() {
           }
         />
 
-        <View style={styles.composer}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={`Nhắn cho ${activeAgent.name}...`}
-            placeholderTextColor={colors.muted}
-            style={styles.composerInput}
-          />
-          <Pressable
-            disabled={sending || !draft.trim()}
-            onPress={() => {
-              void onSendAgentMsg();
-            }}
-            style={[styles.sendBtn, (sending || !draft.trim()) && styles.disabled]}
-          >
-            <Send size={16} color={colors.white} />
-          </Pressable>
+        <View style={styles.composerOuter}>
+          {attachedFile ? (
+            <View style={styles.attachedFileRow}>
+              <View style={styles.attachedFileChip}>
+                <FileText size={13} color={colors.primary} />
+                <Text numberOfLines={1} style={styles.attachedFileName}>{attachedFile.name}</Text>
+                <Pressable onPress={() => setAttachedFile(null)} hitSlop={8}>
+                  <X size={13} color="#64748B" />
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
+          <View style={[styles.composerPill, showVoiceAura && styles.composerPillVoiceGlow]}>
+            {showVoiceAura ? (
+              <VoiceAuraBackdrop
+                state={
+                  isAiSpeaking
+                    ? 'speaking'
+                    : aiVoiceLoading
+                      ? 'loading'
+                      : recordingVoice
+                        ? 'listening'
+                        : 'idle'
+                }
+              />
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Đính kèm tệp"
+              disabled={sending || extractingFile}
+              onPress={() => void onPickAgentFile()}
+              hitSlop={8}
+              style={({ pressed }) => [styles.composerIconBtn, pressed && { opacity: 0.65 }]}
+            >
+              {extractingFile ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Paperclip size={19} strokeWidth={1.9} color={attachedFile ? colors.primary : '#0F172A'} />
+              )}
+            </Pressable>
+
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              multiline
+              editable={!sending && !recordingVoice && !transcribingVoice}
+              placeholder={
+                recordingVoice
+                  ? 'Đang nghe bạn nói...'
+                  : transcribingVoice
+                    ? 'Đang chuyển giọng nói...'
+                    : aiVoiceLoading
+                      ? 'Trợ lý đang chuẩn bị giọng nói...'
+                      : isAiSpeaking
+                        ? 'Trợ lý đang trả lời...'
+                        : voiceModeActive
+                          ? 'Nói hoặc nhắn cho trợ lý...'
+                          : `Nhắn cho ${activeAgent.name}...`
+              }
+              placeholderTextColor={
+                recordingVoice
+                  ? '#DC2626'
+                  : isAiSpeaking || aiVoiceLoading
+                    ? '#1D4ED8'
+                    : '#94A3B8'
+              }
+              style={styles.composerInput}
+            />
+
+            {!sending ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={recordingVoice ? 'Dừng ghi âm' : 'Nhập bằng giọng nói'}
+                disabled={transcribingVoice}
+                onPress={() => void toggleVoiceRecording()}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.composerIconBtn,
+                  recordingVoice && styles.composerMicRecording,
+                  pressed && { opacity: 0.65 },
+                ]}
+              >
+                {transcribingVoice ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : recordingVoice ? (
+                  <Square size={13} strokeWidth={2} color="#DC2626" fill="#DC2626" />
+                ) : (
+                  <Mic size={19} strokeWidth={1.9} color={voiceModeActive ? '#0F172A' : '#475569'} />
+                )}
+              </Pressable>
+            ) : null}
+
+            {sending ? (
+              <View style={styles.sendBtnIdle}>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : hasSendable ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Gửi tin nhắn"
+                onPress={() => void onSendAgentMsg()}
+                style={styles.sendBtn}
+              >
+                <Send size={16} color={colors.white} />
+              </Pressable>
+            ) : showVoiceAura ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tắt chế độ giọng nói"
+                onPress={() => {
+                  stopAiVoice();
+                  setVoiceModeActive(false);
+                }}
+                style={({ pressed }) => [styles.composerVoiceExitBtn, pressed && { opacity: 0.65 }]}
+              >
+                <X size={20} strokeWidth={2} color="#0F172A" />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Trò chuyện bằng giọng nói"
+                onPress={() => setVoiceModeActive(true)}
+                style={({ pressed }) => [styles.composerVoiceLiveBtn, pressed && { opacity: 0.75 }]}
+              >
+                <VoiceLiveWaveIcon size={20} color="#0F172A" />
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <View style={styles.sectionHead}>
-        <View style={styles.headCopy}>
-          <Text style={styles.sectionTitle}>Trợ lý AI tùy chỉnh</Text>
-          <Text style={styles.mutedText}>Tạo trợ lý theo vai trò và tri thức riêng.</Text>
-        </View>
-        <View style={styles.headActions}>
-          <Pressable onPress={() => { setTemplateSearch(''); setTemplateCategory('Tất cả'); setTemplateOpen(true); }} style={styles.outlineHeadBtn}>
-            <View style={styles.iconButtonContent}><LayoutTemplate size={14} color={colors.primary} /><Text style={styles.outlineHeadText}>Mẫu</Text></View>
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.searchBox}>
+        <Search size={16} strokeWidth={1.7} color="#94A3B8" />
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder={view === 'explore' ? 'Tìm trong 26 trợ lý iGen AI...' : 'Tìm trợ lý của bạn...'}
+          placeholderTextColor="#94A3B8"
+          style={styles.searchInput}
+        />
+        {search ? (
+          <Pressable onPress={() => setSearch('')} hitSlop={8}>
+            <X size={14} color="#94A3B8" />
           </Pressable>
-          <Pressable onPress={() => openEditor()} style={styles.primaryBtn}>
-            <View style={styles.iconButtonContent}><Plus size={14} color={colors.white} /><Text style={styles.primaryBtnText}>Tạo mới</Text></View>
-          </Pressable>
-        </View>
+        ) : null}
       </View>
 
-      {agents.length > 0 ? <>
-        <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={agentSearch} onChangeText={setAgentSearch} placeholder="Tìm trợ lý hoặc kiến thức" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
-        <View style={styles.filterRow}>
-          {[{ label: 'Tất cả', value: false }, { label: 'Yêu thích', value: true }].map((item) => <Pressable key={item.label} onPress={() => setFavoritesOnly(item.value)} style={[styles.filterChip, favoritesOnly === item.value && styles.filterChipActive]}><Text style={[styles.filterChipText, favoritesOnly === item.value && styles.filterChipTextActive]}>{item.label}</Text></Pressable>)}
-          <Text style={styles.resultCount}>{visibleAgents.length} / {agents.length}</Text>
-        </View>
-      </> : null}
+      <CenteringChipBar
+        items={[
+          { key: 'mine', label: `Trợ lý của tôi (${agents.length})` },
+          { key: 'favorites', label: `Yêu thích (${favoriteCount})` },
+          { key: 'explore', label: `Khám phá (${assistantAgentTemplates.length})` },
+        ]}
+        activeKey={view}
+        onSelect={(key) => setView(key as AgentView)}
+        style={{ marginHorizontal: -14, marginBottom: 10 }}
+      />
 
-      {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.mutedText}>Đang tải trợ lý AI...</Text>
-        </Card>
+      {view === 'explore' ? (
+        <>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.catRow}
+          >
+            {ASSISTANT_AGENT_CATEGORIES.map((cat) => {
+              const active = category === cat;
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => setCategory(cat)}
+                  style={[styles.catChip, active && styles.catChipActive]}
+                >
+                  <Text style={[styles.catChipText, active && styles.catChipTextActive]}>{cat}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {groupedTemplates.length > 0 ? (
+            <View style={styles.groupsWrap}>
+              {groupedTemplates.map((group) => (
+                <View key={group.category} style={styles.groupBlock}>
+                  <Text style={styles.groupTitle}>{group.category}</Text>
+                  <View style={styles.listFlat}>
+                    {group.items.map((template, idx) => {
+                      const saved = savedByName.get(template.name.trim().toLocaleLowerCase('vi-VN'));
+                      const isAdding = addingName === template.name;
+                      return (
+                        <Pressable
+                          key={template.name}
+                          onPress={() => {
+                            if (saved) {
+                              setActiveAgent(saved);
+                              setMessages([]);
+                            }
+                          }}
+                          style={({ pressed }) => [styles.cleanRow, saved && pressed && styles.cleanRowPressed]}
+                        >
+                          <AgentAvatar avatar={template.avatar ?? idx} size={42} />
+                          <View style={styles.cleanRowBody}>
+                            <Text numberOfLines={1} style={styles.rowTitle}>{template.name}</Text>
+                            <Text numberOfLines={2} style={styles.rowDesc}>{template.description}</Text>
+                            <View style={styles.rowFooter}>
+                              <Text style={styles.toneTag}>{template.tone}</Text>
+                              <View style={styles.addActionAnchor}>
+                                {burstTemplateName === template.name ? (
+                                  <StarBurstEffect onDone={() => setBurstTemplateName((cur) => (cur === template.name ? null : cur))} />
+                                ) : null}
+                                {saved ? (
+                                  <Text style={styles.alreadyAddedText}>Đã thêm</Text>
+                                ) : (
+                                  <Pressable
+                                    disabled={Boolean(addingName)}
+                                    onPress={() => { void onAddTemplate(template); }}
+                                    style={[styles.addBtn, Boolean(addingName) && styles.disabled]}
+                                  >
+                                    {isAdding ? (
+                                      <ActivityIndicator size="small" color={colors.primary} />
+                                    ) : (
+                                      <Plus size={14} strokeWidth={2} color={colors.primary} />
+                                    )}
+                                    <Text style={styles.addBtnText}>{isAdding ? 'Đang thêm...' : 'Thêm trợ lý'}</Text>
+                                  </Pressable>
+                                )}
+                              </View>
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <IgenEmptyState message="Không tìm thấy trợ lý phù hợp." />
+          )}
+        </>
+      ) : loading ? (
+        <CenteredPageLoader />
       ) : error ? (
-        <Card style={styles.stateCard}>
-          <PopupError error={error} />
-          <Pressable onPress={() => void load()} style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>Thử lại</Text>
-          </Pressable>
-        </Card>
-      ) : !agents.length ? (
-        <Card style={styles.stateCard}>
-          <Text style={styles.mutedText}>
-            Chưa có trợ lý tùy chỉnh nào. Tạo trợ lý từ đầu hoặc chọn một mẫu để bắt đầu nhanh.
-          </Text>
-          <Pressable onPress={() => { setTemplateSearch(''); setTemplateCategory('Tất cả'); setTemplateOpen(true); }} style={styles.secondaryBtn}>
-            <View style={styles.iconButtonContent}><LayoutTemplate size={14} color={colors.primary} /><Text style={styles.secondaryBtnText}>Khám phá mẫu trợ lý</Text></View>
-          </Pressable>
-        </Card>
+        <PopupError error={error} onRetry={() => void load()} />
+      ) : visibleAgents.length > 0 ? (
+        <View style={styles.listFlat}>
+          {visibleAgents.map((agent, idx) => {
+            return (
+              <Pressable
+                key={agent.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  setActiveAgent(agent);
+                  setMessages([]);
+                }}
+                style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}
+              >
+                <AgentAvatar avatar={agent.avatar ?? idx} size={42} />
+                <View style={styles.cleanRowBody}>
+                  <Text numberOfLines={1} style={styles.rowTitle}>{agent.name}</Text>
+                  <Text numberOfLines={2} style={styles.rowDesc}>{agent.description || agent.instructions}</Text>
+                  <Text style={styles.toneTag}>{agent.tone || 'Tự động'}</Text>
+                </View>
+                <View style={styles.rowActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={agent.favorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+                    onPress={() => void onToggleFav(agent)}
+                    hitSlop={8}
+                    style={styles.iconBtn}
+                  >
+                    <Star
+                      size={18}
+                      strokeWidth={1.7}
+                      color={agent.favorite ? '#D97706' : '#94A3B8'}
+                      fill={agent.favorite ? '#F59E0B' : 'transparent'}
+                    />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xóa ${agent.name}`}
+                    onPress={() => onDelete(agent)}
+                    hitSlop={8}
+                    style={styles.iconBtn}
+                  >
+                    <Trash2 size={17} strokeWidth={1.7} color="#DC2626" />
+                  </Pressable>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
       ) : (
-        <View style={styles.list}>
-          {visibleAgents.map((agent) => (
-            <Card
-              key={agent.id}
-              onPress={() => {
-                setActiveAgent(agent);
-                setMessages([]);
-              }}
-              style={styles.cardRow}
-            >
-              <View style={styles.agentIcon}>
-                <Sparkles size={20} color={colors.primary} />
-              </View>
-              <View style={styles.cardCopy}>
-                <Text numberOfLines={1} style={styles.cardTitle}>
-                  {agent.name}
-                </Text>
-                <Text numberOfLines={2} style={styles.cardDesc}>
-                  {agent.description || agent.instructions}
-                </Text>
-                <Text style={styles.cardMeta}>
-                  {agent.tone || 'Tự động'} · {agent.knowledge?.length ?? 0} tài liệu
-                </Text>
-              </View>
-              <View style={styles.cardActions}>
-                <Pressable onPress={() => void onToggleFav(agent)} hitSlop={8}>
-                  <Star size={18} color={agent.favorite ? '#D97706' : colors.muted} fill={agent.favorite ? '#D97706' : 'transparent'} />
-                </Pressable>
-                <Pressable accessibilityLabel={`Sửa ${agent.name}`} onPress={() => openEditor(agent)} hitSlop={8}>
-                  <Pencil size={16} color={colors.primary} />
-                </Pressable>
-                <Pressable onPress={() => void onDelete(agent)} hitSlop={8}>
-                  <Trash2 size={16} color="#C74848" />
-                </Pressable>
-              </View>
-            </Card>
-          ))}
-          {!visibleAgents.length ? <Card style={styles.stateCard}><Text style={styles.mutedText}>{favoritesOnly ? 'Chưa có trợ lý yêu thích.' : 'Không tìm thấy trợ lý phù hợp.'}</Text></Card> : null}
+        <View style={styles.emptyWrap}>
+          <IgenEmptyState
+            message={
+              view === 'favorites'
+                ? 'Chưa có trợ lý yêu thích nào.'
+                : normalizedQuery
+                  ? 'Không tìm thấy trợ lý phù hợp.'
+                  : 'Bạn chưa thêm trợ lý nào.'
+            }
+          />
+          {view === 'mine' && !normalizedQuery ? (
+            <Pressable onPress={() => setView('explore')} style={styles.exploreCta}>
+              <Plus size={15} color={colors.white} />
+              <Text style={styles.exploreCtaText}>Khám phá {assistantAgentTemplates.length} trợ lý iGen AI</Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
-
-      <FullScreenFormModal
-        visible={createOpen}
-        title={editingAgent ? 'Sửa Trợ lý AI' : 'Tạo Trợ lý AI mới'}
-        onClose={() => setCreateOpen(false)}
-        footer={
-          <Pressable
-            disabled={saving || extracting}
-            onPress={() => void onSaveAgent()}
-            style={[styles.submitBtn, (saving || extracting) && styles.disabled]}
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color={colors.white} />
-            ) : (
-              <Text style={styles.submitBtnText}>{editingAgent ? 'Lưu thay đổi' : 'Lưu trợ lý'}</Text>
-            )}
-          </Pressable>
-        }
-      >
-        <View style={styles.editorFields}>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Tên trợ lý (VD: Chuyên viên báo giá)"
-            placeholderTextColor={colors.muted}
-            style={styles.field}
-          />
-          <TextInput
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Mô tả ngắn"
-            placeholderTextColor={colors.muted}
-            style={styles.field}
-          />
-          <TextInput
-            value={instructions}
-            onChangeText={setInstructions}
-            placeholder="Chỉ dẫn vai trò và cách trả lời..."
-            placeholderTextColor={colors.muted}
-            multiline
-            style={[styles.field, styles.fieldMulti]}
-          />
-          <TextInput
-            value={avoid}
-            onChangeText={setAvoid}
-            placeholder="Những điều trợ lý không được làm"
-            placeholderTextColor={colors.muted}
-            multiline
-            style={[styles.field, styles.fieldMulti]}
-          />
-          <Text style={styles.fieldLabel}>Câu hỏi mở đầu (mỗi dòng một câu, tối đa 4)</Text>
-          <TextInput
-            value={openingQuestions}
-            onChangeText={setOpeningQuestions}
-            placeholder="Ví dụ: Giúp tôi lập kế hoạch tuần này"
-            placeholderTextColor={colors.muted}
-            multiline
-            style={[styles.field, styles.openingField]}
-          />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toneRow}>
-            {TONE_OPTIONS.map((t) => (
-              <Pressable
-                key={t}
-                onPress={() => setTone(t)}
-                style={[styles.toneChip, tone === t && styles.toneChipActive]}
-              >
-                <Text style={[styles.toneText, tone === t && styles.toneTextActive]}>{t}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <Text style={styles.fieldLabel}>Kiến thức của trợ lý ({knowledge.length})</Text>
-          <TextInput value={knowledgeTitle} onChangeText={setKnowledgeTitle} placeholder="Tên tài liệu hoặc ghi chú" placeholderTextColor={colors.muted} style={styles.field} />
-          <TextInput value={knowledgeContent} onChangeText={setKnowledgeContent} placeholder="Nội dung kiến thức" placeholderTextColor={colors.muted} multiline style={[styles.field, styles.knowledgeField]} />
-          <Pressable
-            disabled={!knowledgeTitle.trim() || !knowledgeContent.trim()}
-            onPress={() => {
-              if (!knowledgeTitle.trim() || !knowledgeContent.trim()) return;
-              addKnowledge({ title: knowledgeTitle.trim(), kind: 'text', content: knowledgeContent.trim().slice(0, 10000) });
-            }}
-            style={[styles.secondaryBtn, (!knowledgeTitle.trim() || !knowledgeContent.trim()) && styles.disabled]}
-          ><Text style={styles.secondaryBtnText}>Thêm ghi chú kiến thức</Text></Pressable>
-          <TextInput value={knowledgeLink} onChangeText={setKnowledgeLink} placeholder="https:// liên kết tài liệu" placeholderTextColor={colors.muted} autoCapitalize="none" keyboardType="url" style={styles.field} />
-          <View style={styles.knowledgeActions}>
-            <Pressable disabled={extracting || !knowledgeLink.trim()} onPress={() => void onAddKnowledgeLink()} style={[styles.secondaryBtn, (extracting || !knowledgeLink.trim()) && styles.disabled]}>
-              <View style={styles.iconButtonContent}><Link2 size={14} color={colors.primary} /><Text style={styles.secondaryBtnText}>{extracting ? 'Đang đọc...' : 'Thêm liên kết'}</Text></View>
-            </Pressable>
-            <Pressable disabled={extracting} onPress={() => void onAddKnowledgeFile()} style={[styles.secondaryBtn, extracting && styles.disabled]}>
-              <View style={styles.iconButtonContent}><FilePlus2 size={14} color={colors.primary} /><Text style={styles.secondaryBtnText}>Tải tài liệu</Text></View>
-            </Pressable>
-          </View>
-          {knowledge.map((item) => (
-            <View key={item.id} style={styles.knowledgeRow}>
-              <View style={styles.cardCopy}><Text numberOfLines={1} style={styles.knowledgeName}>{item.title}</Text><Text style={styles.cardMeta}>{item.kind === 'file' ? 'Tệp' : item.kind === 'link' ? 'Liên kết' : 'Ghi chú'}</Text></View>
-              <Pressable accessibilityLabel={`Xóa ${item.title}`} onPress={() => setKnowledge((prev) => prev.filter((row) => row.id !== item.id))} hitSlop={8}><Trash2 size={15} color="#C74848" /></Pressable>
-            </View>
-          ))}
-        </View>
-      </FullScreenFormModal>
-
-      <FullScreenFormModal
-        visible={templateOpen}
-        title="Khám phá mẫu trợ lý"
-        onClose={() => setTemplateOpen(false)}
-      >
-        <View style={styles.templateContent}>
-          <Text style={styles.mutedText}>Chọn vai trò phù hợp, sau đó chỉnh sửa chỉ dẫn và câu hỏi mở đầu trước khi lưu.</Text>
-          <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={templateSearch} onChangeText={setTemplateSearch} placeholder="Tìm mẫu trợ lý" placeholderTextColor={colors.muted} style={styles.searchInput} /></View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templateCategories}>
-            {AGENT_TEMPLATE_CATEGORIES.map((item) => <Pressable key={item} onPress={() => setTemplateCategory(item)} style={[styles.filterChip, templateCategory === item && styles.filterChipActive]}><Text style={[styles.filterChipText, templateCategory === item && styles.filterChipTextActive]}>{item}</Text></Pressable>)}
-          </ScrollView>
-          <Text style={styles.resultCount}>{visibleTemplates.length} mẫu</Text>
-          {visibleTemplates.map((template) => (
-            <Card key={template.name} style={styles.templateCard}>
-              <View style={styles.agentIcon}><Sparkles size={18} color={colors.primary} /></View>
-              <View style={styles.cardCopy}>
-                <Text style={styles.cardMeta}>{template.category}</Text>
-                <Text style={styles.cardTitle}>{template.name}</Text>
-                <Text style={styles.cardDesc}>{template.description}</Text>
-                <Pressable onPress={() => useTemplate(template)} style={styles.templateUseBtn}><Text style={styles.templateUseText}>Dùng mẫu này</Text></Pressable>
-              </View>
-            </Card>
-          ))}
-          {!visibleTemplates.length ? <Card style={styles.stateCard}><Text style={styles.mutedText}>Không tìm thấy mẫu phù hợp.</Text></Card> : null}
-        </View>
-      </FullScreenFormModal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 18, paddingBottom: 24 },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 10 },
-  headActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headCopy: { flex: 1 },
-  sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
-  mutedText: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  primaryBtn: { backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  iconButtonContent: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  primaryBtnText: { color: colors.white, fontSize: 11, fontWeight: '700' },
-  outlineHeadBtn: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
-  outlineHeadText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, backgroundColor: colors.white, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, paddingHorizontal: 14, marginBottom: 8 },
-  searchInput: { flex: 1, color: colors.ink, fontSize: 13, paddingVertical: 0 },
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 10 },
-  filterChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 99, paddingHorizontal: 11, paddingVertical: 7 },
-  filterChipActive: { backgroundColor: '#EAF2FF', borderColor: colors.primary },
-  filterChipText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  filterChipTextActive: { color: colors.primary },
-  resultCount: { color: colors.muted, fontSize: 10, marginLeft: 'auto' },
-  stateCard: { padding: 20, alignItems: 'center', gap: 10 },
-  errorText: { color: '#B91C1C', fontSize: 12, textAlign: 'center' },
-  list: { gap: 10 },
-  cardRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 11 },
-  agentIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#EAF2FF', alignItems: 'center', justifyContent: 'center' },
-  cardCopy: { flex: 1 },
-  cardTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
-  cardDesc: { color: colors.muted, fontSize: 11, marginTop: 2, lineHeight: 16 },
-  cardMeta: { color: colors.primary, fontSize: 9, fontWeight: '700', marginTop: 4 },
-  cardActions: { alignItems: 'flex-end', gap: 8 },
-  delText: { color: '#C74848', fontSize: 10, fontWeight: '700' },
-  chatWrap: { flex: 1 },
-  chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
-  backBtn: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#EAF2FF', alignItems: 'center', justifyContent: 'center' },
-  headerAction: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#EAF2FF', alignItems: 'center', justifyContent: 'center' },
-  chatHeaderCopy: { flex: 1 },
-  chatTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
-  chatSub: { color: colors.muted, fontSize: 10 },
-  msgList: { padding: 16, gap: 10, flexGrow: 1 },
-  emptyText: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 32 },
-  emptyChat: { alignItems: 'center', gap: 8, paddingHorizontal: 16 },
-  questionChip: { maxWidth: '100%', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
-  questionText: { color: colors.primary, fontSize: 11, textAlign: 'center' },
-  bubble: { borderRadius: 15, paddingHorizontal: 13, paddingVertical: 10, maxWidth: '86%' },
-  bubbleBot: { alignSelf: 'flex-start', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  page: { flex: 1, backgroundColor: colors.white },
+  content: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 32 },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#DCE5F2',
+    backgroundColor: '#F6F8FC',
+    marginBottom: 8,
+  },
+  searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
+  catRow: { gap: 7, paddingBottom: 12 },
+  catChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#DCE5F2',
+    backgroundColor: colors.white,
+  },
+  catChipActive: { backgroundColor: '#F0F6FF', borderColor: '#BFDBFE' },
+  catChipText: { color: '#475569', fontSize: 12.5, fontWeight: '500' },
+  catChipTextActive: { color: colors.primary },
+  groupsWrap: { gap: 16 },
+  groupBlock: { gap: 6 },
+  groupTitle: { color: '#0F172A', fontSize: 14, fontWeight: '600', paddingHorizontal: 2 },
+  listFlat: {
+    marginHorizontal: -14,
+    backgroundColor: colors.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: '#EEF2F7',
+  },
+  cleanRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    backgroundColor: colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  cleanRowPressed: { backgroundColor: '#F8FAFC' },
+  avatarCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  cleanRowBody: { flex: 1, minWidth: 0, gap: 4 },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  rowDesc: { color: '#64748B', fontSize: 12.5, lineHeight: 18 },
+  rowFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, gap: 8 },
+  toneTag: { color: '#64748B', fontSize: 12, fontWeight: '400' },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#F0F6FF',
+  },
+  addBtnText: { color: colors.primary, fontSize: 12.5, fontWeight: '500' },
+  addedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 99,
+    backgroundColor: '#E8F7F0',
+  },
+  addedBadgeText: { color: '#16885A', fontSize: 12, fontWeight: '500' },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  iconBtn: { padding: 6 },
+  addActionAnchor: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  alreadyAddedText: { color: '#94A3B8', fontSize: 12.5, fontWeight: '400' },
+  starBurstWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 20,
+    overflow: 'visible',
+  },
+  starParticle: {
+    position: 'absolute',
+  },
+  emptyWrap: { alignItems: 'center', gap: 8 },
+  exploreCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 99,
+    backgroundColor: colors.primary,
+  },
+  exploreCtaText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
+  disabled: { opacity: 0.55 },
+  chatWrap: { flex: 1, backgroundColor: colors.white },
+  chatHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+    backgroundColor: colors.white,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chatHeaderCopy: { flex: 1, minWidth: 0 },
+  chatTitle: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
+  chatSub: { color: '#64748B', fontSize: 12, marginTop: 1 },
+  msgList: { padding: 14, gap: 10, flexGrow: 1 },
+  emptyChat: { paddingVertical: 28, alignItems: 'center', gap: 10 },
+  emptyText: { color: '#64748B', fontSize: 13.5, textAlign: 'center' },
+  questionChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DCE5F2',
+    backgroundColor: '#F8FAFC',
+  },
+  questionText: { color: '#111827', fontSize: 13 },
+  bubble: { maxWidth: '84%', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16 },
   bubbleUser: { alignSelf: 'flex-end', backgroundColor: colors.primary },
-  bubbleText: { color: colors.ink, fontSize: 13, lineHeight: 19 },
+  bubbleBot: { alignSelf: 'flex-start', backgroundColor: '#F1F5F9' },
+  bubbleText: { color: '#0F172A', fontSize: 14, lineHeight: 20 },
   bubbleTextUser: { color: colors.white },
   thinking: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
-  composerInput: { flex: 1, backgroundColor: colors.background, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, color: colors.ink },
-  sendBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.45 },
-  editorFields: { gap: 10, paddingBottom: 8 },
-  templateContent: { gap: 10, paddingBottom: 20 },
-  templateCategories: { gap: 6, paddingVertical: 2 },
-  templateCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12 },
-  templateUseBtn: { alignSelf: 'flex-start', marginTop: 7, borderRadius: 9, backgroundColor: '#EAF2FF', paddingHorizontal: 10, paddingVertical: 7 },
-  templateUseText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
-  fieldLabel: { color: colors.ink, fontSize: 11, fontWeight: '700', marginTop: 3 },
-  field: { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, fontSize: 12, color: colors.ink },
-  fieldMulti: { minHeight: 86, textAlignVertical: 'top' },
-  openingField: { minHeight: 70, textAlignVertical: 'top' },
-  knowledgeField: { minHeight: 72, textAlignVertical: 'top' },
-  knowledgeActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  secondaryBtn: { alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8 },
-  secondaryBtnText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
-  knowledgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.background },
-  knowledgeName: { color: colors.ink, fontSize: 11, fontWeight: '700' },
-  toneRow: { gap: 6, paddingVertical: 4 },
-  toneChip: { backgroundColor: '#F3F6FB', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 99 },
-  toneChipActive: { backgroundColor: '#EAF2FF', borderWidth: 1, borderColor: colors.primary },
-  toneText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
-  toneTextActive: { color: colors.primary, fontWeight: '700' },
-  submitBtn: { backgroundColor: colors.primary, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  submitBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
+  mutedText: { color: '#64748B', fontSize: 12.5 },
+  msgSpeakBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.75)',
+  },
+  composerOuter: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#EEF2F7',
+    backgroundColor: colors.white,
+    gap: 8,
+  },
+  attachedFileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  attachedFileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 99,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    maxWidth: '100%',
+  },
+  attachedFileName: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  composerPill: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
+    backgroundColor: '#F3F5F9',
+    borderRadius: 24,
+    paddingLeft: 8,
+    paddingRight: 6,
+    paddingVertical: 6,
+    position: 'relative',
+  },
+  composerPillVoiceGlow: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    shadowColor: '#2563EB',
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  composerIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerMicRecording: {
+    backgroundColor: '#FEE2E2',
+  },
+  composerInput: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 110,
+    paddingHorizontal: 4,
+    paddingVertical: 7,
+    color: '#111827',
+    fontSize: 14.5,
+    backgroundColor: 'transparent',
+  },
+  sendBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnIdle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerVoiceLiveBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#E8F1FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerVoiceExitBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
-

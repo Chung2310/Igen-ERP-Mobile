@@ -1,9 +1,10 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { strToU8, unzipSync, zipSync } from 'fflate';
-import { ChevronDown, Download, FileUp, SlidersHorizontal, Upload, X } from 'lucide-react-native';
+import { Download, FileUp, MoreHorizontal, QrCode, X } from 'lucide-react-native';
 import { bulkCreateStudents, previewBulkStudents, type BulkStudentInput, type StudentManagementScope, type StudentRecord, type BatchRecord } from '@/features/studentManagementApi';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
@@ -143,7 +144,21 @@ function parseRows(rows: string[][]): ImportRow[] {
   });
 }
 
-export function StudentDataTransfer({ students, batches, scope, onImported, filterLabel, hasActiveFilter = false, onFilterPress }: { students: StudentRecord[]; batches: BatchRecord[]; scope: StudentManagementScope; onImported: () => void; filterLabel?: string; hasActiveFilter?: boolean; onFilterPress?: () => void }) {
+export function StudentDataTransfer({
+  students,
+  batches,
+  scope,
+  onImported,
+  onOpenQr,
+}: {
+  students: StudentRecord[];
+  batches: BatchRecord[];
+  scope: StudentManagementScope;
+  onImported: () => void;
+  onOpenQr?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [open, setOpen] = useState(false); const [rows, setRows] = useState<ImportRow[]>([]); const [busy, setBusy] = useState(false); const [result, setResult] = useState<ImportResult | null>(null);
 
   async function exportStudents(data: StudentRecord[], filename: string) {
@@ -194,11 +209,57 @@ export function StudentDataTransfer({ students, batches, scope, onImported, filt
   }
 
   return <>
-    <View style={styles.actionsRow}>
-      <Pressable onPress={() => void exportStudents(students, `danh_sach_hoc_vien_${new Date().toISOString().slice(0, 10)}.xlsx`)} style={[styles.button, styles.rowButton]}><Download size={12} color={colors.primary} /><Text numberOfLines={1} style={styles.buttonText}>Xuất Excel</Text></Pressable>
-      <Pressable disabled={busy} onPress={() => void chooseImport()} style={[styles.button, styles.rowButton]}><Upload size={12} color={colors.primary} />{busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Text numberOfLines={1} style={styles.buttonText}>Nhập CSV/XLSX</Text>}</Pressable>
-      {onFilterPress ? <Pressable onPress={onFilterPress} style={[styles.button, styles.rowButton, hasActiveFilter && styles.filterButtonActive]}><SlidersHorizontal size={12} color={colors.primary} /><Text numberOfLines={1} style={styles.buttonText}>{filterLabel || 'Bộ lọc'}</Text><ChevronDown size={11} color={colors.primary} /></Pressable> : null}
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Tiện ích học viên"
+      onPress={() => setSheetOpen(true)}
+      hitSlop={8}
+      style={({ pressed }) => [styles.triggerIconBtn, pressed && { opacity: 0.6 }]}
+    >
+      {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <MoreHorizontal size={20} strokeWidth={1.9} color={colors.ink} />}
+    </Pressable>
+
+    <Modal visible={sheetOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setSheetOpen(false)}>
+      <Pressable style={styles.sheetBackdrop} onPress={() => setSheetOpen(false)}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
+          <View style={styles.sheetHandle} />
+          <Pressable
+            onPress={() => {
+              setSheetOpen(false);
+              void exportStudents(students, `danh_sach_hoc_vien_${new Date().toISOString().slice(0, 10)}.xlsx`);
+            }}
+            style={({ pressed }) => [styles.toolSheetRow, pressed && styles.toolSheetRowPressed]}
+          >
+            <Download size={17} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.toolSheetRowText}>Xuất Excel</Text>
+          </Pressable>
+          <Pressable
+            disabled={busy}
+            onPress={() => {
+              setSheetOpen(false);
+              setTimeout(() => { void chooseImport(); }, 120);
+            }}
+            style={({ pressed }) => [styles.toolSheetRow, pressed && styles.toolSheetRowPressed]}
+          >
+            <FileUp size={17} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.toolSheetRowText}>Nhập CSV/XLSX</Text>
+          </Pressable>
+          {onOpenQr ? (
+            <Pressable
+              onPress={() => {
+                setSheetOpen(false);
+                setTimeout(() => { onOpenQr(); }, 120);
+              }}
+              style={({ pressed }) => [styles.toolSheetRow, styles.toolSheetRowLast, pressed && styles.toolSheetRowPressed]}
+            >
+              <QrCode size={17} strokeWidth={1.7} color={colors.primary} />
+              <Text style={styles.toolSheetRowText}>QR đăng ký học viên</Text>
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+
     <Modal visible={open} animationType="slide" onRequestClose={() => { if (!busy) setOpen(false); }}>
       <View style={styles.modal}>
         <View style={styles.header}><View style={{ flex: 1 }}><Text style={styles.title}>{result ? 'Kết quả nhập học viên' : 'Kiểm tra file nhập học viên'}</Text><Text style={styles.meta}>CSV/XLSX · Họ tên, điện thoại, email, học phí, ngày sinh, mã lớp</Text></View><Pressable disabled={busy} onPress={() => setOpen(false)}><X size={19} color={colors.ink} /></Pressable></View>
@@ -213,10 +274,15 @@ export function StudentDataTransfer({ students, batches, scope, onImported, filt
 }
 
 const styles = StyleSheet.create({
-  actionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 14, marginTop: -2, marginBottom: 8, paddingHorizontal: 2 },
-  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 4 },
-  rowButton: { flexShrink: 1, minWidth: 0 },
-  filterButtonActive: { opacity: 0.9 },
+  triggerIconBtn: { alignItems: 'center', justifyContent: 'center', paddingVertical: 4, paddingLeft: 4 },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
+  sheetModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10 },
+  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
+  toolSheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  toolSheetRowLast: { borderBottomWidth: 0 },
+  toolSheetRowPressed: { backgroundColor: '#F8FAFC', borderRadius: 10 },
+  toolSheetRowText: { color: '#111827', fontSize: 14.5, fontWeight: '500' },
+  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   buttonText: { color: colors.primary, fontSize: 13, fontWeight: '500', flexShrink: 1 },
   modal: { flex: 1, backgroundColor: colors.white },
   header: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E8EDF4', backgroundColor: colors.white },

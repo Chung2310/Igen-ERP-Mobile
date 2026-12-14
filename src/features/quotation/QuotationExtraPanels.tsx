@@ -1,7 +1,12 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { CenteringChipBar } from '@/components/CenteringChipBar';
+import { IgenEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
+import { HrFab } from '@/features/hr/components/HrFab';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { strToU8, zipSync } from 'fflate';
 import { ArrowDownWideNarrow, BadgeCheck, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, CircleAlert, CircleDollarSign, Download, FileSpreadsheet, FileText, Files, Package, Plus, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react-native';
@@ -93,12 +98,7 @@ function date(value?: string | null) {
 function today() { const value = new Date(); return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`; }
 function messageAlert(title: string, cause: unknown) { showAppAlert({ title, message: messageOf(cause), tone: 'danger' }); }
 
-function PanelTopAction({ action }: { action?: { label: string; onPress: () => void; disabled?: boolean } }) {
-  if (!action) return null;
-  return <View style={styles.panelTopAction}><Pressable disabled={action.disabled} onPress={action.onPress} style={[styles.headerAction, action.disabled && styles.disabled]}><Plus size={17} color={colors.white} /><Text style={styles.headerActionText}>{action.label}</Text></Pressable></View>;
-}
-
-function EmptyState({ text }: { text: string }) { return <View style={styles.empty}><FileText size={23} color={colors.muted} /><Text style={styles.emptyText}>{text}</Text></View>; }
+function EmptyState({ text }: { text: string }) { return <IgenEmptyState message={text} />; }
 
 export function GeneratedFileActions({ scope, sourceId, kind, updatedAt, canGenerate, blocked = false, label, onGenerate }: { scope: QuotationScope; sourceId: string; kind: 'budget' | 'contract' | 'acceptance' | 'settlement' | 'estimate' | 'estimate_draft'; updatedAt?: string; canGenerate: boolean; blocked?: boolean; label: string; onGenerate: () => Promise<unknown> }) {
   const [file, setFile] = useState<{ id: string; filename: string; mimeType?: string; createdAt?: string } | null>(null);
@@ -261,11 +261,38 @@ export function BudgetPlannerPanel({ scope, canManage, canManageCatalog, canUseA
         <GeneratedFileActions key={`budget-${selected.id}`} scope={scope} sourceId={selected.id} kind="budget" updatedAt={selected.updatedAt} label="File phương án ngân sách" canGenerate={canUseAi} onGenerate={() => queueBudgetExport(scope, selected.id, exportTemplateId)} />
       </Card>}
 
-      <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Lịch sử phương án ({plans.length})</Text><Text style={styles.mutedText}>Trong ngân sách: {stats.inBudget} · Vượt ngân sách: {stats.overBudget} · Tổng ngân sách: {money(stats.totalBudget)}</Text></View><Pressable onPress={() => { void refresh(); }}><RefreshCw size={16} color={colors.primary} /></Pressable></View>
-      <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm phương án..." placeholderTextColor={colors.muted} /></View>
-      <View style={styles.chipWrap}>{([{ value: 'all', label: 'Tất cả' }, { value: 'in_budget', label: 'Trong ngân sách' }, { value: 'over_budget', label: 'Vượt ngân sách' }] as const).map((item) => <Pressable key={item.value} onPress={() => setFilter(item.value)} style={[styles.chip, filter === item.value && styles.chipActive]}><Text style={[styles.chipText, filter === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}</View>
-      {loading ? <ActivityIndicator color={colors.primary} style={styles.loader} /> : visible.map((plan) => <Card key={plan.id} onPress={() => setSelected(plan)} style={styles.planRow}><View style={styles.rowIcon}><CircleDollarSign size={16} color={colors.primary} /></View><View style={styles.rowCopy}><Text numberOfLines={2} style={styles.rowTitle}>{plan.input.description}</Text><Text style={styles.mutedText}>{money(plan.input.budget, plan.result.currency)} · {date(plan.createdAt)}</Text></View><Text style={styles.rowMetric}>{plan.result.difference === null ? 'Đang xử lý' : plan.result.difference >= 0 ? 'Trong ngân sách' : 'Vượt ngân sách'}</Text><ChevronRight size={15} color={colors.muted} /></Card>)}
-      {!loading && visible.length === 0 && <EmptyState text="Chưa có phương án ngân sách." />}
+      <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Lịch sử phương án ({plans.length})</Text><Text style={styles.mutedText}>Trong ngân sách: {stats.inBudget} · Vượt ngân sách: {stats.overBudget} · Tổng: {money(stats.totalBudget)}</Text></View><Pressable onPress={() => { void refresh(); }} hitSlop={8}><RefreshCw size={16} color={colors.primary} /></Pressable></View>
+      <View style={styles.searchRow}><View style={styles.searchBox}><Search size={16} strokeWidth={1.6} color="#94A3B8" /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm phương án..." placeholderTextColor="#94A3B8" />{search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><X size={14} color="#94A3B8" /></Pressable> : null}</View></View>
+      <CenteringChipBar
+        items={[
+          { key: 'all', label: 'Tất cả' },
+          { key: 'in_budget', label: 'Trong ngân sách' },
+          { key: 'over_budget', label: 'Vượt ngân sách' },
+        ]}
+        activeKey={filter}
+        onSelect={(key) => setFilter(key as 'all' | 'in_budget' | 'over_budget')}
+        style={{ marginHorizontal: -14, marginBottom: 8 }}
+      />
+      {loading ? <CenteredPageLoader /> : visible.length > 0 ? (
+        <View style={styles.listFlat}>
+          {visible.map((plan) => {
+            const diff = plan.result.difference;
+            const stText = diff === null ? 'Đang xử lý' : diff >= 0 ? 'Trong ngân sách' : 'Vượt ngân sách';
+            const stColor = diff === null ? '#64748B' : diff >= 0 ? '#16885A' : '#DC2626';
+            return (
+              <Pressable key={plan.id} onPress={() => setSelected(plan)} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
+                <View style={styles.cleanRowBody}>
+                  <Text numberOfLines={2} style={styles.cleanRowTitle}>{plan.input.description}</Text>
+                  <Text numberOfLines={1} style={styles.cleanSubMeta}>
+                    <Text style={styles.cleanRowMoney}>{money(plan.input.budget, plan.result.currency)}</Text> · {date(plan.createdAt)}
+                  </Text>
+                  <Text style={[styles.cleanStatusText, { color: stColor }]}>{stText}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : <EmptyState text="Chưa có phương án ngân sách." />}
     </ScrollView>
   </View>;
 }
@@ -279,14 +306,16 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
   const [templates, setTemplates] = useState<QuotationTemplate[]>([]);
   const [defaultTemplateId, setDefaultTemplateId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [movingId, setMovingId] = useState('');
   const [downloadingId, setDownloadingId] = useState('');
 
-  async function refresh() {
-    setLoading(true);
+  async function refresh(pull = false) {
+    if (pull) setRefreshing(true);
+    else setLoading(true);
     try {
       if (category === 'quote' || category === 'estimate') {
         const result = await loadQuoteTemplates(scope, category);
@@ -298,7 +327,7 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
       setError('');
     }
     catch (cause) { setError(messageOf(cause)); }
-    finally { setLoading(false); }
+    finally { setLoading(false); setRefreshing(false); }
   }
   useEffect(() => { void refresh(); }, [scope, category]);
 
@@ -351,15 +380,40 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
     finally { setDownloadingId(''); }
   }
 
-  return <View style={styles.container}><ScrollView contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-    <PanelTopAction action={canManage ? { label: busy ? 'Đang tải' : 'Tải mẫu', disabled: busy, onPress: () => { void upload(); } } : undefined} />
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>{templateCategories.map((item) => <Pressable key={item.value} onPress={() => { setCategory(item.value); setSearch(''); }} style={[styles.chip, category === item.value && styles.chipActive]}><Text style={[styles.chipText, category === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}</ScrollView>
-    <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm theo tên file..." placeholderTextColor={colors.muted} /><Pressable onPress={() => { void refresh(); }}><RefreshCw size={15} color={colors.primary} /></Pressable></View>
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 20) + 84;
+  return <View style={styles.container}><ScrollView contentContainerStyle={[styles.pageContent, { paddingBottom: bottomPad }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(true); }} tintColor={colors.primary} colors={[colors.primary]} />}>
+    <View style={styles.searchRow}><View style={styles.searchBox}><Search size={16} strokeWidth={1.6} color="#94A3B8" /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm theo tên file..." placeholderTextColor="#94A3B8" />{search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><X size={14} color="#94A3B8" /></Pressable> : null}</View></View>
+    <CenteringChipBar
+      items={templateCategories.map((item) => ({ key: item.value, label: item.label }))}
+      activeKey={category}
+      onSelect={(key) => { setCategory(key as TemplateCategory); setSearch(''); }}
+      style={{ marginHorizontal: -14, marginBottom: 8 }}
+    />
     {!!error && <ErrorCard error={error} />}
-    {loading ? <ActivityIndicator color={colors.primary} style={styles.loader} /> : visible.map((item) => <View key={item.id} style={styles.templateRow}><View style={styles.rowIcon}><FileText size={16} color={colors.primary} /></View><View style={styles.rowCopy}><Text numberOfLines={1} style={styles.rowTitle}>{item.name || item.originalFilename}</Text><Text style={styles.mutedText}>{item.extension.toUpperCase()} · {Math.ceil((item.bytes ?? 0) / 1024)} KB · {date(item.createdAt)}</Text>{item.originalFilename !== item.name && <Text style={styles.mutedText}>{item.originalFilename}</Text>}{item.id === defaultTemplateId && <View style={styles.defaultBadge}><BadgeCheck size={12} color="#16885A" /><Text style={styles.defaultBadgeText}>{category === 'quote' ? 'Mặc định' : 'Mới nhất'}</Text></View>}</View><Pressable disabled={downloadingId === item.id} onPress={() => { void downloadTemplate(item); }} style={styles.iconButton}>{downloadingId === item.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Download size={15} color={colors.primary} />}</Pressable>{canManage && <Pressable onPress={() => setMovingId(movingId === item.id ? '' : item.id)} style={styles.iconButton}><Files size={15} color={colors.muted} /></Pressable>}{canManage && <Pressable onPress={() => remove(item)} style={styles.iconButton}><Trash2 size={15} color="#B54745" /></Pressable>}</View>)}
+    {loading ? <CenteredPageLoader /> : visible.length > 0 ? (
+      <View style={styles.listFlat}>
+        {visible.map((item) => (
+          <View key={item.id} style={styles.cleanRow}>
+            <View style={styles.cleanRowBody}>
+              <Text numberOfLines={1} style={styles.cleanRowTitle}>{item.name || item.originalFilename}</Text>
+              <Text style={styles.cleanSubMeta}>{item.extension.toUpperCase()} · {Math.ceil((item.bytes ?? 0) / 1024)} KB · {date(item.createdAt)}</Text>
+              {item.originalFilename !== item.name ? <Text numberOfLines={1} style={styles.cleanSubMeta}>{item.originalFilename}</Text> : null}
+              {item.id === defaultTemplateId ? <Text style={[styles.cleanStatusText, { color: '#16885A' }]}>{category === 'quote' ? 'Mặc định' : 'Mới nhất'}</Text> : null}
+            </View>
+            <View style={styles.rowActionsInline}>
+              <Pressable disabled={downloadingId === item.id} onPress={() => { void downloadTemplate(item); }} style={styles.iconButton}>{downloadingId === item.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Download size={16} color={colors.primary} />}</Pressable>
+              {canManage ? <Pressable onPress={() => setMovingId(movingId === item.id ? '' : item.id)} style={styles.iconButton}><Files size={16} color="#64748B" /></Pressable> : null}
+              {canManage ? <Pressable onPress={() => remove(item)} style={styles.iconButton}><Trash2 size={16} color="#DC2626" /></Pressable> : null}
+            </View>
+          </View>
+        ))}
+      </View>
+    ) : <EmptyState text="Chưa có mẫu trong nhóm này." />}
     {movingId && templates.some((item) => item.id === movingId) && <Card style={styles.moveCard}><Text style={styles.rowTitle}>Chuyển mẫu sang nhóm</Text><View style={styles.chipWrap}>{templateCategories.filter((item) => item.value !== category).map((item) => <Pressable key={item.value} onPress={() => { const template = templates.find((entry) => entry.id === movingId); if (template) void move(template, item.value); }} style={styles.chip}><Text style={styles.chipText}>{item.label}</Text></Pressable>)}</View></Card>}
-    {!loading && !visible.length && <EmptyState text="Chưa có mẫu trong nhóm này." />}
-  </ScrollView></View>;
+  </ScrollView>
+  {canManage ? <HrFab onPress={() => { void upload(); }} label={busy ? 'Đang tải...' : 'Tải mẫu'} /> : null}
+  </View>;
 }
 
 type CatalogStatus = 'all' | 'active' | 'upcoming' | 'expired' | 'inactive' | 'deleted';
@@ -416,6 +470,7 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [priceLists, setPriceLists] = useState<Array<{ _id: string; originalFilename: string; bytes: number; updatedAt?: string; productCount?: number; skippedRows?: number }>>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -428,15 +483,18 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
   const [importBusy, setImportBusy] = useState(false);
   const [downloadingPriceList, setDownloadingPriceList] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [toolsSheetOpen, setToolsSheetOpen] = useState(false);
+  const [bulkSheetOpen, setBulkSheetOpen] = useState(false);
 
-  async function refresh() {
-    setLoading(true);
+  async function refresh(pull = false) {
+    if (pull) setRefreshing(true);
+    else setLoading(true);
     setLoadingMore(false);
     try {
       const [catalog, lists] = await Promise.all([listCatalogItemsPage(scope, 1, 'all', true), loadPriceLists(scope)]);
       setItems(catalog.items); setNextPage(catalog.nextPage); setPriceLists(lists); setError(''); setSelectedIds([]);
     } catch (cause) { setError(messageOf(cause)); }
-    finally { setLoading(false); }
+    finally { setLoading(false); setRefreshing(false); }
   }
   useEffect(() => { void refresh(); }, [scope]);
 
@@ -625,41 +683,214 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
     finally { setImportBusy(false); }
   }
 
-  return <View style={styles.container}><ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-    <View style={styles.catalogToolbar}>
-      {canManage && <Pressable onPress={() => { setDuplicateSource(null); setEditor('new'); }} style={styles.secondaryButton}><Plus size={14} color={colors.primary} /><Text style={styles.secondaryText}>Thêm sản phẩm</Text></Pressable>}
-      <Pressable disabled={exporting || loading} onPress={() => { void exportExcel(); }} style={[styles.secondaryButton, (exporting || loading) && styles.disabled]}>{exporting ? <ActivityIndicator size="small" color={colors.primary} /> : <FileSpreadsheet size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{exporting ? 'Đang xuất...' : 'Xuất Excel'}</Text></Pressable>
-      <Pressable onPress={chooseSort} style={styles.secondaryButton}><ArrowDownWideNarrow size={14} color={colors.primary} /><Text style={styles.secondaryText}>{catalogSortOptions.find((item) => item.value === sortBy)?.label ?? 'Sắp xếp'}</Text></Pressable>
-      {canManage && <Pressable disabled={importBusy} onPress={() => { void choosePriceList(); }} style={[styles.secondaryButton, importBusy && styles.disabled]}><Upload size={14} color={colors.primary} /><Text style={styles.secondaryText}>{importBusy ? 'Đang đọc bảng giá...' : 'Nhập Excel / CSV'}</Text></Pressable>}
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 20) + 84;
+  const sheetBottomPad = Math.max(insets.bottom, 16) + 12;
+  return <View style={styles.container}><ScrollView contentContainerStyle={[styles.pageContent, { paddingBottom: bottomPad }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(true); }} tintColor={colors.primary} colors={[colors.primary]} />}>
+    <View style={styles.searchRow}>
+      <View style={styles.searchBox}>
+        <Search size={16} strokeWidth={1.6} color="#94A3B8" />
+        <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm mã, tên, đơn vị, mô tả..." placeholderTextColor="#94A3B8" />
+        {search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><X size={14} color="#94A3B8" /></Pressable> : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sắp xếp và nhập xuất Excel"
+        onPress={() => setToolsSheetOpen(true)}
+        style={({ pressed }) => [styles.searchIconBtn, sortBy !== 'default' && styles.searchIconBtnActive, pressed && { opacity: 0.7 }]}
+      >
+        <ArrowDownWideNarrow size={18} strokeWidth={1.7} color={sortBy !== 'default' ? colors.primary : colors.ink} />
+      </Pressable>
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>{catalogStatuses.map((item) => <Pressable key={item.value} onPress={() => setStatus(item.value)} style={[styles.chip, status === item.value && styles.chipActive]}><Text style={[styles.chipText, status === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}</ScrollView>
-    <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm mã, tên, đơn vị, mô tả hoặc thuộc tính..." placeholderTextColor={colors.muted} /><Pressable onPress={() => { void refresh(); }} accessibilityLabel="Tải lại bảng giá"><RefreshCw size={15} color={colors.primary} /></Pressable></View>
-    {canManage && <Pressable disabled={!filtered.length || loading || loadingMore} onPress={() => {
+    <CenteringChipBar
+      items={catalogStatuses.map((item) => ({ key: item.value, label: item.label }))}
+      activeKey={status}
+      onSelect={(key) => setStatus(key as CatalogStatus)}
+      style={{ marginHorizontal: -14, marginBottom: canManage && filtered.length > 0 ? 0 : 8 }}
+    />
+    {canManage && filtered.length > 0 ? (() => {
       const filteredIds = filtered.map((item) => item._id);
       const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
-      if (allSelected) { setSelectedIds((current) => current.filter((id) => !filteredIds.includes(id))); return; }
-      const nextIds = [...selectedIds, ...filteredIds.filter((id) => !selectedIds.includes(id))];
-      if (nextIds.length > 200) { showAppAlert({ title: 'Giới hạn chọn sản phẩm', message: 'Có thể chọn tối đa 200 sản phẩm cho mỗi thao tác.', tone: 'info' }); return; }
-      setSelectedIds(nextIds);
-    }} style={styles.pageSelectButton}><View style={[styles.checkbox, filtered.length > 0 && filtered.every((item) => selectedIds.includes(item._id)) && styles.checkboxActive]}>{filtered.length > 0 && filtered.every((item) => selectedIds.includes(item._id)) && <Check size={12} color={colors.white} />}</View><Text style={styles.secondaryText}>{filtered.length > 0 && filtered.every((item) => selectedIds.includes(item._id)) ? 'Bỏ chọn sản phẩm đã tải' : 'Chọn sản phẩm đã tải'}</Text></Pressable>}
-    {!!selectedIds.length && canManage && <View style={styles.bulkActions}><View style={styles.catalogToolbar}><Text style={styles.mutedText}>{selectedIds.length} / 200 sản phẩm đã chọn</Text><Pressable disabled={exporting || !filtered.some((item) => selectedIds.includes(item._id))} onPress={() => { void exportExcel(true); }} style={[styles.secondaryButton, (exporting || !filtered.some((item) => selectedIds.includes(item._id))) && styles.disabled]}><FileSpreadsheet size={13} color={colors.primary} /><Text style={styles.secondaryText}>Xuất đã chọn</Text></Pressable></View><View style={styles.chipWrap}>{status === 'deleted' ? <Pressable disabled={bulkBusy} onPress={() => { void runBulkAction('restore'); }} style={styles.secondaryButton}><RefreshCw size={13} color={colors.primary} /><Text style={styles.secondaryText}>Khôi phục</Text></Pressable> : <><Pressable disabled={bulkBusy} onPress={() => { void runBulkAction('activate'); }} style={styles.secondaryButton}><Check size={13} color={colors.primary} /><Text style={styles.secondaryText}>Kích hoạt</Text></Pressable><Pressable disabled={bulkBusy} onPress={() => { void runBulkAction('deactivate'); }} style={styles.secondaryButton}><X size={13} color={colors.primary} /><Text style={styles.secondaryText}>Ngừng áp dụng</Text></Pressable><Pressable disabled={bulkBusy} onPress={() => setBulkPriceOpen(true)} style={styles.secondaryButton}><CircleDollarSign size={13} color={colors.primary} /><Text style={styles.secondaryText}>Điều chỉnh giá</Text></Pressable><Pressable disabled={bulkBusy} onPress={() => { void runBulkAction('delete'); }} style={[styles.secondaryButton, styles.dangerButton]}><Trash2 size={13} color="#B54745" /><Text style={[styles.secondaryText, styles.dangerText]}>Xóa</Text></Pressable></>}</View></View>}
+      return (
+        <View style={styles.pageSelectBar}>
+          <Pressable
+            disabled={loading || loadingMore}
+            onPress={() => {
+              if (allSelected) { setSelectedIds((current) => current.filter((id) => !filteredIds.includes(id))); return; }
+              const nextIds = [...selectedIds, ...filteredIds.filter((id) => !selectedIds.includes(id))];
+              if (nextIds.length > 200) { showAppAlert({ title: 'Giới hạn chọn sản phẩm', message: 'Có thể chọn tối đa 200 sản phẩm cho mỗi thao tác.', tone: 'info' }); return; }
+              setSelectedIds(nextIds);
+            }}
+            hitSlop={6}
+            style={({ pressed }) => [styles.pageSelectLeft, pressed && { opacity: 0.7 }]}
+          >
+            <View style={[styles.checkbox, allSelected && styles.checkboxActive]}>
+              {allSelected ? <Check size={12} color={colors.white} /> : null}
+            </View>
+            <Text style={styles.selectAllText}>
+              {allSelected ? 'Bỏ chọn hết' : 'Chọn hết'}
+              {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+            </Text>
+          </Pressable>
+          {selectedIds.length > 0 ? (
+            <Pressable onPress={() => setBulkSheetOpen(true)} hitSlop={8} style={({ pressed }) => [pressed && { opacity: 0.7 }]}>
+              <Text style={styles.bulkActionTrigger}>Thao tác</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      );
+    })() : null}
     {!!error && <ErrorCard error={error} />}
-    {loading ? <ActivityIndicator color={colors.primary} style={styles.loader} /> : filtered.map((item) => <View key={item._id} style={styles.catalogRow}>
-      {canManage && <Pressable onPress={() => { if (selectedIds.includes(item._id)) setSelectedIds((ids) => ids.filter((id) => id !== item._id)); else if (selectedIds.length >= 200) showAppAlert({ title: 'Giới hạn chọn sản phẩm', message: 'Có thể chọn tối đa 200 sản phẩm cho mỗi thao tác.', tone: 'info' }); else setSelectedIds((ids) => [...ids, item._id]); }} style={[styles.checkbox, selectedIds.includes(item._id) && styles.checkboxActive]}>{selectedIds.includes(item._id) && <Check size={12} color={colors.white} />}</Pressable>}
-      <Pressable onPress={() => { if (canManage && status !== 'deleted') { setDuplicateSource(null); setEditor(item); } }} style={styles.rowCopy}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.mutedText}>{item.sku} · {item.unit} · {money(item.price, item.currency)}</Text><Text style={styles.mutedText}>{catalogStatusLabel(item, currentDate)} · Hiệu lực {item.effectiveFrom || 'ngay'} đến {item.effectiveTo || 'không thời hạn'}</Text>{Boolean(Object.keys(item.attributes ?? {}).length) && <Text numberOfLines={2} style={styles.mutedText}>{Object.entries(item.attributes ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</Text>}</Pressable>
-      {canManage && status === 'deleted' && <Pressable onPress={() => { void restore(item); }} style={styles.iconButton}><RefreshCw size={15} color={colors.primary} /></Pressable>}
-      {canManage && status !== 'deleted' && <Pressable onPress={() => { void toggleActive(item); }} style={styles.iconButton}><BadgeCheck size={15} color={item.active ? '#16885A' : colors.muted} /></Pressable>}
-      {canManage && status !== 'deleted' && <Pressable onPress={() => { setDuplicateSource(item); setEditor('new'); }} style={styles.iconButton}><Files size={15} color={colors.primary} /></Pressable>}
-      {canManage && status !== 'deleted' && <Pressable onPress={() => remove(item)} style={styles.iconButton}><Trash2 size={15} color="#B54745" /></Pressable>}
-    </View>)}
-    {!loading && !filtered.length && <EmptyState text={nextPage !== null ? 'Chưa tìm thấy sản phẩm trong phần đã tải. Hãy tải thêm để tìm tiếp.' : 'Không có sản phẩm trong nhóm này.'} />}
-    {!loading && (items.length > 0 || nextPage !== null) && <View style={styles.catalogPagination}>
-      <View><Text style={styles.mutedText}>Đã tải {items.length} sản phẩm{filtered.length !== items.length ? ` · ${filtered.length} phù hợp bộ lọc` : ''}</Text></View>
-      {nextPage !== null ? <Pressable disabled={loadingMore} onPress={() => { void loadMore(); }} style={[styles.secondaryButton, loadingMore && styles.disabled]}>{loadingMore ? <ActivityIndicator size="small" color={colors.primary} /> : <Plus size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{loadingMore ? 'Đang tải...' : `Tải thêm ${CATALOG_PAGE_SIZE} sản phẩm`}</Text></Pressable> : <Text style={styles.mutedText}>Đã tải hết sản phẩm</Text>}
+    {loading ? <CenteredPageLoader /> : filtered.length > 0 ? (
+      <View style={styles.listFlat}>
+        {filtered.map((item) => (
+          <View key={item._id} style={styles.cleanRow}>
+            {canManage && <Pressable onPress={() => { if (selectedIds.includes(item._id)) setSelectedIds((ids) => ids.filter((id) => id !== item._id)); else if (selectedIds.length >= 200) showAppAlert({ title: 'Giới hạn chọn sản phẩm', message: 'Có thể chọn tối đa 200 sản phẩm cho mỗi thao tác.', tone: 'info' }); else setSelectedIds((ids) => [...ids, item._id]); }} style={[styles.checkbox, selectedIds.includes(item._id) && styles.checkboxActive, { marginTop: 2 }]}>{selectedIds.includes(item._id) && <Check size={12} color={colors.white} />}</Pressable>}
+            <Pressable onPress={() => { if (canManage && status !== 'deleted') { setDuplicateSource(null); setEditor(item); } }} style={styles.cleanRowBody}>
+              <Text style={styles.cleanRowTitle}>{item.name}</Text>
+              <Text style={styles.cleanSubMeta}>{item.sku} · {item.unit} · <Text style={styles.cleanRowMoney}>{money(item.price, item.currency)}</Text></Text>
+              <Text style={styles.cleanSubMeta}>{catalogStatusLabel(item, currentDate)} · Hiệu lực {item.effectiveFrom || 'ngay'} đến {item.effectiveTo || 'không thời hạn'}</Text>
+              {Boolean(Object.keys(item.attributes ?? {}).length) && <Text numberOfLines={2} style={styles.cleanSubMeta}>{Object.entries(item.attributes ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</Text>}
+            </Pressable>
+            <View style={styles.rowActionsInline}>
+              {canManage && status === 'deleted' && <Pressable onPress={() => { void restore(item); }} style={styles.iconButton}><RefreshCw size={15} color={colors.primary} /></Pressable>}
+              {canManage && status !== 'deleted' && <Pressable onPress={() => { void toggleActive(item); }} style={styles.iconButton}><BadgeCheck size={15} color={item.active ? '#16885A' : '#94A3B8'} /></Pressable>}
+              {canManage && status !== 'deleted' && <Pressable onPress={() => { setDuplicateSource(item); setEditor('new'); }} style={styles.iconButton}><Files size={15} color={colors.primary} /></Pressable>}
+              {canManage && status !== 'deleted' && <Pressable onPress={() => remove(item)} style={styles.iconButton}><Trash2 size={15} color="#DC2626" /></Pressable>}
+            </View>
+          </View>
+        ))}
+      </View>
+    ) : <EmptyState text={nextPage !== null ? 'Chưa tìm thấy sản phẩm trong phần đã tải. Hãy tải thêm để tìm tiếp.' : 'Không có sản phẩm trong nhóm này.'} />}
+    {!loading && nextPage !== null && <View style={styles.catalogPagination}>
+      <Text style={styles.mutedText}>Đã tải {items.length} sản phẩm</Text>
+      <Pressable disabled={loadingMore} onPress={() => { void loadMore(); }} style={[styles.secondaryButton, loadingMore && styles.disabled]}>{loadingMore ? <ActivityIndicator size="small" color={colors.primary} /> : <Plus size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{loadingMore ? 'Đang tải...' : `Tải thêm ${CATALOG_PAGE_SIZE}`}</Text></Pressable>
     </View>}
-    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Bảng giá đã nạp ({priceLists.length})</Text></View>
-    {priceLists.map((file) => <Card key={file._id} style={styles.fileRow}><FileText size={15} color={colors.primary} /><View style={styles.rowCopy}><Text style={styles.rowTitle}>{file.originalFilename}</Text><Text style={styles.mutedText}>{date(file.updatedAt)} · {Math.ceil(file.bytes / 1024)} KB{file.productCount !== undefined ? ` · ${file.productCount} sản phẩm` : ''}{file.skippedRows ? ` · bỏ qua ${file.skippedRows} dòng` : ''}</Text></View><Pressable disabled={downloadingPriceList === file._id} onPress={() => { void downloadPriceList(file); }} style={styles.iconButton}>{downloadingPriceList === file._id ? <ActivityIndicator size="small" color={colors.primary} /> : <Download size={15} color={colors.primary} />}</Pressable></Card>)}
   </ScrollView>
+  {canManage ? <HrFab onPress={() => { setDuplicateSource(null); setEditor('new'); }} label="Thêm sản phẩm" /> : null}
+  <Modal visible={toolsSheetOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setToolsSheetOpen(false)}>
+    <Pressable style={styles.sheetBackdrop} onPress={() => setToolsSheetOpen(false)}>
+      <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad, maxHeight: '82%' }]} onPress={() => {}}>
+        <View style={styles.sheetHandle} />
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <Text style={styles.sheetSectionLabel}>Sắp xếp bảng giá</Text>
+          {catalogSortOptions.map((option) => {
+            const active = sortBy === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => { setSortBy(option.value); setToolsSheetOpen(false); }}
+                style={({ pressed }) => [styles.sheetRow, active && styles.sheetRowActive, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={[styles.sheetRowText, active && styles.sheetRowTextActive]}>{option.label}</Text>
+                {active ? <Check size={17} strokeWidth={2.2} color={colors.primary} /> : null}
+              </Pressable>
+            );
+          })}
+          <View style={styles.sheetDivider} />
+          <Text style={styles.sheetSectionLabel}>Tệp Excel</Text>
+          <Pressable
+            disabled={exporting || loading}
+            onPress={() => { setToolsSheetOpen(false); void exportExcel(); }}
+            style={({ pressed }) => [styles.sheetActionRow, (exporting || loading) && styles.disabled, pressed && { opacity: 0.75 }]}
+          >
+            {exporting ? <ActivityIndicator size="small" color={colors.primary} /> : <FileSpreadsheet size={18} strokeWidth={1.7} color={colors.primary} />}
+            <Text style={styles.sheetActionText}>{exporting ? 'Đang xuất Excel...' : 'Xuất Excel bảng giá'}</Text>
+          </Pressable>
+          {canManage ? (
+            <Pressable
+              disabled={importBusy}
+              onPress={() => { setToolsSheetOpen(false); void choosePriceList(); }}
+              style={({ pressed }) => [styles.sheetActionRow, priceLists.length === 0 && styles.sheetActionRowLast, importBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+            >
+              {importBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Upload size={18} strokeWidth={1.7} color={colors.primary} />}
+              <Text style={styles.sheetActionText}>{importBusy ? 'Đang đọc tệp bảng giá...' : 'Nhập từ Excel / CSV'}</Text>
+            </Pressable>
+          ) : null}
+          {priceLists.length > 0 ? (
+            <>
+              <View style={styles.sheetDivider} />
+              <Text style={styles.sheetSectionLabel}>Bảng giá đã nạp ({priceLists.length})</Text>
+              {priceLists.map((file, idx) => (
+                <View key={file._id} style={[styles.sheetActionRow, idx === priceLists.length - 1 && styles.sheetActionRowLast]}>
+                  <View style={styles.cleanRowBody}>
+                    <Text numberOfLines={1} style={styles.sheetActionText}>{file.originalFilename}</Text>
+                    <Text style={styles.cleanSubMeta}>
+                      {date(file.updatedAt)} · {Math.ceil(file.bytes / 1024)} KB{file.productCount !== undefined ? ` · ${file.productCount} sản phẩm` : ''}
+                    </Text>
+                  </View>
+                  <Pressable disabled={downloadingPriceList === file._id} onPress={() => { void downloadPriceList(file); }} style={styles.iconButton}>
+                    {downloadingPriceList === file._id ? <ActivityIndicator size="small" color={colors.primary} /> : <Download size={17} color={colors.primary} />}
+                  </Pressable>
+                </View>
+              ))}
+            </>
+          ) : null}
+        </ScrollView>
+      </Pressable>
+    </Pressable>
+  </Modal>
+  <Modal visible={bulkSheetOpen && selectedIds.length > 0} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setBulkSheetOpen(false)}>
+    <Pressable style={styles.sheetBackdrop} onPress={() => setBulkSheetOpen(false)}>
+      <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
+        <View style={styles.sheetHandle} />
+        <Text style={styles.sheetSectionLabel}>Thao tác cho {selectedIds.length} sản phẩm đã chọn</Text>
+        <Pressable
+          disabled={exporting || !filtered.some((item) => selectedIds.includes(item._id))}
+          onPress={() => { setBulkSheetOpen(false); void exportExcel(true); }}
+          style={({ pressed }) => [styles.sheetActionRow, (exporting || !filtered.some((item) => selectedIds.includes(item._id))) && styles.disabled, pressed && { opacity: 0.75 }]}
+        >
+          <FileSpreadsheet size={18} strokeWidth={1.7} color={colors.primary} />
+          <Text style={styles.sheetActionText}>Xuất Excel đã chọn</Text>
+        </Pressable>
+        {status === 'deleted' ? (
+          <Pressable
+            disabled={bulkBusy}
+            onPress={() => { setBulkSheetOpen(false); void runBulkAction('restore'); }}
+            style={({ pressed }) => [styles.sheetActionRow, styles.sheetActionRowLast, bulkBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+          >
+            <RefreshCw size={18} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.sheetActionText}>Khôi phục sản phẩm</Text>
+          </Pressable>
+        ) : (
+          <>
+            <Pressable
+              disabled={bulkBusy}
+              onPress={() => { setBulkSheetOpen(false); void runBulkAction('activate'); }}
+              style={({ pressed }) => [styles.sheetActionRow, bulkBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+            >
+              <Check size={18} strokeWidth={1.7} color="#16885A" />
+              <Text style={styles.sheetActionText}>Kích hoạt</Text>
+            </Pressable>
+            <Pressable
+              disabled={bulkBusy}
+              onPress={() => { setBulkSheetOpen(false); void runBulkAction('deactivate'); }}
+              style={({ pressed }) => [styles.sheetActionRow, bulkBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+            >
+              <X size={18} strokeWidth={1.7} color="#64748B" />
+              <Text style={styles.sheetActionText}>Ngừng áp dụng</Text>
+            </Pressable>
+            <Pressable
+              disabled={bulkBusy}
+              onPress={() => { setBulkSheetOpen(false); setBulkPriceOpen(true); }}
+              style={({ pressed }) => [styles.sheetActionRow, bulkBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+            >
+              <CircleDollarSign size={18} strokeWidth={1.7} color={colors.primary} />
+              <Text style={styles.sheetActionText}>Điều chỉnh giá hàng loạt</Text>
+            </Pressable>
+            <Pressable
+              disabled={bulkBusy}
+              onPress={() => { setBulkSheetOpen(false); void runBulkAction('delete'); }}
+              style={({ pressed }) => [styles.sheetActionRow, styles.sheetActionRowLast, bulkBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+            >
+              <Trash2 size={18} strokeWidth={1.7} color="#DC2626" />
+              <Text style={[styles.sheetActionText, styles.dangerText]}>Xóa ({selectedIds.length})</Text>
+            </Pressable>
+          </>
+        )}
+      </Pressable>
+    </Pressable>
+  </Modal>
   {pendingImport && <PriceListImportSheet pending={pendingImport} busy={importBusy} error={error} onClose={() => { if (!importBusy) setPendingImport(null); }} onUpdate={updateImportSheet} onConfirm={() => { void confirmPriceListImport(); }} />}
   <BulkPriceAdjustmentSheet visible={bulkPriceOpen} busy={bulkBusy} onClose={() => setBulkPriceOpen(false)} onApply={(adjustment) => { setBulkPriceOpen(false); void runBulkAction('price', adjustment); }} />
   <CatalogEditor visible={editor !== null} item={editor !== 'new' ? editor : null} duplicate={duplicateSource} onClose={() => { setEditor(null); setDuplicateSource(null); }} onSave={saveDraft} />
@@ -749,6 +980,7 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
   const [templates, setTemplates] = useState<QuotationTemplate[]>([]);
   const [acceptanceTemplates, setAcceptanceTemplates] = useState<QuotationTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [preselectedQuoteId, setPreselectedQuoteId] = useState('');
@@ -761,8 +993,10 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
   const [company, setCompany] = useState<CompanyPrefill | null>(null);
   const handledInitialQuote = useRef('');
 
-  async function refresh() {
-    setLoading(true); setError('');
+  async function refresh(pull = false) {
+    if (pull) setRefreshing(true);
+    else setLoading(true);
+    setError('');
     try {
       const [contractList, recordList] = await Promise.all([
         canReadContracts ? listContracts(scope) : Promise.resolve([] as QuotationContract[]),
@@ -786,7 +1020,7 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
         setTemplates([...acceptanceTemplates, ...settlementTemplates]); setAcceptanceTemplates([...acceptanceTemplates, ...settlementTemplates]);
       }
     } catch (cause) { setError(messageOf(cause)); }
-    finally { setLoading(false); }
+    finally { setLoading(false); setRefreshing(false); }
   }
   useEffect(() => { void refresh(); }, [scope, view, canReadContracts, canReadAcceptances, canReadTemplates]);
 
@@ -918,13 +1152,76 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
     }
   };
 
-  return <View style={styles.container}><ScrollView contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
-    <View style={styles.sectionHeader}><Text style={styles.mutedText}>{view === 'contracts' ? `${contracts.length} hợp đồng` : `${records.length} biên bản`}</Text><View style={styles.sectionHeaderActions}>{view === 'contracts' && canManage && <Pressable onPress={() => { void openCreateContract(); }} style={styles.secondaryButton}><Plus size={13} color={colors.primary} /><Text style={styles.secondaryText}>Tạo hợp đồng</Text></Pressable>}{view === 'acceptances' && canManageAcceptance && signedContractsWithoutRecord.length > 0 && <Pressable onPress={() => setRecordFormOpen(true)} style={styles.secondaryButton}><Plus size={13} color={colors.primary} /><Text style={styles.secondaryText}>Tạo nghiệm thu</Text></Pressable>}<Pressable onPress={() => { void refresh(); }} accessibilityLabel="Tải lại danh sách"><RefreshCw size={16} color={colors.primary} /></Pressable></View></View>
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 20) + 84;
+  return <View style={styles.container}><ScrollView contentContainerStyle={[styles.pageContent, { paddingBottom: bottomPad }]} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(true); }} tintColor={colors.primary} colors={[colors.primary]} />}>
     {!!error && <ErrorCard error={error} />}
-    {loading ? <ActivityIndicator color={colors.primary} style={styles.loader} /> : view === 'contracts' ? contracts.map((contract) => <Card key={contract._id} style={styles.workflowCard}><View style={styles.workflowTop}><BriefcaseBusiness size={17} color={colors.primary} /><View style={styles.rowCopy}><Text style={styles.rowTitle}>{contract.contractNumber}</Text><Text style={styles.mutedText}>{contract.quoteNumber} · {contract.customerName}</Text></View><StatusPill label={contract.status === 'signed' ? 'Đã ký' : 'Bản nháp'} complete={contract.status === 'signed'} /></View><View style={styles.workflowMeta}><Text style={styles.mutedText}>{contract.projectName || 'Chưa có tên dự án'}</Text><Text style={styles.metric}>{money(contract.total, contract.currency)}</Text></View><View style={styles.actionRow}><Pressable onPress={() => { void openContract(contract._id); }} style={styles.secondaryButton}><FileText size={14} color={colors.primary} /><Text style={styles.secondaryText}>Mở hồ sơ</Text></Pressable>{contract.status === 'signed' && canManageAcceptance && !records.some((record) => record.contractId === contract._id) && <Pressable onPress={() => { void createAcceptanceFor(contract); }} style={styles.secondaryButton}><BadgeCheck size={14} color={colors.primary} /><Text style={styles.secondaryText}>Tạo nghiệm thu</Text></Pressable>}</View></Card>) : records.map((record) => <Card key={record._id} style={styles.workflowCard}><View style={styles.workflowTop}><BadgeCheck size={17} color={colors.primary} /><View style={styles.rowCopy}><Text style={styles.rowTitle}>{record.acceptanceNumber}</Text><Text style={styles.mutedText}>Hợp đồng {record.contractNumber} · {date(record.acceptedDate)}</Text></View><StatusPill label={record.status === 'completed' ? 'Hoàn tất' : 'Bản nháp'} complete={record.status === 'completed'} /></View><View style={styles.workflowMeta}><Text style={styles.mutedText}>{record.location} · {record.result}</Text><Text style={styles.metric}>{money(record.settlementAmount)}</Text></View><View style={styles.actionRow}><Pressable onPress={() => { void openAcceptanceRecord(record._id); }} style={styles.secondaryButton}><FileText size={14} color={colors.primary} /><Text style={styles.secondaryText}>Mở biên bản</Text></Pressable>{record.status === 'draft' && canManageAcceptance && <Pressable disabled={busy} onPress={() => { void openAcceptanceRecord(record._id); }} style={styles.secondaryButton}><Check size={14} color={colors.primary} /><Text style={styles.secondaryText}>Sửa / hoàn tất</Text></Pressable>}</View></Card>)}
-    {!loading && (view === 'contracts' ? contracts.length === 0 : records.length === 0) && <EmptyState text={view === 'contracts' ? 'Chưa có hợp đồng.' : 'Chưa có biên bản nghiệm thu.'} />}
-    {view === 'acceptances' && canReadContracts && signedContractsWithoutRecord.length > 0 && <View style={styles.subSection}><Text style={styles.sectionTitle}>Hợp đồng đã ký, chưa nghiệm thu</Text>{signedContractsWithoutRecord.map((contract) => <Pressable key={contract._id} onPress={() => { void createAcceptanceFor(contract); }} style={styles.choiceRow}><Text style={styles.rowTitle}>{contract.contractNumber} · {contract.customerName}</Text>{canManageAcceptance && <ChevronRight size={15} color={colors.muted} />}</Pressable>)}</View>}
+    {loading ? <CenteredPageLoader /> : view === 'contracts' ? (
+      contracts.length > 0 ? (
+        <View style={styles.listFlat}>
+          {contracts.map((contract) => (
+            <Pressable key={contract._id} onPress={() => { void openContract(contract._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
+              <View style={styles.cleanRowBody}>
+                <Text numberOfLines={1} style={styles.cleanTitleLine}>
+                  <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
+                  <Text style={styles.cleanRowCode}> · {contract.contractNumber}</Text>
+                </Text>
+                <Text numberOfLines={1} style={styles.cleanSubMeta}>
+                  {contract.projectName || contract.quoteNumber} · <Text style={styles.cleanRowMoney}>{money(contract.total, contract.currency)}</Text>
+                </Text>
+                <Text style={[styles.cleanStatusText, { color: contract.status === 'signed' ? '#16885A' : '#64748B' }]}>
+                  {contract.status === 'signed' ? 'Đã ký' : 'Bản nháp'}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : <EmptyState text="Chưa có hợp đồng." />
+    ) : (
+      <>
+        {records.length > 0 ? (
+          <View style={styles.listFlat}>
+            {records.map((record) => (
+              <Pressable key={record._id} onPress={() => { void openAcceptanceRecord(record._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
+                <View style={styles.cleanRowBody}>
+                  <Text numberOfLines={1} style={styles.cleanTitleLine}>
+                    <Text style={styles.cleanRowTitle}>{record.acceptanceNumber}</Text>
+                    <Text style={styles.cleanRowCode}> · HĐ {record.contractNumber}</Text>
+                  </Text>
+                  <Text numberOfLines={1} style={styles.cleanSubMeta}>
+                    {date(record.acceptedDate)}{record.location ? ` · ${record.location}` : ''} · <Text style={styles.cleanRowMoney}>{money(record.settlementAmount)}</Text>
+                  </Text>
+                  <Text style={[styles.cleanStatusText, { color: record.status === 'completed' ? '#16885A' : '#64748B' }]}>
+                    {record.status === 'completed' ? 'Hoàn tất' : 'Bản nháp'}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ) : !(canReadContracts && signedContractsWithoutRecord.length > 0) ? (
+          <EmptyState text="Chưa có biên bản nghiệm thu." />
+        ) : null}
+        {canReadContracts && signedContractsWithoutRecord.length > 0 ? (
+          <View style={[styles.subSection, { marginTop: records.length > 0 ? 16 : 4 }]}>
+            <Text style={styles.sectionTitle}>Hợp đồng đã ký, chưa nghiệm thu</Text>
+            <View style={styles.listFlat}>
+              {signedContractsWithoutRecord.map((contract) => (
+                <Pressable key={contract._id} onPress={() => { void createAcceptanceFor(contract); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
+                  <View style={styles.cleanRowBody}>
+                    <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
+                    <Text style={styles.cleanSubMeta}>{contract.contractNumber} · {money(contract.total, contract.currency)}</Text>
+                  </View>
+                  {canManageAcceptance && <ChevronRight size={16} color="#94A3B8" />}
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </>
+    )}
   </ScrollView>
+  {view === 'contracts' && canManage ? <HrFab onPress={() => { void openCreateContract(); }} label="Tạo hợp đồng" /> : null}
+  {view === 'acceptances' && canManageAcceptance && signedContractsWithoutRecord.length > 0 ? <HrFab onPress={() => setRecordFormOpen(true)} label="Tạo nghiệm thu" /> : null}
 
   {view === 'contracts' && <ContractCreateSheet visible={creating} quotes={approvedQuotes} preselectedQuoteId={preselectedQuoteId} templates={templates} company={company} busy={busy} error={error} onClose={() => setCreating(false)} onSave={saveContract} />}
   <AcceptanceCreateSheet visible={recordFormOpen} contracts={signedContractsWithoutRecord} selectedContract={acceptanceContractToCreate ?? (view === 'acceptances' ? selected : null)} templates={acceptanceTemplates.length ? acceptanceTemplates : templates} busy={busy} error={error} onClose={() => { setRecordFormOpen(false); setSelected(null); setAcceptanceContractToCreate(null); }} onSave={saveAcceptance} />
@@ -1123,14 +1420,114 @@ function InfoRow({ label, value }: { label: string; value: string }) { return <V
 function ErrorCard({ error }: { error: string }) { return <PopupError error={error} />; }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 }, pageContent: { padding: 16, paddingBottom: 30 },
-  panelTopAction: { alignItems: 'flex-end', marginBottom: 8 }, headerAction: { flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9, borderRadius: 11, backgroundColor: colors.primary }, headerActionText: { color: colors.white, fontSize: 9, fontWeight: '800' },
-  formCard: { padding: 13, marginBottom: 13 }, sectionTitle: { color: colors.ink, fontSize: 12, fontWeight: '800' }, input: { minHeight: 41, color: colors.ink, fontSize: 10, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.white }, multiline: { minHeight: 70, textAlignVertical: 'top' }, field: { flex: 1, marginBottom: 9 }, fieldLabel: { color: colors.ink, fontSize: 9, fontWeight: '700', marginBottom: 5 }, multilineSpacer: { height: 1 }, twoColumns: { flexDirection: 'row', gap: 8 }, primaryButton: { minHeight: 39, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12, marginTop: 10, borderRadius: 10, backgroundColor: colors.primary }, primaryText: { color: colors.white, fontSize: 9, fontWeight: '800' }, secondaryButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: '#EEF4FF' }, secondaryText: { color: colors.primary, fontSize: 9, fontWeight: '800' }, cancelButton: { minHeight: 39, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, marginTop: 10, borderRadius: 10, backgroundColor: '#E9EDF4' }, cancelText: { color: colors.ink, fontSize: 9, fontWeight: '800' }, disabled: { opacity: 0.5 },
-  errorCard: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 10, marginVertical: 8, borderColor: '#F2D3D1' }, errorText: { flex: 1, color: '#A33D3A', fontSize: 9, lineHeight: 14 }, warningCard: { padding: 10, marginTop: 9, borderColor: '#F1D99B', backgroundColor: '#FFFCF2' }, warningHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 }, warningTitle: { color: '#805600', fontSize: 10, fontWeight: '800', marginBottom: 5 }, dangerText: { color: '#B54745' }, successText: { color: '#16885A' }, mutedText: { color: colors.muted, fontSize: 9, lineHeight: 14, marginTop: 3 }, metaLabel: { color: colors.muted, fontSize: 8 }, metric: { color: colors.ink, fontSize: 10, fontWeight: '800', marginTop: 3 }, loader: { paddingVertical: 24 }, empty: { alignItems: 'center', padding: 20 }, emptyText: { color: colors.muted, fontSize: 10, textAlign: 'center', marginTop: 8 },
-  detailCard: { padding: 12, marginBottom: 15, borderColor: '#D5E2FA' }, detailTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }, detailTitleCopy: { flex: 1 }, budgetTotals: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 11, marginTop: 8, borderBottomWidth: 1, borderTopWidth: 1, borderColor: colors.border }, budgetLine: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderBottomWidth: 1, borderColor: '#F0F2F6' }, budgetLineCopy: { flex: 1 }, quantityEditor: { flexDirection: 'row', alignItems: 'center', gap: 4 }, quantityInput: { width: 48, minHeight: 32, textAlign: 'center', color: colors.ink, fontSize: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 8 }, smallButton: { padding: 7 }, lineTotal: { color: colors.ink, fontSize: 9, fontWeight: '800' }, subSection: { marginTop: 13, gap: 7 }, questionCard: { padding: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, borderRadius: 10, gap: 7 }, actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 11 }, planRow: { flexDirection: 'row', alignItems: 'center', padding: 11, marginBottom: 7, borderRadius: 14 }, rowIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF4FF', borderRadius: 10 }, rowCopy: { flex: 1, marginHorizontal: 8 }, rowTitle: { color: colors.ink, fontSize: 10, fontWeight: '800' }, rowMetric: { color: colors.muted, fontSize: 8, marginRight: 5 }, sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 }, sectionHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 7 }, searchBox: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, paddingHorizontal: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 10 }, searchInput: { flex: 1, color: colors.ink, fontSize: 10, paddingVertical: 8 },
-  chips: { gap: 7, paddingBottom: 10 }, chip: { paddingHorizontal: 10, paddingVertical: 7, borderWidth: 1, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.white }, chipActive: { borderColor: '#C9DAFF', backgroundColor: '#EEF4FF' }, chipText: { color: colors.muted, fontSize: 8, fontWeight: '700' }, chipTextActive: { color: colors.primary }, chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, templateRow: { flexDirection: 'row', alignItems: 'center', padding: 10, marginTop: 7, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, borderRadius: 12 }, defaultBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 5, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 7, backgroundColor: '#E8F7F0' }, defaultBadgeText: { color: '#16885A', fontSize: 8, fontWeight: '700' }, iconButton: { padding: 7 }, moveCard: { padding: 10, marginTop: 8 },
-  bulkBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 7 }, bulkActions: { gap: 6, paddingVertical: 7 }, dangerButton: { backgroundColor: '#FFF8F7' }, catalogToolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }, pageSelectButton: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 8 }, catalogPagination: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingVertical: 10, marginTop: 6, borderTopWidth: 1, borderColor: colors.border }, pageSizeButton: { paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, backgroundColor: '#EEF4FF' }, paginationButtons: { flexDirection: 'row', alignItems: 'center', gap: 4 }, pageNumber: { color: colors.ink, fontSize: 9, fontWeight: '700' }, catalogRow: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 9, marginTop: 7, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.white }, checkbox: { width: 19, height: 19, borderWidth: 1, borderColor: '#BBC5D3', borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, checkboxActive: { borderColor: colors.primary, backgroundColor: colors.primary }, fileRow: { flexDirection: 'row', gap: 7, alignItems: 'center', padding: 10, marginTop: 6 },
-  workflowCard: { padding: 12, marginBottom: 8 }, workflowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 }, workflowMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.border }, statusPill: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EEF1F6' }, statusPillComplete: { backgroundColor: '#E8F7F0' }, statusPillText: { color: '#52627A', fontSize: 8, fontWeight: '800' }, statusPillTextComplete: { color: '#16885A' }, alignStart: { alignSelf: 'flex-start', marginTop: 9 }, choiceList: { gap: 3, marginTop: 3 }, choiceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7, padding: 9, marginTop: 5, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.white }, choiceSelected: { borderColor: '#AFC7F6', backgroundColor: '#F5F8FF' }, lineDetailInput: { minHeight: 35, marginTop: 6, fontSize: 9 },
-  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(12,24,45,0.38)' }, editorSheet: { maxHeight: '94%', minHeight: '62%', backgroundColor: colors.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 15, paddingBottom: 20 }, detailSheet: { maxHeight: '90%', minHeight: '55%', backgroundColor: colors.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 15, paddingBottom: 18 }, importSheet: { maxHeight: '96%', minHeight: '74%', backgroundColor: colors.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 15, paddingBottom: 20 }, importSheetCard: { padding: 10, marginTop: 10 }, mappingColumn: { paddingTop: 8, marginTop: 8, borderTopWidth: 1, borderColor: colors.border }, roleOptions: { gap: 5, paddingVertical: 6 }, sheetHandle: { width: 38, height: 4, borderRadius: 3, alignSelf: 'center', marginVertical: 10, backgroundColor: '#CBD3DF' }, sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 11, borderBottomWidth: 1, borderColor: colors.border }, sheetTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' }, sheetSubtitle: { color: colors.muted, fontSize: 9, marginTop: 3 }, formContent: { paddingTop: 10, paddingBottom: 20 }, modalActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingTop: 9 }, infoRow: { flexDirection: 'row', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderColor: '#EDF0F5' }, infoValue: { flex: 1, color: colors.ink, fontSize: 9, textAlign: 'right' }, acceptanceLine: { flexDirection: 'row', alignItems: 'center', padding: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10 },
-  generatedFilePanel: { padding: 10, marginTop: 10, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 12, backgroundColor: colors.white, gap: 5 }, exportError: { color: '#A33D3A', fontSize: 9, lineHeight: 14 },
+  container: { flex: 1, backgroundColor: colors.white },
+  pageContent: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 32 },
+  formCard: { padding: 14, marginBottom: 14, borderRadius: 14, borderColor: '#EEF2F7', gap: 8 },
+  sectionTitle: { color: '#0F172A', fontSize: 14, fontWeight: '600' },
+  input: { minHeight: 42, color: '#111827', fontSize: 14, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 12, backgroundColor: colors.white },
+  multiline: { minHeight: 76, textAlignVertical: 'top' },
+  field: { flex: 1, marginBottom: 10 },
+  fieldLabel: { color: '#334155', fontSize: 13, fontWeight: '500', marginBottom: 6 },
+  multilineSpacer: { height: 1 },
+  twoColumns: { flexDirection: 'row', gap: 8 },
+  primaryButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 16, marginTop: 10, borderRadius: 12, backgroundColor: colors.primary },
+  primaryText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
+  secondaryButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: '#F0F6FF', borderWidth: 1, borderColor: '#DCE5F2' },
+  secondaryText: { color: colors.primary, fontSize: 12.5, fontWeight: '500' },
+  cancelButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 10, borderRadius: 12, backgroundColor: '#F1F5F9' },
+  cancelText: { color: '#334155', fontSize: 13.5, fontWeight: '500' },
+  disabled: { opacity: 0.5 },
+  warningCard: { padding: 12, marginTop: 10, borderColor: '#FDE68A', backgroundColor: '#FFFBEB', borderRadius: 14 },
+  warningHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  warningTitle: { color: '#92400E', fontSize: 13, fontWeight: '600', marginBottom: 4 },
+  dangerText: { color: '#DC2626' },
+  successText: { color: '#16885A' },
+  mutedText: { color: '#64748B', fontSize: 12.5, lineHeight: 18, marginTop: 3 },
+  metaLabel: { color: '#64748B', fontSize: 12.5 },
+  metric: { color: '#0F172A', fontSize: 13.5, fontWeight: '600', marginTop: 3 },
+  loader: { paddingVertical: 28 },
+  detailCard: { padding: 14, marginBottom: 16, borderColor: '#DCE5F2', borderRadius: 14 },
+  detailTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  detailTitleCopy: { flex: 1 },
+  budgetTotals: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 12, marginTop: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  budgetLine: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  budgetLineCopy: { flex: 1 },
+  quantityEditor: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  quantityInput: { width: 52, minHeight: 34, textAlign: 'center', color: '#111827', fontSize: 13, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 8 },
+  smallButton: { padding: 7 },
+  lineTotal: { color: '#111827', fontSize: 13, fontWeight: '600' },
+  subSection: { marginTop: 14, gap: 8 },
+  questionCard: { padding: 12, borderWidth: 1, borderColor: '#EEF2F7', backgroundColor: colors.white, borderRadius: 12, gap: 8 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  rowCopy: { flex: 1, marginHorizontal: 8 },
+  rowTitle: { color: '#0F172A', fontSize: 13.5, fontWeight: '600' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99 },
+  searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
+  searchIconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', alignItems: 'center', justifyContent: 'center' },
+  searchIconBtnActive: { backgroundColor: '#F0F6FF', borderColor: '#BFDBFE' },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
+  sheetModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10 },
+  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
+  sheetSectionLabel: { color: '#64748B', fontSize: 12.5, fontWeight: '500', marginBottom: 6, paddingHorizontal: 4 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, marginBottom: 2 },
+  sheetRowActive: { backgroundColor: '#F0F6FF' },
+  sheetRowText: { color: '#111827', fontSize: 14.5, fontWeight: '400' },
+  sheetRowTextActive: { color: colors.primary, fontWeight: '500' },
+  sheetDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#EEF2F7', marginVertical: 10 },
+  sheetActionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  sheetActionRowLast: { borderBottomWidth: 0 },
+  sheetActionText: { color: '#111827', fontSize: 14.5, fontWeight: '500' },
+  summaryInlineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 5, paddingHorizontal: 2, marginBottom: 6 },
+  summaryInlineText: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
+  listFlat: { marginHorizontal: -14, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  cleanRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', paddingHorizontal: 16, paddingVertical: 13 },
+  cleanRowPressed: { backgroundColor: '#F8FAFC' },
+  cleanRowBody: { flex: 1, minWidth: 0, gap: 3 },
+  cleanTitleLine: { fontSize: 14.5 },
+  cleanRowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  cleanRowCode: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  cleanSubMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
+  cleanRowMoney: { color: '#111827', fontSize: 12.5, fontWeight: '500' },
+  cleanStatusText: { fontSize: 12, fontWeight: '400', marginTop: 1 },
+  rowActionsInline: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  chips: { gap: 8, paddingBottom: 10 },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, backgroundColor: colors.white },
+  chipActive: { borderColor: '#BFDBFE', backgroundColor: '#F0F6FF' },
+  chipText: { color: '#475569', fontSize: 12.5, fontWeight: '500' },
+  chipTextActive: { color: colors.primary },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  iconButton: { padding: 7 },
+  moveCard: { padding: 12, marginTop: 10, borderRadius: 14, borderColor: '#EEF2F7', gap: 8 },
+  bulkActions: { gap: 8, paddingVertical: 8 },
+  dangerButton: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  catalogToolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  pageSelectBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -14, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  pageSelectLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  selectAllText: { color: colors.ink, fontSize: 13.5, fontWeight: '400' },
+  bulkActionTrigger: { color: colors.primary, fontSize: 13.5, fontWeight: '400' },
+  catalogPagination: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 12, marginTop: 6 },
+  checkbox: { width: 20, height: 20, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  checkboxActive: { borderColor: colors.primary, backgroundColor: colors.primary },
+  statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99, backgroundColor: '#F1F5F9' },
+  statusPillComplete: { backgroundColor: '#E8F7F0' },
+  statusPillText: { color: '#64748B', fontSize: 12, fontWeight: '400' },
+  statusPillTextComplete: { color: '#16885A' },
+  alignStart: { alignSelf: 'flex-start', marginTop: 10 },
+  choiceList: { gap: 4, marginTop: 4 },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingVertical: 11, marginTop: 6, borderWidth: 1, borderColor: '#EEF2F7', borderRadius: 12, backgroundColor: colors.white },
+  choiceSelected: { borderColor: '#BFDBFE', backgroundColor: '#F0F6FF' },
+  lineDetailInput: { minHeight: 38, marginTop: 6, fontSize: 13 },
+  importSheetCard: { padding: 12, marginTop: 10, borderRadius: 14, borderColor: '#EEF2F7' },
+  workflowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sheetSubtitle: { color: '#64748B', fontSize: 12.5, marginBottom: 8 },
+  mappingColumn: { paddingTop: 8, marginTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  roleOptions: { gap: 6, paddingVertical: 6 },
+  formContent: { paddingTop: 8, paddingBottom: 24 },
+  modalActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, paddingTop: 12 },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  infoValue: { flex: 1, color: '#111827', fontSize: 13.5, fontWeight: '500', textAlign: 'right' },
+  acceptanceLine: { flexDirection: 'row', alignItems: 'center', padding: 10, borderWidth: 1, borderColor: '#EEF2F7', borderRadius: 12, backgroundColor: colors.white },
+  generatedFilePanel: { padding: 12, marginTop: 10, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 14, backgroundColor: '#F8FAFC', gap: 6 },
 });

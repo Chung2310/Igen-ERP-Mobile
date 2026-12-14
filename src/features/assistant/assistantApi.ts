@@ -1,3 +1,5 @@
+import { File as ExpoFile } from 'expo-file-system';
+import { Platform } from 'react-native';
 import { apiRequest } from '@/core/network/apiClient';
 import type {
   AgentChatMessage,
@@ -487,7 +489,7 @@ export async function createStudioSlideDeck(input: {
 
 export async function createStudioMindmap(input: {
   prompt: string;
-  sourceType: 'text' | 'document';
+  sourceType: 'text' | 'document' | 'link';
   file?: { uri: string; name: string; mimeType?: string | null };
   locale?: 'vi' | 'en' | 'ja';
   writeMode?: 'ai' | 'preserve';
@@ -535,13 +537,20 @@ export async function transcribeStudioAudio(asset: {
   uri: string;
   name: string;
   mimeType?: string | null;
+  file?: Blob;
 }): Promise<AssistantStudioTranscript> {
   const form = new FormData();
-  form.append('audio', {
-    uri: asset.uri,
-    name: asset.name,
-    type: asset.mimeType || 'audio/mpeg',
-  } as unknown as Blob);
+  if (Platform.OS === 'web') {
+    const file = asset.file ?? await (await fetch(asset.uri)).blob();
+    form.append('audio', file, asset.name);
+  } else {
+    const file = new ExpoFile(asset.uri);
+    form.append('audio', {
+      name: asset.name,
+      type: asset.mimeType || file.type || 'audio/mpeg',
+      bytes: () => file.bytes(),
+    } as unknown as Blob);
+  }
   const res = await apiRequest<{ data: AssistantStudioTranscript }>(
     '/chatbot/assistant/studio/transcriptions',
     { method: 'POST', body: form },
@@ -553,6 +562,7 @@ export async function createStudioImages(input: {
   prompt: string;
   aspectRatio: '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3';
   count: number;
+  tier?: 'nano-banana-21-1k' | 'nano-banana-21-2k' | 'nano-banana-pro-2k';
   referenceImage?: string;
 }): Promise<{ images: Array<{ url: string }>; model?: string; aspectRatio?: string }> {
   const res = await apiRequest<{ data?: { images?: Array<{ url: string }>; model?: string; aspectRatio?: string } }>(
@@ -575,7 +585,31 @@ export async function editStudioImage(input: {
   return { image: { url: res.data.image.url }, model: res.data.model };
 }
 
-export async function createStudioSpeech(input: { text: string; voice?: string }): Promise<Blob> {
+export async function extractStudioSpeechDocument(
+  file: UploadFile,
+): Promise<{ text: string; fileName: string }> {
+  const form = new FormData();
+  await appendUploadFile(form, 'document', file, 'application/octet-stream');
+  const res = await apiRequest<{ data?: { text?: string; fileName?: string } }>(
+    '/chatbot/assistant/speech/document',
+    { method: 'POST', body: form },
+  );
+  const text = String(res?.data?.text ?? '').trim();
+  if (!text) throw new Error('Không trích xuất được nội dung từ tài liệu này.');
+  return { text, fileName: String(res?.data?.fileName || file.name) };
+}
+
+export async function createStudioSpeech(input: {
+  text: string;
+  voice?: string;
+  controls?: {
+    speed?: number;
+    pausePeriod?: number;
+    pauseComma?: number;
+    pauseSemicolon?: number;
+    pauseNewline?: number;
+  };
+}): Promise<Blob> {
   return apiRequest<Blob>('/chatbot/assistant/speech', {
     method: 'POST',
     body: input,

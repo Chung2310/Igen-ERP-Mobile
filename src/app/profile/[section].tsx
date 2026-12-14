@@ -450,15 +450,6 @@ function AccountDetailSection() {
             );
             return;
           }
-        } else {
-          const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (!permission.granted) {
-            Alert.alert(
-              'Chưa cấp quyền ảnh',
-              'Vui lòng cho phép ứng dụng truy cập thư viện ảnh để đổi ảnh đại diện.',
-            );
-            return;
-          }
         }
 
         const pickerOptions: ImagePicker.ImagePickerOptions = {
@@ -491,16 +482,17 @@ function AccountDetailSection() {
           });
         }
         setUploadingAvatar(true);
-        const uploadedUrl = await uploadMyAvatar(
+        const uploaded = await uploadMyAvatar(
           dataUrl,
           asset.fileName || 'avatar.jpg',
           mimeType,
         );
-        setPhotoURL(uploadedUrl);
         await updateMyProfile({
           displayName: displayName.trim() || user?.displayName,
-          photoURL: uploadedUrl,
+          photoURL: uploaded.url,
+          photoUploadToken: uploaded.uploadToken,
         });
+        setPhotoURL(uploaded.url);
         await refreshUser();
         Alert.alert('Thành công', 'Đã cập nhật ảnh đại diện mới.');
       } catch (err) {

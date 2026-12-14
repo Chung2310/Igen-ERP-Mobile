@@ -76,6 +76,7 @@ export async function signOutFromErp() {
 export async function updateMyProfile(payload: {
   displayName?: string;
   photoURL?: string;
+  photoUploadToken?: string;
 }): Promise<ErpUser> {
   const result = await apiRequest<{ user?: ErpUser; data?: ErpUser }>('/auth/profile', {
     method: 'PATCH',
@@ -88,20 +89,20 @@ export async function uploadMyAvatar(
   dataUrl: string,
   fileName = 'avatar.jpg',
   mimeType = 'image/jpeg',
-): Promise<string> {
-  const res = await apiRequest<{ url?: string; data?: { url?: string } }>('/media/upload', {
+): Promise<{ url: string; uploadToken: string }> {
+  const res = await apiRequest<{ url?: string; uploadToken?: string; data?: { url?: string; uploadToken?: string } }>('/media/upload', {
     method: 'POST',
     body: {
       file: dataUrl,
-      folder: 'igen_erp/avatars',
-      sourceType: 'user.avatar',
+      sourceType: 'settings.profile',
       fileName,
       mimeType,
     },
   });
   const url = res?.url || res?.data?.url;
-  if (!url) throw new Error('Máy chủ không trả về đường dẫn ảnh đại diện.');
-  return url;
+  const uploadToken = res?.uploadToken || res?.data?.uploadToken;
+  if (!url || !uploadToken) throw new Error('Máy chủ không trả về đường dẫn hoặc token ảnh đại diện.');
+  return { url, uploadToken };
 }
 
 export async function changeMyPassword(password: string): Promise<void> {

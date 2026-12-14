@@ -97,9 +97,9 @@ export function DateTimeField({
         style={[styles.trigger, disabled && styles.disabled]}
       >
         {mode === 'date' ? (
-          <CalendarDays size={15} color={value ? colors.primary : colors.muted} />
+          <CalendarDays size={18} color={value ? colors.primary : colors.muted} />
         ) : (
-          <Clock3 size={15} color={value ? colors.primary : colors.muted} />
+          <Clock3 size={18} color={value ? colors.primary : colors.muted} />
         )}
         <Text numberOfLines={1} style={[styles.valueText, !value && styles.placeholderText]}>
           {displayText}
@@ -113,7 +113,7 @@ export function DateTimeField({
             }}
             accessibilityLabel="Xóa giá trị"
           >
-            <X size={14} color={colors.muted} />
+            <X size={16} color={colors.muted} />
           </Pressable>
         )}
       </Pressable>
@@ -152,21 +152,21 @@ export function DateTimeField({
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, marginBottom: 9 },
-  label: { color: colors.ink, fontSize: 9, fontWeight: '700', marginBottom: 5 },
+  label: { color: '#6B7280', fontSize: 12.5, fontWeight: '500', marginBottom: 6 },
   trigger: {
-    minHeight: 41,
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    gap: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: 12,
     backgroundColor: colors.white,
   },
-  valueText: { flex: 1, color: colors.ink, fontSize: 10, fontWeight: '600' },
-  placeholderText: { color: colors.muted, fontWeight: '500' },
+  valueText: { flex: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
+  placeholderText: { color: '#9CA3AF', fontWeight: '400' },
   disabled: { opacity: 0.55 },
   iosPickerBox: {
     marginTop: 6,
@@ -189,13 +189,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#EEF1F6',
   },
-  iosCancelText: { color: colors.ink, fontSize: 10, fontWeight: '700' },
+  iosCancelText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   iosDoneBtn: {
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 10,
     backgroundColor: colors.primary,
   },
-  iosDoneText: { color: colors.white, fontSize: 10, fontWeight: '700' },
+  iosDoneText: { color: colors.white, fontSize: 14, fontWeight: '700' },
 });
 

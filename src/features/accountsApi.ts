@@ -6,18 +6,8 @@ export type ManagedAccount = {
   uid?: string;
   displayName: string;
   email: string;
-  phone?: string;
-  department?: string;
   role: string;
-  companyCode?: string;
-  companyName?: string;
-  branchId?: string;
-  branchName?: string;
   photoURL?: string;
-  enabledModules?: string[];
-  permissions?: string[];
-  isActive?: boolean;
-  status?: string;
   createdAt?: string;
 };
 
@@ -38,11 +28,19 @@ function accountList(response: AccountEnvelope | ManagedAccount[]): ManagedAccou
 }
 
 function normalize(rows: ManagedAccount[]) {
-  return rows.map((account) => ({
-    ...account,
-    id: account._id || account.uid || account.id,
-    uid: account.uid || account._id || account.id,
-  }));
+  return rows.map((account) => {
+    const id = account._id || account.uid || account.id;
+    return {
+      _id: account._id,
+      id,
+      uid: id,
+      displayName: account.displayName,
+      email: account.email,
+      role: account.role,
+      photoURL: account.photoURL,
+      createdAt: account.createdAt,
+    };
+  });
 }
 
 export async function listManagedAccounts(companyCode?: string, branchId?: string) {
@@ -58,44 +56,31 @@ export async function listManagedAccounts(companyCode?: string, branchId?: strin
   return accountList(response);
 }
 
-export type CreateManagedAccount = Pick<ManagedAccount, 'displayName' | 'email' | 'role'> & {
-  password: string;
-  companyCode: string;
-  companyName?: string;
-  branchId?: string;
-  phone?: string;
-  department?: string;
-  enabledModules?: string[];
-  permissions?: string[];
-};
-
-export async function createManagedAccount(payload: CreateManagedAccount) {
-  const response = await apiRequest<{ data?: { _id?: string; id?: string }; user?: ManagedAccount }>(
-    '/auth/register-user',
-    {
-      method: 'POST',
-      body: payload,
-      headers: payload.branchId ? { 'x-branch-id': payload.branchId } : undefined,
-    },
-  );
-  return response.user ?? response.data;
-}
-
-export type UpdateManagedAccount = Pick<ManagedAccount, 'displayName' | 'role'> & {
-  phone: string;
-  department: string;
-  enabledModules?: string[];
-  permissions?: string[];
-};
-
-export async function updateManagedAccount(id: string, payload: UpdateManagedAccount, branchId?: string) {
+export async function updateManagedAccountRole(id: string, role: string, branchId?: string) {
   await apiRequest(`/auth/users/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    body: payload,
+    body: { role },
     headers: branchId ? { 'x-branch-id': branchId } : undefined,
   });
 }
 
-export async function deleteManagedAccount(id: string) {
-  await apiRequest(`/auth/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export type AssignableRole = {
+  _id?: string;
+  companyCode?: string;
+  role: string;
+  level: number;
+  displayName?: string;
+};
+
+export async function listAssignableRoles(companyCode?: string): Promise<AssignableRole[]> {
+  const query = companyCode ? `?companyCode=${encodeURIComponent(companyCode)}` : '';
+  const response = await apiRequest<{ data?: AssignableRole[] } | AssignableRole[]>(`/role-permissions${query}`);
+  const roles = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
+  return roles.map((role) => ({
+    _id: role._id,
+    companyCode: role.companyCode,
+    role: role.role,
+    level: role.level,
+    displayName: role.displayName,
+  }));
 }
