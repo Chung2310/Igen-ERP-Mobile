@@ -15,6 +15,7 @@ import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
 import {
   HrFormCustomRow,
+  HrFormDateRow,
   HrFormInputRow,
   HrFormSectionTitle,
   HrFormSelectRow,
@@ -24,16 +25,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import { Stack } from 'expo-router';
-import { ActivityIndicator, Alert, Animated, Linking, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, BackHandler, Linking, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
 import QRCode from 'react-native-qrcode-svg';
-import { Bell, Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, MoreHorizontal, Pencil, QrCode, RefreshCw, Search, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react-native';
+import { Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, Pencil, QrCode, RefreshCw, Search, Trash2, UserPlus, Users, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { getErpWebUrl } from '@/core/network/erpWebLinks';
 import { colors } from '@/theme/colors';
-import { DateTimeField } from '@/features/quotation/DateTimeField';
 import { createLaborReferral, listLaborCommissionPolicies, listLaborPartners, listLaborReferralsForWorker, updateLaborReferralStatus, type LaborCommissionPolicy, type LaborPartner, type LaborReferral } from '@/features/laborPartnersApi';
 import { fetchCompanyBranches, type ErpBranch } from '@/features/overview/overviewApi';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
@@ -132,6 +132,56 @@ function WorkerTabIcon({ id, size = 24 }: { id: Tab; size?: number }) {
   );
 }
 
+function CsvFileIcon({ size = 17, color = colors.ink }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M14 2.5H6.8A1.8 1.8 0 0 0 5 4.3v15.4a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8V7.5L14 2.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M14 2.5v5h5"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Rect
+        x="8"
+        y="11"
+        width="8"
+        height="6.8"
+        rx="1"
+        stroke={color}
+        strokeWidth={1.35}
+      />
+      <Path
+        d="M8 14.4h8M12 11v6.8"
+        stroke={color}
+        strokeWidth={1.35}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+function FilterSlidersIcon({ size = 17, color = colors.ink }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M4.5 4.5H19.5A1 1 0 0 1 20.28 6.12L14.35 13.54A1.5 1.5 0 0 0 14 14.48V18.4A1 1 0 0 1 13.45 19.3L11.15 20.45A0.8 0.8 0 0 1 10 19.73V14.48A1.5 1.5 0 0 0 9.65 13.54L3.72 6.12A1 1 0 0 1 4.5 4.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 const workerSections: ReadonlyArray<ModuleSectionItem<Tab>> = [
   {
     key: 'projects',
@@ -177,7 +227,7 @@ const workerStatusColor = (value: string) => ({ active: '#2463EB', placed: '#059
 const laborTypeLabel = (value?: string) => ({ official: 'Chính thức', seasonal: 'Thời vụ', foreign: 'Người nước ngoài' } as Record<string, string>)[value || ''] || 'Chưa phân loại';
 const contractStatusLabel = (value: LaborContractStatus) => ({ draft: 'Nháp', active: 'Đang hiệu lực', renewed: 'Đã gia hạn', expired: 'Hết hạn', terminated: 'Đã chấm dứt' } as const)[value];
 const contractStatusColor = (value: LaborContractStatus) => ({ draft: '#64748B', active: '#059669', renewed: '#2463EB', expired: '#D97706', terminated: '#DC2626' } as const)[value] || '#64748B';
-const projectStatusColor = (value: string) => ({ planned: '#D97706', active: '#059669', completed: '#64748B' } as Record<string, string>)[value] || '#64748B';
+const projectStatusColor = (value: string) => ({ planned: '#D97706', active: '#2463EB', completed: '#059669' } as Record<string, string>)[value] || '#64748B';
 function getInitials(name?: string): string {
   const parts = String(name ?? '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';
@@ -258,7 +308,25 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   const [registrationFrom, setRegistrationFrom] = useState(''); const [registrationTo, setRegistrationTo] = useState('');
   const [workerFiltersOpen, setWorkerFiltersOpen] = useState(false);
   const [workerToolsSheetOpen, setWorkerToolsSheetOpen] = useState(false);
+  const [contractToolsSheetOpen, setContractToolsSheetOpen] = useState(false);
   const [workerSelectionMode, setWorkerSelectionMode] = useState(false);
+
+  useEffect(() => {
+    if (tab !== 'workers' && workerSelectionMode) {
+      setWorkerSelectionMode(false);
+      setSelectedWorkerIds([]);
+    }
+  }, [tab, workerSelectionMode]);
+
+  useEffect(() => {
+    if (!workerSelectionMode) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setWorkerSelectionMode(false);
+      setSelectedWorkerIds([]);
+      return true;
+    });
+    return () => sub.remove();
+  }, [workerSelectionMode]);
   const [workerModal, setWorkerModal] = useState(false); const [editingWorker, setEditingWorker] = useState<Worker | null>(null); const [workerForm, setWorkerForm] = useState<WorkerInput>(blankWorker()); const [workerDetail, setWorkerDetail] = useState<Worker | null>(null);
   const [laborPartners, setLaborPartners] = useState<LaborPartner[]>([]); const [laborPartnerPolicies, setLaborPartnerPolicies] = useState<LaborCommissionPolicy[]>([]); const [laborPartnersLoading, setLaborPartnersLoading] = useState(false); const [laborPartnerLoadError, setLaborPartnerLoadError] = useState(''); const [workerPartnerId, setWorkerPartnerId] = useState(''); const [laborPartnerPickerOpen, setLaborPartnerPickerOpen] = useState(false); const [laborPartnerSearch, setLaborPartnerSearch] = useState(''); const [workerFormError, setWorkerFormError] = useState('');
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]); const [importProjectId, setImportProjectId] = useState(''); const [importPreview, setImportPreview] = useState<Array<{ row: number; worker: { fullName: string; phone: string; partnerCode?: string; email?: string; idCard?: string; birthday?: string; address?: string; note?: string; registrationDate?: string; laborType?: WorkerLaborType; commissionScheme?: 'official_monthly' | 'seasonal_hourly'; nationality?: string; workPermitNumber?: string; workPermitExpiry?: string }; error?: string }> | null>(null);
@@ -308,9 +376,14 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   const loadProjects = useCallback(async () => { if (!scope) return; setProjects(await listWorkerProjects(scope, { page: 1, limit: 100 })); }, [scope]);
   const loadContracts = useCallback(async () => {
     if (!scope) return;
-    const [list, alerts] = await Promise.all([listLaborContracts(scope, { page: 1, limit: 100, search: contractSearch || undefined, status: contractStatus === 'all' ? undefined : contractStatus, alert: contractAlertOnly ? 'any' : undefined, clientName: contractClient === 'all' ? undefined : contractClient }), getLaborContractAlerts(scope)]);
-    setContracts(list.data || []); setContractClients(list.clients || []); setContractAlerts(alerts ? { expiringCount: alerts.expiringCount, expiredCount: alerts.expiredCount } : null);
-  }, [contractAlertOnly, contractClient, contractSearch, contractStatus, scope]);
+    const [list, alerts] = await Promise.all([listLaborContracts(scope, { page: 1, limit: 100, search: contractSearch || undefined, status: contractStatus === 'all' ? undefined : contractStatus, alert: contractAlertOnly ? 'any' : undefined }), getLaborContractAlerts(scope)]);
+    const rows = list.data || [];
+    const apiClients = (list.clients || []).map((c) => c.trim()).filter(Boolean);
+    const derivedClients = rows.map((c) => c.clientName?.trim()).filter((v): v is string => Boolean(v));
+    setContracts(rows);
+    setContractClients((prev) => Array.from(new Set([...(apiClients.length ? apiClients : prev), ...derivedClients])).sort((a, b) => a.localeCompare(b, 'vi')));
+    setContractAlerts(alerts ? { expiringCount: alerts.expiringCount, expiredCount: alerts.expiredCount } : null);
+  }, [contractAlertOnly, contractSearch, contractStatus, scope]);
   const loadNotifications = useCallback(async () => setNotifications(await listWorkerNotifications(scope)), [scope]);
   const loadActive = useCallback(async (showSpinner = true) => {
     if (!canRead) { setLoading(false); setRefreshing(false); return; }
@@ -723,7 +796,13 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       },
     });
   }
-  async function exportContracts() { await saveAndShareExport(new TextEncoder().encode(csv([['Mã hợp đồng', 'Người lao động', 'Khách hàng/đơn vị', 'Ngày bắt đầu', 'Ngày kết thúc', 'Trạng thái', 'Ghi chú'], ...contracts.map((contract) => [contract.code, workers.find((worker) => worker._id === contract.workerId)?.fullName || contract.workerId, contract.clientName, contract.startDate, contract.endDate, contractStatusLabel(contract.status), contract.note])])), 'hop-dong-lao-dong.csv', 'text/csv;charset=utf-8'); }
+  const visibleContracts = useMemo(() => (
+    contractClient === 'all'
+      ? contracts
+      : contracts.filter((c) => (c.clientName || '').trim() === contractClient)
+  ), [contractClient, contracts]);
+
+  async function exportContracts() { await saveAndShareExport(new TextEncoder().encode(csv([['Mã hợp đồng', 'Người lao động', 'Khách hàng/đơn vị', 'Ngày bắt đầu', 'Ngày kết thúc', 'Trạng thái', 'Ghi chú'], ...visibleContracts.map((contract) => [contract.code, workers.find((worker) => worker._id === contract.workerId)?.fullName || contract.workerId, contract.clientName, contract.startDate, contract.endDate, contractStatusLabel(contract.status), contract.note])])), 'hop-dong-lao-dong.csv', 'text/csv;charset=utf-8'); }
   async function sendNotification() {
     if (!notificationTitle.trim() || !notificationContent.trim()) {
       setNotificationError('Nhập tiêu đề và nội dung thông báo.');
@@ -762,9 +841,9 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
 
   const contractFilterSummary = useMemo(() => {
     const parts: string[] = [];
-    if (contractAlertOnly) parts.push('Cần chú ý');
     if (contractClient !== 'all') parts.push(contractClient);
-    return parts.length ? parts.join(' · ') : 'Tất cả khách hàng & cảnh báo';
+    if (contractAlertOnly) parts.push('Cần chú ý');
+    return parts.length ? parts.join(' · ') : 'Bộ lọc hợp đồng';
   }, [contractAlertOnly, contractClient]);
 
   const workerCounts = useMemo(() => {
@@ -856,13 +935,12 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       >
         <View style={styles.topInlineBar}>
           <Pressable accessibilityRole="button" onPress={() => setWorkerFiltersOpen(true)} style={({ pressed }) => [styles.topTriggerBtn, pressed && { opacity: 0.65 }]}>
-            <SlidersHorizontal size={16} strokeWidth={1.6} color={colors.ink} />
+            <FilterSlidersIcon size={17} color={colors.ink} />
             <Text numberOfLines={1} style={styles.topTriggerText}>{workerFilterSummary}</Text>
             <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setWorkerToolsSheetOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionBtn, pressed && { opacity: 0.65 }]}>
-            <MoreHorizontal size={17} strokeWidth={1.7} color={colors.ink} />
-            <Text style={styles.topActionText}>CSV</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="CSV" onPress={() => setWorkerToolsSheetOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionBtn, pressed && { opacity: 0.65 }]}>
+            <CsvFileIcon size={19} color={colors.ink} />
           </Pressable>
         </View>
 
@@ -874,22 +952,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           </View>
         </View>
 
-        {workerSelectionMode && canManage ? (
-          <View style={styles.selectionBar}>
-            <Text style={styles.selectionBarText}>Đã chọn {selectedWorkerIds.length} hồ sơ</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              {selectedWorkerIds.length > 0 ? (
-                <Pressable onPress={() => void deleteSelectedWorkers()} hitSlop={6}>
-                  <Text style={styles.selectionDeleteText}>Xóa ({selectedWorkerIds.length})</Text>
-                </Pressable>
-              ) : null}
-              <Pressable onPress={() => { setWorkerSelectionMode(false); setSelectedWorkerIds([]); }} hitSlop={6}>
-                <Text style={styles.selectionCancelText}>Xong</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-
         <CenteringChipBar
           items={[
             { key: 'all', label: `Tất cả (${workerCounts.all})` },
@@ -899,8 +961,43 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           ]}
           activeKey={statusFilter}
           onSelect={setStatusFilter}
-          style={{ marginHorizontal: -14, marginBottom: 8 }}
+          style={{ marginHorizontal: -14, marginBottom: workerSelectionMode && canManage ? 0 : 8 }}
         />
+
+        {workerSelectionMode && canManage ? (() => {
+          const allVisibleSelected = visibleWorkers.length > 0 && visibleWorkers.every((w) => selectedWorkerIds.includes(w._id));
+          return (
+            <View style={styles.selectionBar}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: allVisibleSelected }}
+                disabled={visibleWorkers.length === 0}
+                onPress={() => {
+                  if (allVisibleSelected) {
+                    setSelectedWorkerIds((current) => current.filter((id) => !visibleWorkers.some((w) => w._id === id)));
+                  } else {
+                    setSelectedWorkerIds((current) => Array.from(new Set([...current, ...visibleWorkers.map((w) => w._id)])));
+                  }
+                }}
+                hitSlop={6}
+                style={({ pressed }) => [styles.selectionSelectAllBtn, pressed && { opacity: 0.7 }]}
+              >
+                <View style={[styles.checkbox, allVisibleSelected && styles.checkboxSelected]}>
+                  {allVisibleSelected ? <Check size={13} color={colors.white} /> : null}
+                </View>
+                <Text style={styles.selectionBarText}>
+                  {allVisibleSelected ? 'Bỏ chọn hết' : 'Chọn hết'}
+                  {selectedWorkerIds.length > 0 ? ` (${selectedWorkerIds.length})` : ''}
+                </Text>
+              </Pressable>
+              {selectedWorkerIds.length > 0 ? (
+                <Pressable onPress={() => void deleteSelectedWorkers()} hitSlop={6}>
+                  <Text style={styles.selectionDeleteText}>Xóa ({selectedWorkerIds.length})</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })() : null}
 
         <AnimatedFilterContent transitionKey={`${statusFilter}:${laborTypeFilter}:${workerProjectFilter}`}>
           {loading ? <Loading /> : visibleWorkers.length > 0 ? (
@@ -943,7 +1040,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                         {worker.email ? ` · ${worker.email}` : worker.idCard ? ` · ${worker.idCard}` : ''}
                       </Text>
                       <View style={styles.statusInline}>
-                        <View style={[styles.statusDot, { backgroundColor: stColor }]} />
                         <Text style={[styles.statusInlineText, { color: stColor }]}>{workerStatusLabel(worker.status)}</Text>
                         {worker.partnerName || worker.partnerCode ? (
                           <Text numberOfLines={1} style={styles.subMeta}> · ĐT: {worker.partnerName || worker.partnerCode}</Text>
@@ -1009,10 +1105,9 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                           {project.location}
                         </Text>
                       ) : null}
-                      <View style={styles.statusInline}>
-                        <View style={[styles.statusDot, { backgroundColor: stColor }]} />
-                        <Text style={[styles.statusInlineText, { color: stColor }]}>{projectStatusLabel(project.status)}</Text>
-                      </View>
+                      <Text style={[styles.projectStatusText, { color: stColor }]}>
+                        {projectStatusLabel(project.status)}
+                      </Text>
                     </View>
                   </Pressable>
                 );
@@ -1031,13 +1126,12 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       >
         <View style={styles.topInlineBar}>
           <Pressable accessibilityRole="button" onPress={() => setContractFiltersOpen(true)} style={({ pressed }) => [styles.topTriggerBtn, pressed && { opacity: 0.65 }]}>
-            <SlidersHorizontal size={16} strokeWidth={1.6} color={colors.ink} />
+            <FilterSlidersIcon size={17} color={colors.ink} />
             <Text numberOfLines={1} style={styles.topTriggerText}>{contractFilterSummary}</Text>
             <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void exportContracts()} hitSlop={8} style={({ pressed }) => [styles.topActionBtn, pressed && { opacity: 0.65 }]}>
-            <Download size={15} strokeWidth={1.7} color={colors.ink} />
-            <Text style={styles.topActionText}>Xuất CSV</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="CSV" onPress={() => setContractToolsSheetOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionBtn, pressed && { opacity: 0.65 }]}>
+            <CsvFileIcon size={17} color={colors.ink} />
           </Pressable>
         </View>
 
@@ -1080,9 +1174,9 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         />
 
         <AnimatedFilterContent transitionKey={`${contractStatus}:${contractAlertOnly}:${contractClient}`}>
-          {loading ? <Loading /> : contracts.length > 0 ? (
+          {loading ? <Loading /> : visibleContracts.length > 0 ? (
             <View style={styles.listFlat}>
-              {contracts.map((contract) => {
+              {visibleContracts.map((contract) => {
                 const workerName = workers.find((worker) => worker._id === contract.workerId)?.fullName || contract.workerId;
                 const stColor = contractStatusColor(contract.status);
                 return (
@@ -1101,7 +1195,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                         {formatShortDateRange(contract.startDate, contract.endDate)}
                       </Text>
                       <View style={styles.statusInline}>
-                        <View style={[styles.statusDot, { backgroundColor: stColor }]} />
                         <Text style={[styles.statusInlineText, { color: stColor }]}>{contractStatusLabel(contract.status)}</Text>
                         {contract.alertLevel === 'expiring' ? (
                           <Text style={[styles.statusInlineText, { color: '#D97706' }]}> · Sắp hết hạn</Text>
@@ -1129,9 +1222,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           <View style={styles.listFlat}>
             {notifications.map((item, index) => (
               <View key={item._id || `${item.title}-${index}`} style={styles.cleanRow}>
-                <View style={[styles.avatarCircle, { backgroundColor: '#FFF4E5' }]}>
-                  <Bell size={16} strokeWidth={1.7} color="#EA580C" />
-                </View>
                 <View style={styles.cleanRowBody}>
                   <Text style={styles.rowTitle}>{item.title || item.subject || 'Thông báo'}</Text>
                   <Text style={styles.subMeta}>{formatNotificationDate(item.sentAt || item.createdAt) || 'Chưa ghi nhận thời gian'}</Text>
@@ -1204,6 +1294,22 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       </Pressable>
     </Modal>
 
+    {/* Contract CSV bottom sheet */}
+    <Modal visible={contractToolsSheetOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setContractToolsSheetOpen(false)}>
+      <Pressable style={styles.sheetBackdrop} onPress={() => setContractToolsSheetOpen(false)}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
+          <View style={styles.sheetHandle} />
+          <Pressable
+            onPress={() => { setContractToolsSheetOpen(false); void exportContracts(); }}
+            style={styles.toolSheetRow}
+          >
+            <Download size={17} strokeWidth={1.7} color={colors.primary} />
+            <Text style={styles.toolSheetRowText}>Xuất danh sách hợp đồng CSV</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+
     <Modal visible={branchPickerOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setBranchPickerOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setBranchPickerOpen(false)}>
         <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
@@ -1255,61 +1361,164 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
 
     <Modal visible={contractFiltersOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setContractFiltersOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setContractFiltersOpen(false)}>
-        <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
+        <Pressable style={[styles.filterSheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+          <View style={styles.filterSheetHeader}>
+            <Pressable
+              disabled={!contractAlertOnly && contractClient === 'all'}
+              onPress={() => { setContractAlertOnly(false); setContractClient('all'); }}
+              hitSlop={8}
+              style={styles.filterHeaderSide}
+            >
+              <Text
+                style={[
+                  styles.filterHeaderReset,
+                  (!contractAlertOnly && contractClient === 'all') && styles.filterHeaderResetMuted,
+                ]}
+              >
+                Đặt lại
+              </Text>
+            </Pressable>
+            <Text style={styles.filterSheetTitle}>Bộ lọc hợp đồng</Text>
+            <Pressable
+              onPress={() => setContractFiltersOpen(false)}
+              hitSlop={8}
+              style={[styles.filterHeaderSide, { alignItems: 'flex-end' }]}
+            >
+              <Text style={styles.filterHeaderDone}>Xong</Text>
+            </Pressable>
+          </View>
+          <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.filterSheetBody} showsVerticalScrollIndicator={false}>
+            <View style={styles.filterBlock}>
+              <Text style={styles.filterFieldLabel}>Khách hàng / Đơn vị sử dụng</Text>
+              <View style={{ marginHorizontal: -14 }}>
+                {['all', ...contractClients].map((client) => {
+                  const selected = contractClient === client;
+                  return (
+                    <Pressable
+                      key={client}
+                      onPress={() => setContractClient(client)}
+                      style={({ pressed }) => [
+                        styles.filterSheetRow,
+                        selected && styles.sheetRowActive,
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.filterSheetRowText, selected && styles.filterSheetRowTextActive]}
+                      >
+                        {client === 'all' ? 'Tất cả khách hàng' : client}
+                      </Text>
+                      {selected ? <Check size={16} strokeWidth={2.2} color={colors.primary} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
             <HrFormSwitchRow
               label="Chỉ hiển thị hợp đồng cần chú ý"
               subtitle="Sắp hết hạn hoặc đã hết hạn"
               value={contractAlertOnly}
               onValueChange={setContractAlertOnly}
-              last={contractClients.length === 0}
+              last
             />
-            {contractClients.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.section}>Khách hàng / Đơn vị sử dụng</Text>
-                <View style={styles.chips}>
-                  <Chip label="Mọi khách hàng" selected={contractClient === 'all'} onPress={() => setContractClient('all')} />
-                  {contractClients.map((client) => <Chip key={client} label={client} selected={contractClient === client} onPress={() => setContractClient(client)} />)}
-                </View>
-              </View>
-            )}
           </ScrollView>
-          <View style={[styles.toolbar, { marginTop: 10 }]}>
-            <Action label="Xóa bộ lọc" onPress={() => { setContractAlertOnly(false); setContractClient('all'); }} />
-            <View style={{ flex: 1 }} />
-            <Action label="Xong" onPress={() => setContractFiltersOpen(false)} primary />
-          </View>
         </Pressable>
       </Pressable>
     </Modal>
 
     <Modal visible={workerFiltersOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setWorkerFiltersOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setWorkerFiltersOpen(false)}>
-        <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
+        <Pressable style={[styles.filterSheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.section}>Loại lao động</Text>
-            <View style={styles.chips}>
-              {(['all', 'official', 'seasonal', 'foreign'] as const).map((value) => (
-                <Chip key={value} label={value === 'all' ? 'Mọi loại' : laborTypeLabel(value)} selected={laborTypeFilter === value} onPress={() => setLaborTypeFilter(value)} />
-              ))}
-            </View>
-            <Text style={styles.section}>Dự án</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chips}>
-              <Chip label="Mọi dự án" selected={workerProjectFilter === 'all'} onPress={() => setWorkerProjectFilter('all')} />
-              {projects.map((project) => <Chip key={project._id} label={project.name} selected={workerProjectFilter === project._id} onPress={() => setWorkerProjectFilter(project._id)} />)}
-            </ScrollView>
-            <View style={styles.row}>
-              <DateTimeField label="Tiếp nhận từ" mode="date" value={registrationFrom} onChange={setRegistrationFrom} allowClear />
-              <DateTimeField label="Đến ngày" mode="date" value={registrationTo} onChange={setRegistrationTo} allowClear />
-            </View>
-          </ScrollView>
-          <View style={[styles.toolbar, { marginTop: 10 }]}>
-            <Action label="Xóa bộ lọc" onPress={() => { setLaborTypeFilter('all'); setWorkerProjectFilter('all'); setRegistrationFrom(''); setRegistrationTo(''); }} />
-            <View style={{ flex: 1 }} />
-            <Action label="Xong" onPress={() => setWorkerFiltersOpen(false)} primary />
+          <View style={styles.filterSheetHeader}>
+            <Pressable
+              disabled={laborTypeFilter === 'all' && workerProjectFilter === 'all' && !registrationFrom && !registrationTo}
+              onPress={() => { setLaborTypeFilter('all'); setWorkerProjectFilter('all'); setRegistrationFrom(''); setRegistrationTo(''); }}
+              hitSlop={8}
+              style={styles.filterHeaderSide}
+            >
+              <Text
+                style={[
+                  styles.filterHeaderReset,
+                  (laborTypeFilter === 'all' && workerProjectFilter === 'all' && !registrationFrom && !registrationTo) && styles.filterHeaderResetMuted,
+                ]}
+              >
+                Đặt lại
+              </Text>
+            </Pressable>
+            <Text style={styles.filterSheetTitle}>Bộ lọc nâng cao</Text>
+            <Pressable
+              onPress={() => setWorkerFiltersOpen(false)}
+              hitSlop={8}
+              style={[styles.filterHeaderSide, { alignItems: 'flex-end' }]}
+            >
+              <Text style={styles.filterHeaderDone}>Xong</Text>
+            </Pressable>
           </View>
+          <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={styles.filterSheetBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View style={styles.filterBlock}>
+              <Text style={styles.filterFieldLabel}>Loại lao động</Text>
+              <View style={styles.filterGrid}>
+                {(['all', 'official', 'seasonal', 'foreign'] as const).map((value) => {
+                  const selected = laborTypeFilter === value;
+                  return (
+                    <Pressable
+                      key={value}
+                      onPress={() => setLaborTypeFilter(value)}
+                      style={({ pressed }) => [
+                        styles.filterTile,
+                        selected && styles.filterTileActive,
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.filterTileText, selected && styles.filterTileTextActive]}
+                      >
+                        {value === 'all' ? 'Mọi loại' : laborTypeLabel(value)}
+                      </Text>
+                      {selected ? <Check size={14} strokeWidth={2.2} color={colors.primary} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <HrFormSelectRow
+              label="Dự án"
+              sheetTitle="Chọn dự án"
+              value={workerProjectFilter}
+              options={[
+                { value: 'all', label: 'Mọi dự án' },
+                ...projects.map((project) => ({
+                  value: project._id,
+                  label: project.name,
+                  subtitle: project.code || undefined,
+                })),
+              ]}
+              onSelect={setWorkerProjectFilter}
+            />
+
+            <HrFormDateRow
+              label="Tiếp nhận từ"
+              mode="date"
+              value={registrationFrom}
+              onChange={setRegistrationFrom}
+              allowClear
+              placeholder="Chọn ngày bắt đầu"
+            />
+            <HrFormDateRow
+              label="Đến ngày"
+              mode="date"
+              value={registrationTo}
+              onChange={setRegistrationTo}
+              allowClear
+              placeholder="Chọn ngày kết thúc"
+              last
+            />
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -1330,9 +1539,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         <HrFormInputRow label="Số điện thoại *" value={workerForm.phone || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, phone: value }))} placeholder="Nhập số điện thoại" keyboardType="phone-pad" />
         <HrFormInputRow label="Email" value={workerForm.email || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, email: value }))} placeholder="example@domain.com" keyboardType="email-address" />
         <HrFormInputRow label="CCCD / CMND" value={workerForm.idCard || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, idCard: value }))} placeholder="Số giấy tờ tùy thân" />
-        <HrFormCustomRow label="Ngày sinh">
-          <DateTimeField mode="date" value={workerForm.birthday || ''} onChange={(value) => setWorkerForm((current) => ({ ...current, birthday: value }))} allowClear />
-        </HrFormCustomRow>
+        <HrFormDateRow label="Ngày sinh" mode="date" value={workerForm.birthday || ''} onChange={(value) => setWorkerForm((current) => ({ ...current, birthday: value }))} allowClear placeholder="Chọn ngày sinh" />
         <HrFormInputRow label="Địa chỉ" value={workerForm.address || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, address: value }))} placeholder="Địa chỉ thường trú / hiện tại" last />
 
         <HrFormSectionTitle title="Phân loại & Tiếp nhận" style={{ marginTop: 18 }} />
@@ -1356,9 +1563,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           ]}
           onSelect={(value) => setWorkerForm((current) => ({ ...current, status: value as WorkerInput['status'] }))}
         />
-        <HrFormCustomRow label="Ngày tiếp nhận">
-          <DateTimeField mode="date" value={workerForm.registrationDate || ''} onChange={(value) => setWorkerForm((current) => ({ ...current, registrationDate: value }))} />
-        </HrFormCustomRow>
+        <HrFormDateRow label="Ngày tiếp nhận" mode="date" value={workerForm.registrationDate || ''} onChange={(value) => setWorkerForm((current) => ({ ...current, registrationDate: value }))} placeholder="Chọn ngày tiếp nhận" />
         <Pressable
           disabled={laborPartnersLoading || activeLaborPartners.length === 0}
           onPress={() => { setLaborPartnerSearch(''); setLaborPartnerPickerOpen(true); }}
@@ -1377,9 +1582,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         <HrFormSectionTitle title="Giấy phép & Ghi chú" style={{ marginTop: 18 }} />
         <HrFormInputRow label="Quốc tịch" value={workerForm.nationality || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, nationality: value }))} placeholder="VD: Việt Nam" />
         <HrFormInputRow label="Số giấy phép lao động / Visa" value={workerForm.workPermitNumber || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, workPermitNumber: value }))} placeholder="Nhập số giấy phép (nếu có)" />
-        <HrFormCustomRow label="Hạn giấy phép">
-          <DateTimeField mode="date" value={workerForm.workPermitExpiry || ''} onChange={(value) => setWorkerForm((current) => ({ ...current, workPermitExpiry: value }))} allowClear />
-        </HrFormCustomRow>
+        <HrFormDateRow label="Hạn giấy phép" mode="date" value={workerForm.workPermitExpiry || ''} onChange={(value) => setWorkerForm((current) => ({ ...current, workPermitExpiry: value }))} allowClear placeholder="Chọn ngày hết hạn" />
         <HrFormInputRow label="Ghi chú" value={workerForm.note || ''} onChangeText={(value) => setWorkerForm((current) => ({ ...current, note: value }))} placeholder="Ghi chú thêm..." multiline last />
         {workerFormError ? <PopupError error={workerFormError} /> : null}
       </View>
@@ -1452,7 +1655,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={styles.detailHeroTitle}>{workerDetail.fullName}</Text>
               <View style={styles.statusInline}>
-                <View style={[styles.statusDot, { backgroundColor: workerStatusColor(workerDetail.status) }]} />
                 <Text style={[styles.statusInlineText, { color: workerStatusColor(workerDetail.status) }]}>{workerStatusLabel(workerDetail.status)}</Text>
                 <Text style={styles.subMeta}> · {laborTypeLabel(workerDetail.laborType)}</Text>
               </View>
@@ -1548,18 +1750,10 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         />
 
         <HrFormSectionTitle title="Lịch làm việc & GPS" style={{ marginTop: 18 }} />
-        <HrFormCustomRow label="Thời gian triển khai">
-          <View style={[styles.row, { marginTop: 4 }]}>
-            <DateTimeField label="Từ ngày" mode="date" value={projectForm.startDate} onChange={(value) => setProjectForm((current) => ({ ...current, startDate: value }))} />
-            <DateTimeField label="Đến ngày" mode="date" value={projectForm.endDate} onChange={(value) => setProjectForm((current) => ({ ...current, endDate: value }))} />
-          </View>
-        </HrFormCustomRow>
-        <HrFormCustomRow label="Khung giờ làm việc">
-          <View style={[styles.row, { marginTop: 4 }]}>
-            <DateTimeField label="Bắt đầu" mode="time" value={projectForm.startTime} onChange={(value) => setProjectForm((current) => ({ ...current, startTime: value }))} />
-            <DateTimeField label="Kết thúc" mode="time" value={projectForm.endTime} onChange={(value) => setProjectForm((current) => ({ ...current, endTime: value }))} />
-          </View>
-        </HrFormCustomRow>
+        <HrFormDateRow label="Từ ngày" mode="date" value={projectForm.startDate} onChange={(value) => setProjectForm((current) => ({ ...current, startDate: value }))} placeholder="Chọn ngày bắt đầu" />
+        <HrFormDateRow label="Đến ngày" mode="date" value={projectForm.endDate} onChange={(value) => setProjectForm((current) => ({ ...current, endDate: value }))} placeholder="Chọn ngày kết thúc" />
+        <HrFormDateRow label="Giờ bắt đầu" mode="time" value={projectForm.startTime} onChange={(value) => setProjectForm((current) => ({ ...current, startTime: value }))} placeholder="Chọn giờ bắt đầu" />
+        <HrFormDateRow label="Giờ kết thúc" mode="time" value={projectForm.endTime} onChange={(value) => setProjectForm((current) => ({ ...current, endTime: value }))} placeholder="Chọn giờ kết thúc" />
         <HrFormCustomRow label="Ngày làm trong tuần">
           <View style={[styles.chips, { marginTop: 4 }]}>
             {['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'].map((label, day) => (
@@ -1590,46 +1784,45 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       title={projectDetail?.name || 'Chi tiết dự án'}
       onClose={() => setProjectDetail(null)}
       menuItems={
-        projectDetail && canManage
+        projectDetail
           ? [
               {
-                key: 'qr',
-                label: 'Tạo mã QR chấm công',
-                icon: <QrCode size={16} color={colors.primary} />,
-                onPress: () => void openProjectQr(projectDetail),
+                key: 'attendance',
+                label: 'Chấm công & Điểm danh QR',
+                icon: <Clock size={16} color={colors.ink} />,
+                onPress: () => void openAttendance(projectDetail),
               },
-              {
-                key: 'add-worker',
-                label: 'Thêm lao động',
-                icon: <UserPlus size={16} color={colors.ink} />,
-                onPress: () => { setProjectWorkerSelection([]); setProjectWorkerPicker(true); },
-              },
-              {
-                key: 'edit',
-                label: 'Chỉnh sửa dự án',
-                icon: <Pencil size={16} color={colors.ink} />,
-                onPress: () => openProjectEdit(projectDetail),
-              },
-              {
-                key: 'delete',
-                label: 'Xóa dự án',
-                icon: <Trash2 size={16} color="#DC2626" />,
-                destructive: true,
-                onPress: () => confirmProjectDelete(projectDetail),
-              },
+              ...(canManage
+                ? [
+                    {
+                      key: 'qr',
+                      label: 'Tạo mã QR chấm công',
+                      icon: <QrCode size={16} color={colors.primary} />,
+                      onPress: () => void openProjectQr(projectDetail),
+                    },
+                    {
+                      key: 'add-worker',
+                      label: 'Thêm lao động',
+                      icon: <UserPlus size={16} color={colors.ink} />,
+                      onPress: () => { setProjectWorkerSelection([]); setProjectWorkerPicker(true); },
+                    },
+                    {
+                      key: 'edit',
+                      label: 'Chỉnh sửa dự án',
+                      icon: <Pencil size={16} color={colors.ink} />,
+                      onPress: () => openProjectEdit(projectDetail),
+                    },
+                    {
+                      key: 'delete',
+                      label: 'Xóa dự án',
+                      icon: <Trash2 size={16} color="#DC2626" />,
+                      destructive: true,
+                      onPress: () => confirmProjectDelete(projectDetail),
+                    },
+                  ]
+                : []),
             ]
           : undefined
-      }
-      footer={
-        projectDetail ? (
-          <Pressable
-            onPress={() => void openAttendance(projectDetail)}
-            style={({ pressed }) => [styles.primaryFullBtn, pressed && { opacity: 0.85 }]}
-          >
-            <QrCode size={16} color={colors.white} />
-            <Text style={styles.primaryFullBtnText}>Chấm công & Điểm danh QR</Text>
-          </Pressable>
-        ) : undefined
       }
     >
       {projectDetail ? (
@@ -1654,8 +1847,14 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           <View style={styles.detailSectionHeader}>
             <Text style={styles.section}>Lao động trong dự án ({projectDetail.workerIds.length})</Text>
             {canManage ? (
-              <Pressable onPress={() => { setProjectWorkerSelection([]); setProjectWorkerPicker(true); }} hitSlop={8}>
-                <Text style={styles.inlineLinkText}>+ Thêm</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Thêm lao động vào dự án"
+                onPress={() => { setProjectWorkerSelection([]); setProjectWorkerPicker(true); }}
+                hitSlop={8}
+                style={({ pressed }) => [styles.detailAddIconBtn, pressed && { opacity: 0.7 }]}
+              >
+                <UserPlus size={17} strokeWidth={1.9} color={colors.primary} />
               </Pressable>
             ) : null}
           </View>
@@ -1728,9 +1927,9 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       onClose={() => void closeAttendance()}
     >
       <View style={{ gap: 12 }}>
-        <View style={styles.row}>
-          <DateTimeField label="Từ ngày" mode="date" value={attendanceFrom} onChange={setAttendanceFrom} />
-          <DateTimeField label="Đến ngày" mode="date" value={attendanceTo} onChange={setAttendanceTo} />
+        <View>
+          <HrFormDateRow label="Từ ngày" mode="date" value={attendanceFrom} onChange={setAttendanceFrom} placeholder="Chọn ngày bắt đầu" />
+          <HrFormDateRow label="Đến ngày" mode="date" value={attendanceTo} onChange={setAttendanceTo} placeholder="Chọn ngày kết thúc" last />
         </View>
         <View style={styles.cardActions}>
           <Action label="Tải chấm công" onPress={() => void loadAttendance()} />
@@ -1861,7 +2060,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Trạng thái</Text>
             <View style={styles.statusInline}>
-              <View style={[styles.statusDot, { backgroundColor: contractStatusColor(contractDetail.status) }]} />
               <Text style={[styles.statusInlineText, { color: contractStatusColor(contractDetail.status) }]}>
                 {contractStatusLabel(contractDetail.status)}
               </Text>
@@ -1908,12 +2106,8 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         />
         <HrFormInputRow label="Mã hợp đồng *" value={contractForm.code} onChangeText={(value) => setContractForm((current) => ({ ...current, code: value }))} placeholder="VD: HD-2026-001" />
         <HrFormInputRow label="Khách hàng / Đơn vị sử dụng *" value={contractForm.clientName} onChangeText={(value) => setContractForm((current) => ({ ...current, clientName: value }))} placeholder="Nhập tên đơn vị" />
-        <HrFormCustomRow label="Thời hạn hợp đồng">
-          <View style={[styles.row, { marginTop: 4 }]}>
-            <DateTimeField label="Ngày bắt đầu" mode="date" value={contractForm.startDate} onChange={(value) => setContractForm((current) => ({ ...current, startDate: value }))} />
-            <DateTimeField label="Ngày kết thúc" mode="date" value={contractForm.endDate} onChange={(value) => setContractForm((current) => ({ ...current, endDate: value }))} />
-          </View>
-        </HrFormCustomRow>
+        <HrFormDateRow label="Ngày bắt đầu" mode="date" value={contractForm.startDate} onChange={(value) => setContractForm((current) => ({ ...current, startDate: value }))} placeholder="Chọn ngày bắt đầu" />
+        <HrFormDateRow label="Ngày kết thúc" mode="date" value={contractForm.endDate} onChange={(value) => setContractForm((current) => ({ ...current, endDate: value }))} placeholder="Chọn ngày kết thúc" />
         <HrFormInputRow label="Ghi chú" value={contractForm.note || ''} onChangeText={(value) => setContractForm((current) => ({ ...current, note: value }))} placeholder="Ghi chú hợp đồng..." multiline last />
       </View>
     </FullScreenFormModal>
@@ -1937,7 +2131,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                   <Text style={styles.subMeta}>{formatViDate(item.startDate)} – {formatViDate(item.endDate)}</Text>
                   <Text style={styles.subMeta}>{item.clientName}</Text>
                   <View style={styles.statusInline}>
-                    <View style={[styles.statusDot, { backgroundColor: stColor }]} />
                     <Text style={[styles.statusInlineText, { color: stColor }]}>{contractStatusLabel(item.status)}</Text>
                   </View>
                 </View>
@@ -2002,10 +2195,10 @@ const styles = StyleSheet.create({
   alertInlineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 6, paddingHorizontal: 2, marginBottom: 4 },
   alertInlineText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
   alertInlineToggle: { color: '#64748B', fontSize: 12, fontWeight: '500' },
-  selectionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8, borderRadius: 10, backgroundColor: '#F0F6FF' },
-  selectionBarText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
-  selectionDeleteText: { color: '#DC2626', fontSize: 13, fontWeight: '600' },
-  selectionCancelText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  selectionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -14, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  selectionSelectAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  selectionBarText: { color: colors.ink, fontSize: 13.5, fontWeight: '400' },
+  selectionDeleteText: { color: '#DC2626', fontSize: 13, fontWeight: '400' },
 
   /* Clean HR hairline list rows (matches HrLeavesPanel) */
   listFlat: { marginHorizontal: -14, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
@@ -2020,12 +2213,27 @@ const styles = StyleSheet.create({
   subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
   reasonText: { color: '#475569', fontSize: 13, fontWeight: '400', lineHeight: 18 },
   statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0, marginTop: 1 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusInlineText: { fontSize: 12, fontWeight: '500' },
+  statusInlineText: { fontSize: 12, fontWeight: '400' },
+  projectStatusText: { fontSize: 12.5, fontWeight: '400', marginTop: 1 },
 
   /* Bottom sheets (matches HR sheets) */
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
   sheetModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, maxHeight: '78%' },
+  filterSheetModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, maxHeight: '82%' },
+  filterSheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  filterHeaderSide: { minWidth: 58 },
+  filterSheetTitle: { color: '#0F172A', fontSize: 16, fontWeight: '600', textAlign: 'center', flex: 1 },
+  filterHeaderReset: { color: '#DC2626', fontSize: 14.5, fontWeight: '500' },
+  filterHeaderResetMuted: { color: '#CBD5E1' },
+  filterHeaderDone: { color: colors.primary, fontSize: 14.5, fontWeight: '600' },
+  filterSheetBody: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8 },
+  filterBlock: { paddingVertical: 12, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  filterFieldLabel: { color: '#6B7280', fontSize: 12.5, fontWeight: '400' },
+  filterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filterTile: { width: '48.5%', minHeight: 42, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  filterTileActive: { backgroundColor: '#EFF6FF', borderColor: colors.primary },
+  filterTileText: { color: '#334155', fontSize: 13.5, fontWeight: '400', flexShrink: 1 },
+  filterTileTextActive: { color: colors.primary, fontWeight: '600' },
   sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
   sheetTitle: { color: '#111827', fontSize: 16, fontWeight: '600', marginBottom: 4 },
   sheetRow: { flexDirection: 'row', alignItems: 'center', padding: 11, borderRadius: 14, gap: 12, marginBottom: 6 },
@@ -2051,6 +2259,7 @@ const styles = StyleSheet.create({
   detailBlock: { gap: 6, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
   detailParagraph: { color: '#111827', fontSize: 13.5, lineHeight: 20 },
   detailSectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 6 },
+  detailAddIconBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
   inlineLinkText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   detailList: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
   detailMemberRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },

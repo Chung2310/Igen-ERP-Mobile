@@ -1,6 +1,7 @@
 import React, { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,10 +9,49 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, ChevronDown } from 'lucide-react-native';
+import { CalendarDays, Check, ChevronDown, Clock3, X } from 'lucide-react-native';
 import { AppSwitch } from '@/components/AppSwitch';
 import { colors } from '@/theme/colors';
+
+function pad2(value: number) {
+  return String(value).padStart(2, '0');
+}
+
+function parseDateValue(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((value || '').trim());
+  if (match) {
+    const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
+}
+
+function parseTimeValue(value: string) {
+  const now = new Date();
+  const match = /^(\d{1,2}):(\d{2})/.exec((value || '').trim());
+  if (match) {
+    const hours = Math.min(23, Math.max(0, Number(match[1])));
+    const minutes = Math.min(59, Math.max(0, Number(match[2])));
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0);
+  }
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 0);
+}
+
+function formatIsoDate(date: Date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function formatDisplayDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((value || '').trim());
+  if (!match) return value;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function formatTime(date: Date) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
 
 export type HrSelectOption = {
   value: string;
@@ -182,6 +222,120 @@ export function HrFormSwitchRow({
   );
 }
 
+export function HrFormDateRow({
+  label,
+  value,
+  mode = 'date',
+  onChange,
+  placeholder,
+  disabled = false,
+  allowClear = false,
+  last = false,
+}: {
+  label: string;
+  value: string;
+  mode?: 'date' | 'time';
+  onChange: (next: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  allowClear?: boolean;
+  last?: boolean;
+}) {
+  const [iosOpen, setIosOpen] = useState(false);
+  const [iosDraft, setIosDraft] = useState<Date>(() =>
+    mode === 'date' ? parseDateValue(value) : parseTimeValue(value),
+  );
+
+  const displayText = value
+    ? mode === 'date'
+      ? formatDisplayDate(value)
+      : value
+    : placeholder || (mode === 'date' ? 'Chọn ngày' : 'Chọn giờ');
+
+  const handleOpen = () => {
+    if (disabled) return;
+    const current = mode === 'date' ? parseDateValue(value) : parseTimeValue(value);
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode,
+        is24Hour: true,
+        display: mode === 'date' ? 'calendar' : 'clock',
+        onChange: (event: DateTimePickerEvent, selectedDate?: Date) => {
+          if (event.type !== 'set' || !selectedDate) return;
+          onChange(mode === 'date' ? formatIsoDate(selectedDate) : formatTime(selectedDate));
+        },
+      });
+      return;
+    }
+    setIosDraft(current);
+    setIosOpen((open) => !open);
+  };
+
+  return (
+    <View style={[styles.row, last && styles.rowLast, disabled && styles.disabled]}>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        disabled={disabled}
+        onPress={handleOpen}
+        style={({ pressed }) => [styles.selectRow, pressed && { opacity: 0.7 }]}
+      >
+        <Text numberOfLines={1} style={[styles.input, !value && styles.placeholder, { flex: 1 }]}>
+          {displayText}
+        </Text>
+        <View style={styles.dateIcons}>
+          {allowClear && !!value && !disabled ? (
+            <Pressable
+              hitSlop={8}
+              onPress={(event) => {
+                event.stopPropagation();
+                onChange('');
+              }}
+              accessibilityLabel="Xóa giá trị"
+            >
+              <X size={16} color="#9CA3AF" />
+            </Pressable>
+          ) : null}
+          {mode === 'date' ? (
+            <CalendarDays size={16} color="#9CA3AF" />
+          ) : (
+            <Clock3 size={16} color="#9CA3AF" />
+          )}
+        </View>
+      </Pressable>
+
+      {Platform.OS !== 'android' && iosOpen ? (
+        <View style={styles.iosPickerBox}>
+          <DateTimePicker
+            value={iosDraft}
+            mode={mode}
+            display="spinner"
+            is24Hour
+            locale="vi-VN"
+            onChange={(_, selectedDate) => {
+              if (selectedDate) setIosDraft(selectedDate);
+            }}
+          />
+          <View style={styles.iosActions}>
+            <Pressable onPress={() => setIosOpen(false)} style={styles.iosCancelBtn}>
+              <Text style={styles.iosCancelText}>Hủy</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                onChange(mode === 'date' ? formatIsoDate(iosDraft) : formatTime(iosDraft));
+                setIosOpen(false);
+              }}
+              style={styles.iosDoneBtn}
+            >
+              <Text style={styles.iosDoneText}>Chọn</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function HrFormCustomRow({
   label,
   last = false,
@@ -246,6 +400,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  dateIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  iosPickerBox: {
+    marginTop: 6,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E5EAF2',
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
+  },
+  iosActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+  },
+  iosCancelBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  iosCancelText: {
+    color: '#6B7280',
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  iosDoneBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+  },
+  iosDoneText: {
+    color: colors.white,
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   switchRow: {
     flexDirection: 'row',

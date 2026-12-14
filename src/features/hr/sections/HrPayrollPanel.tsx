@@ -354,7 +354,7 @@ export function HrPayrollPanel({
     { key: 'overview', label: 'Bảng lương' },
     { key: 'adjustments', label: 'Điều chỉnh' },
     ...(canViewPolicies ? [{ key: 'policies' as const, label: 'Chính sách' }] : []),
-    { key: 'mine', label: 'Của tôi' },
+    { key: 'mine', label: 'Phiếu lương' },
   ];
 
   return (

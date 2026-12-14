@@ -109,8 +109,21 @@ export function isTenantModuleEnabled(user: ErpUser | null, key: string): boolea
   return enabledModules.includes(key);
 }
 
+/**
+ * Các phân hệ tạm ẩn khỏi giao diện mobile (KHÔNG xóa code).
+ * Khi muốn bật lại phân hệ nào để làm tiếp, chỉ cần comment/xóa dòng tương ứng trong danh sách này.
+ */
+export const TEMPORARILY_HIDDEN_MODULE_SLUGS = new Set<string>([
+  'inventory', // Kho hàng
+  'retail-sales', // Bán lẻ
+  'customer-management', // Khách hàng
+  'repair-warranty', // Sửa chữa
+  'retail-partners', // Đối tác bán lẻ
+]);
+
 export function isModuleVisibleForTenant(user: ErpUser | null, slug: string): boolean {
   if (!user) return false;
+  if (TEMPORARILY_HIDDEN_MODULE_SLUGS.has(slug)) return false;
   const isAdmin = user.role === 'admin' || user.role === 'superadmin';
   if (slug === 'users') return isAdmin;
   // Keep unfinished billing screens out of the mobile release.

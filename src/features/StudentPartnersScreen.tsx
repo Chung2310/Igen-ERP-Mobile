@@ -1,39 +1,146 @@
-import { PopupError } from '@/components/PopupError';
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
+import { IgenEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import {
+  ModuleSectionSwitcher,
+  useModuleSectionTransition,
+  type ModuleSectionItem,
+} from '@/components/ModuleSectionSwitcher';
+import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
+import { PopupError } from '@/components/PopupError';
+import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
+import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmModal';
+import { HrFab } from '@/features/hr/components/HrFab';
+import { HrFormInputRow, HrFormSectionTitle, HrFormSelectRow } from '@/features/hr/components/HrFormFields';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Eye, HandCoins, Landmark, Mail, Pencil, Phone, Plus, Search, Trash2, UsersRound, Wallet, X } from 'lucide-react-native';
+import {
+  Animated,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Stack } from 'expo-router';
+import { Pencil, Plus, Search, Trash2, UsersRound, Wallet, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import { colors } from '@/theme/colors';
 import { StudentPartnerDataTransfer } from '@/features/StudentPartnerDataTransfer';
-import { getStudentPartner, listStudentCommissionLevels, listStudentPartners, payStudentPartner, removeStudentCommissionLevel, removeStudentPartner, saveStudentCommissionLevel, saveStudentPartner, type StudentCommissionLevel, type StudentPartner, type StudentPartnerInput } from '@/features/studentPartnersApi';
+import {
+  getStudentPartner,
+  listStudentCommissionLevels,
+  listStudentPartners,
+  payStudentPartner,
+  removeStudentCommissionLevel,
+  removeStudentPartner,
+  saveStudentCommissionLevel,
+  saveStudentPartner,
+  type StudentCommissionLevel,
+  type StudentPartner,
+  type StudentPartnerInput,
+} from '@/features/studentPartnersApi';
 
+type PartnerArea = 'partners' | 'levels';
 type PartnerForm = StudentPartnerInput;
-const emptyForm = (): PartnerForm => ({ name: '', phone: '', email: '', bankName: '', bankAccountNo: '', bankAccountName: '', isActive: true, notes: '' });
+
+const emptyForm = (): PartnerForm => ({
+  name: '',
+  phone: '',
+  email: '',
+  bankName: '',
+  bankAccountNo: '',
+  bankAccountName: '',
+  isActive: true,
+  notes: '',
+});
+
 const has = (values: string[] | undefined, key: string) => Boolean(values?.includes('*') || values?.includes(key));
+
 const money = (value = 0) => {
   const safe = Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0;
   const sign = safe < 0 ? '-' : '';
   const digits = Math.abs(safe).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${sign}${digits} VND`;
 };
+
 const formatVndInput = (raw: string | number) => {
   const digits = String(raw ?? '').replace(/\D/g, '');
   if (!digits) return '';
   return digits.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 };
+
 const paymentDate = (value: string) => value.split('-').reverse().join('/');
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
+function getInitials(name?: string) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'ĐT';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+}
+
+function PartnerTabIcon({ id, size = 34 }: { id: PartnerArea; size?: number }) {
+  const isPartners = id === 'partners';
+  const gradId = `spTab_${id}`;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 56 56" fill="none">
+      <Defs>
+        <LinearGradient id={gradId} x1="8" y1="6" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={isPartners ? '#3B82F6' : '#10B981'} />
+          <Stop offset="1" stopColor={isPartners ? '#1D4ED8' : '#059669'} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="4" y="4" width="48" height="48" rx="15" fill={`url(#${gradId})`} />
+      <Path d="M12 12C20 8 34 8 44 12" stroke="#FFFFFF" strokeOpacity={0.28} strokeWidth={2} strokeLinecap="round" />
+      {isPartners ? (
+        <>
+          <Circle cx="24" cy="22" r="5.5" fill="#FFFFFF" fillOpacity={0.95} />
+          <Path d="M14.5 38.5C14.5 33.2 18.7 29.8 24 29.8C29.3 29.8 33.5 33.2 33.5 38.5" fill="#FFFFFF" fillOpacity={0.95} />
+          <Circle cx="35.5" cy="24" r="4.2" fill="#FFFFFF" fillOpacity={0.68} />
+          <Path d="M33 38.5H42C42 34.4 39.2 31.6 35.5 31.6C34 31.6 32.7 32.1 31.7 32.9" fill="#FFFFFF" fillOpacity={0.68} />
+        </>
+      ) : (
+        <>
+          <Path d="M15 35.5H41" stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={2} strokeLinecap="round" />
+          <Rect x="16" y="27" width="6.5" height="9" rx="2" fill="#FFFFFF" fillOpacity={0.72} />
+          <Rect x="24.8" y="21.5" width="6.5" height="14.5" rx="2" fill="#FFFFFF" fillOpacity={0.88} />
+          <Rect x="33.5" y="16" width="6.5" height="20" rx="2" fill="#FFFFFF" fillOpacity={0.98} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+const partnerSections: ReadonlyArray<ModuleSectionItem<PartnerArea>> = [
+  {
+    key: 'partners',
+    label: 'Đối tác',
+    subtitle: 'Hồ sơ, học viên giới thiệu & hoa hồng',
+    renderIcon: (size) => <PartnerTabIcon id="partners" size={size} />,
+  },
+  {
+    key: 'levels',
+    label: 'Cấp hoa hồng',
+    subtitle: 'Ngưỡng doanh số học phí & tỷ lệ hoa hồng',
+    renderIcon: (size) => <PartnerTabIcon id="levels" size={size} />,
+  },
+];
+
 export function StudentPartnersScreen(_props: FeatureScreenProps) {
+  const insets = useSafeAreaInsets();
   const { user, activeBranchId } = useAuth();
   const branchId = activeBranchId || user?.branchId;
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
   const canManage = isAdmin || has(user?.permissions, 'relationship:manage');
   const canRead = canManage || has(user?.permissions, 'relationship:read');
   const canManageLevels = canManage && Boolean(branchId);
+
   const [partners, setPartners] = useState<StudentPartner[]>([]);
   const [levels, setLevels] = useState<StudentCommissionLevel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +160,8 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
   const [payoutMethod, setPayoutMethod] = useState<'Tiền mặt' | 'Chuyển khoản'>('Chuyển khoản');
   const [payoutNote, setPayoutNote] = useState('');
   const [payoutSaving, setPayoutSaving] = useState(false);
-  const [area, setArea] = useState<'partners' | 'levels'>('partners');
+  const [area, setArea] = useState<PartnerArea>('partners');
+  const sectionTransition = useModuleSectionTransition(area);
   const [levelFormOpen, setLevelFormOpen] = useState(false);
   const [editingLevel, setEditingLevel] = useState<StudentCommissionLevel | null>(null);
   const [levelForm, setLevelForm] = useState({ name: '', minTuition: '', commissionRate: '' });
@@ -63,14 +171,34 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
     if (!canRead) { setLoading(false); setRefreshing(false); return; }
     if (showLoading) setLoading(true);
     try {
-      const [partnerResult, levelResult] = await Promise.allSettled([listStudentPartners(branchId), listStudentCommissionLevels(branchId)]);
+      const [partnerResult, levelResult] = await Promise.allSettled([
+        listStudentPartners(branchId),
+        listStudentCommissionLevels(branchId),
+      ]);
       if (partnerResult.status === 'fulfilled') { setPartners(partnerResult.value); setError(''); }
       else setError(partnerResult.reason instanceof Error ? partnerResult.reason.message : 'Không tải được danh sách đối tác học viên từ IGen-ERP.');
       if (levelResult.status === 'fulfilled') { setLevels(levelResult.value); setLevelError(''); }
       else setLevelError(levelResult.reason instanceof Error ? levelResult.reason.message : 'Không tải được cấp hoa hồng học viên từ IGen-ERP.');
     } finally { setLoading(false); setRefreshing(false); }
   }, [branchId, canRead]);
+
   useEffect(() => { void load(); }, [load]);
+
+  const counts = useMemo(() => {
+    let active = 0;
+    let inactive = 0;
+    for (const p of partners) {
+      if (p.isActive) active += 1;
+      else inactive += 1;
+    }
+    return { all: partners.length, active, inactive };
+  }, [partners]);
+
+  const totals = useMemo(() => ({
+    students: partners.reduce((sum, p) => sum + (p.referredStudentsCount || 0), 0),
+    commission: partners.reduce((sum, p) => sum + (p.totalCommission || 0), 0),
+    unpaid: partners.reduce((sum, p) => sum + (p.unpaidBalance || 0), 0),
+  }), [partners]);
 
   const visible = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
@@ -82,21 +210,55 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
 
   function openCreate() { setEditing(null); setForm(emptyForm()); setFormOpen(true); }
   function openCreateLevel() { setEditingLevel(null); setLevelForm({ name: '', minTuition: '', commissionRate: '' }); setLevelFormOpen(true); }
-  function openEditLevel(level: StudentCommissionLevel) { setEditingLevel(level); setLevelForm({ name: level.name, minTuition: formatVndInput(level.minTuition), commissionRate: String(level.commissionRate) }); setLevelFormOpen(true); }
+  function openEditLevel(level: StudentCommissionLevel) {
+    setEditingLevel(level);
+    setLevelForm({ name: level.name, minTuition: formatVndInput(level.minTuition), commissionRate: String(level.commissionRate) });
+    setLevelFormOpen(true);
+  }
   function openEdit(partner: StudentPartner) {
     setEditing(partner);
-    setForm({ name: partner.name || '', phone: partner.phone || '', email: partner.email || '', bankName: partner.bankName || '', bankAccountNo: partner.bankAccountNo || '', bankAccountName: partner.bankAccountName || '', isActive: partner.isActive !== false, notes: partner.notes || '' });
+    setForm({
+      name: partner.name || '',
+      phone: partner.phone || '',
+      email: partner.email || '',
+      bankName: partner.bankName || '',
+      bankAccountNo: partner.bankAccountNo || '',
+      bankAccountName: partner.bankAccountName || '',
+      isActive: partner.isActive !== false,
+      notes: partner.notes || '',
+    });
     setFormOpen(true);
   }
 
   async function save() {
-    const input = { ...form, name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim().toLocaleLowerCase('vi'), bankName: form.bankName.trim(), bankAccountNo: form.bankAccountNo.trim(), bankAccountName: form.bankAccountName.trim(), notes: form.notes.trim() };
-    if (!input.name || !input.phone) { Alert.alert('Thiếu thông tin', 'Tên và số điện thoại đối tác là bắt buộc.'); return; }
-    if (input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) { Alert.alert('Email chưa hợp lệ', 'Kiểm tra lại địa chỉ email của đối tác.'); return; }
+    const input = {
+      ...form,
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim().toLocaleLowerCase('vi'),
+      bankName: form.bankName.trim(),
+      bankAccountNo: form.bankAccountNo.trim(),
+      bankAccountName: form.bankAccountName.trim(),
+      notes: form.notes.trim(),
+    };
+    if (!input.name || !input.phone) {
+      showAppAlert({ title: 'Thiếu thông tin', message: 'Tên và số điện thoại đối tác là bắt buộc.', tone: 'info' });
+      return;
+    }
+    if (input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) {
+      showAppAlert({ title: 'Email chưa hợp lệ', message: 'Kiểm tra lại địa chỉ email của đối tác.', tone: 'info' });
+      return;
+    }
     setSaving(true);
-    try { await saveStudentPartner(input, editing?._id, branchId); setFormOpen(false); await load(false); }
-    catch (cause) { Alert.alert('Không lưu được đối tác', cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.'); }
-    finally { setSaving(false); }
+    try {
+      await saveStudentPartner(input, editing?._id, branchId);
+      setFormOpen(false);
+      await load(false);
+    } catch (cause) {
+      showAppAlert({ title: 'Không lưu được đối tác', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function saveLevel() {
@@ -104,35 +266,65 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
     const minTuition = Number(levelForm.minTuition.replace(/\D/g, ''));
     const commissionRate = Number(levelForm.commissionRate.replace(',', '.'));
     if (!name || !Number.isFinite(minTuition) || minTuition < 0 || !Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) {
-      Alert.alert('Thông tin cấp hoa hồng chưa hợp lệ', 'Nhập tên, doanh số học phí tối thiểu không âm và tỷ lệ từ 0% đến 100%.');
+      showAppAlert({ title: 'Thông tin chưa hợp lệ', message: 'Nhập tên, doanh số học phí tối thiểu không âm và tỷ lệ từ 0% đến 100%.', tone: 'info' });
       return;
     }
     setLevelSaving(true);
-    try { await saveStudentCommissionLevel({ name, minTuition, commissionRate }, editingLevel?._id, branchId); setLevelFormOpen(false); await load(false); }
-    catch (cause) { Alert.alert('Không lưu được cấp hoa hồng', cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.'); }
-    finally { setLevelSaving(false); }
+    try {
+      await saveStudentCommissionLevel({ name, minTuition, commissionRate }, editingLevel?._id, branchId);
+      setLevelFormOpen(false);
+      await load(false);
+    } catch (cause) {
+      showAppAlert({ title: 'Không lưu được cấp hoa hồng', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
+    } finally {
+      setLevelSaving(false);
+    }
   }
 
   function confirmRemoveLevel(level: StudentCommissionLevel) {
-    Alert.alert('Xóa cấp hoa hồng?', `Xóa cấp “${level.name}”?`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => { void removeStudentCommissionLevel(level._id, branchId).then(() => load(false)).catch((cause) => Alert.alert('Không xóa được', cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.')); } },
-    ]);
+    showHrConfirm({
+      title: 'Xóa cấp hoa hồng?',
+      message: `Xóa cấp “${level.name}”?`,
+      confirmLabel: 'Xóa',
+      onConfirm: async () => {
+        try {
+          await removeStudentCommissionLevel(level._id, branchId);
+          await load(false);
+        } catch (cause) {
+          showAppAlert({ title: 'Không xóa được', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
+        }
+      },
+    });
   }
 
   function confirmRemove(partner: StudentPartner) {
-    Alert.alert('Xóa đối tác học viên?', `Xóa ${partner.name} khỏi danh sách đối tác?`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => { void removeStudentPartner(partner._id, branchId).then(() => load(false)).catch((cause) => Alert.alert('Không xóa được', cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.')); } },
-    ]);
+    showHrConfirm({
+      title: 'Xóa đối tác học viên?',
+      message: `Xóa ${partner.name} khỏi danh sách đối tác?`,
+      confirmLabel: 'Xóa',
+      onConfirm: async () => {
+        try {
+          await removeStudentPartner(partner._id, branchId);
+          setDetail((cur) => (cur?._id === partner._id ? null : cur));
+          await load(false);
+        } catch (cause) {
+          showAppAlert({ title: 'Không xóa được', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
+        }
+      },
+    });
   }
 
   async function openDetail(partner: StudentPartner) {
     setDetailLoading(true);
     setDetail(partner);
-    try { setDetail(await getStudentPartner(partner._id, branchId)); }
-    catch (cause) { Alert.alert('Không tải được hồ sơ', cause instanceof Error ? cause.message : 'Không tải được chi tiết đối tác.'); setDetail(null); }
-    finally { setDetailLoading(false); }
+    try {
+      setDetail(await getStudentPartner(partner._id, branchId));
+    } catch (cause) {
+      showAppAlert({ title: 'Không tải được hồ sơ', message: cause instanceof Error ? cause.message : 'Không tải được chi tiết đối tác.', tone: 'danger' });
+      setDetail(null);
+    } finally {
+      setDetailLoading(false);
+    }
   }
 
   function openPayout(partner: StudentPartner) {
@@ -145,250 +337,556 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
   async function savePayout() {
     if (!payoutPartner || payoutSaving) return;
     const amount = Number(payoutAmount.replace(/\D/g, ''));
-    if (!Number.isSafeInteger(amount) || amount <= 0) { Alert.alert('Số tiền chưa hợp lệ', 'Số tiền chi trả phải là số nguyên lớn hơn 0.'); return; }
-    if (amount > payoutPartner.unpaidBalance) { Alert.alert('Vượt số dư hoa hồng', `Chỉ có thể chi tối đa ${money(payoutPartner.unpaidBalance)}.`); return; }
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      showAppAlert({ title: 'Số tiền chưa hợp lệ', message: 'Số tiền chi trả phải là số nguyên lớn hơn 0.', tone: 'info' });
+      return;
+    }
+    if (amount > payoutPartner.unpaidBalance) {
+      showAppAlert({ title: 'Vượt số dư hoa hồng', message: `Chỉ có thể chi tối đa ${money(payoutPartner.unpaidBalance)}.`, tone: 'info' });
+      return;
+    }
     setPayoutSaving(true);
     try {
       await payStudentPartner(payoutPartner._id, { amount, date: paymentDate(today()), method: payoutMethod, note: payoutNote.trim() }, branchId);
+      const partnerName = payoutPartner.name;
       setPayoutPartner(null);
       await load(false);
-      Alert.alert('Đã ghi nhận chi trả', `Đã ghi nhận ${money(amount)} cho ${payoutPartner.name}.`);
-    } catch (cause) { Alert.alert('Không ghi nhận được chi trả', cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.'); }
-    finally { setPayoutSaving(false); }
+      showAppAlert({ title: 'Đã ghi nhận chi trả', message: `Đã ghi nhận ${money(amount)} cho ${partnerName}.`, tone: 'success' });
+    } catch (cause) {
+      showAppAlert({ title: 'Không ghi nhận được chi trả', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
+    } finally {
+      setPayoutSaving(false);
+    }
   }
 
-  if (!canRead) return <State title="Chưa có quyền xem đối tác học viên" detail="Cần quyền relationship:read." icon={<UsersRound size={28} color={colors.primary} />} />;
+  const bottomPad = Math.max(insets.bottom, 20) + 84;
 
-  return <View style={styles.container}>
-    <ScrollView horizontal style={styles.moduleNavigationScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moduleNavigation}>
-      {([{ key: 'partners', label: 'Đối tác', icon: UsersRound }, { key: 'levels', label: 'Cấp hoa hồng', icon: Landmark }] as const).map((item) => {
-        const Icon = item.icon;
-        const selected = area === item.key;
-        return (
-          <Pressable key={item.key} onPress={() => setArea(item.key)} style={[styles.moduleNavItem, selected && styles.moduleNavItemActive]}>
-            <Icon size={15} color={selected ? colors.white : colors.muted} />
-            <Text style={[styles.moduleNavText, selected && styles.moduleNavTextActive]}>{item.label}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(false); }} tintColor={colors.primary} />} showsVerticalScrollIndicator={false}>
-      {area === 'partners' ? <>
-        <View style={styles.detailStats}><DetailMetric label="Đối tác" value={String(partners.length)} /><DetailMetric label="Học viên giới thiệu" value={String(partners.reduce((sum, partner) => sum + (partner.referredStudentsCount || 0), 0))} /><DetailMetric label="Tổng hoa hồng" value={money(partners.reduce((sum, partner) => sum + (partner.totalCommission || 0), 0))} /><DetailMetric label="Còn phải trả" value={money(partners.reduce((sum, partner) => sum + (partner.unpaidBalance || 0), 0))} /></View>
-        <View style={styles.toolbar}><View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Tìm tên, điện thoại hoặc email" placeholderTextColor={colors.muted} style={styles.searchInput} />{search ? <Pressable onPress={() => setSearch('')}><X size={15} color={colors.muted} /></Pressable> : null}</View>{canManage && <Pressable accessibilityRole="button" onPress={openCreate} style={styles.addButton}><Plus size={15} color={colors.white} /><Text style={styles.addText}>Thêm đối tác</Text></Pressable>}</View>
-        {canManage && <StudentPartnerDataTransfer partners={visible} centerId={user?.role === 'superadmin' ? user.companyCode : undefined} branchId={branchId} onImported={() => { void load(false); }} />}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{([{ value: 'all', label: 'Tất cả' }, { value: 'active', label: 'Đang hoạt động' }, { value: 'inactive', label: 'Ngừng hoạt động' }] as const).map((item) => <Pressable key={item.value} onPress={() => setStatusFilter(item.value)} style={[styles.filter, statusFilter === item.value && styles.filterSelected]}><Text style={[styles.filterText, statusFilter === item.value && styles.filterTextSelected]}>{item.label}</Text></Pressable>)}</ScrollView>
-        {error ? <PopupError error={error} onRetry={() => void load()} /> : loading ? <State title="Đang tải đối tác học viên" detail="Đang kết nối với IGen-ERP…" loading /> : visible.length === 0 ? <State title={search ? 'Không tìm thấy đối tác' : 'Chưa có đối tác học viên'} detail={search ? 'Thử tên hoặc số điện thoại khác.' : 'Thêm đối tác để theo dõi học viên được giới thiệu và hoa hồng.'} /> : <View style={styles.list}>{visible.map((partner) => <StudentPartnerCard key={partner._id} partner={partner} canManage={canManage} onEdit={() => openEdit(partner)} onDelete={() => confirmRemove(partner)} onDetail={() => void openDetail(partner)} onPayout={() => openPayout(partner)} />)}</View>}
-      </> : <>
-        {canManage && !branchId ? <Text style={styles.branchHint}>Cần tài khoản được gán chi nhánh để cấu hình cấp hoa hồng.</Text> : null}
-        <View style={styles.levelToolbar}><Text style={styles.levelCount}>{levels.length} cấp đang cấu hình</Text>{canManageLevels && <Pressable onPress={openCreateLevel} style={styles.addButton}><Plus size={14} color={colors.white} /><Text style={styles.addText}>Thêm cấp</Text></Pressable>}</View>
-        {levelError ? <PopupError error={levelError} onRetry={() => void load()} /> : loading ? <State title="Đang tải cấp hoa hồng" detail="Đang kết nối với IGen-ERP…" loading /> : levels.length === 0 ? <State title="Chưa có cấp hoa hồng riêng" detail="Hệ thống hiện áp dụng mức mặc định. Có thể thêm các ngưỡng doanh số riêng cho trung tâm." /> : <View style={styles.list}>{levels.map((level) => <View key={level._id} style={styles.levelCard}><View style={styles.levelIcon}><Landmark size={16} color={colors.primary} /></View><View style={styles.levelCopy}><Text style={styles.levelName}>{level.name}</Text><Text style={styles.levelMeta}>Từ {money(level.minTuition)} học phí</Text></View><Text style={styles.rate}>{level.commissionRate}%</Text>{canManageLevels && <View style={styles.levelActions}><Pressable onPress={() => openEditLevel(level)} style={styles.iconButton}><Pencil size={13} color={colors.ink} /></Pressable><Pressable onPress={() => confirmRemoveLevel(level)} style={styles.iconButton}><Trash2 size={13} color="#B42318" /></Pressable></View>}</View>)}</View>}
-      </>}
-    </ScrollView>
-
-    <FullScreenFormModal
-      visible={formOpen}
-      title={editing ? 'Sửa đối tác học viên' : 'Thêm đối tác học viên'}
-      onClose={() => { if (!saving) setFormOpen(false); }}
-      footer={
-        <View style={styles.modalActionsInline}>
-          <Pressable onPress={() => setFormOpen(false)} disabled={saving} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable>
-          <Pressable onPress={() => void save()} disabled={saving} style={[styles.saveButton, saving && styles.disabled]}>{saving ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.saveText}>{editing ? 'Lưu thay đổi' : 'Tạo đối tác'}</Text>}</Pressable>
-        </View>
-      }
-    >
-      <View style={{ gap: 10 }}>
-        <Text style={styles.modalSubtitle}>Hoa hồng áp dụng theo cấp doanh số học phí của trung tâm.</Text>
-        <Field label="Tên đối tác *" value={form.name} onChangeText={(name) => setForm((current) => ({ ...current, name }))} />
-        <Field label="Số điện thoại *" value={form.phone} onChangeText={(phone) => setForm((current) => ({ ...current, phone }))} keyboardType="phone-pad" />
-        <Field label="Email" value={form.email} onChangeText={(email) => setForm((current) => ({ ...current, email }))} keyboardType="email-address" autoCapitalize="none" />
-        <Text style={styles.sectionLabel}>Tài khoản nhận chi trả</Text>
-        <Field label="Ngân hàng" value={form.bankName} onChangeText={(bankName) => setForm((current) => ({ ...current, bankName }))} />
-        <Field label="Số tài khoản" value={form.bankAccountNo} onChangeText={(bankAccountNo) => setForm((current) => ({ ...current, bankAccountNo }))} keyboardType="number-pad" />
-        <Field label="Tên chủ tài khoản" value={form.bankAccountName} onChangeText={(bankAccountName) => setForm((current) => ({ ...current, bankAccountName }))} />
-        <Text style={styles.fieldLabel}>Trạng thái</Text><View style={styles.statusOptions}>{([{ value: true, label: 'Đang hoạt động' }, { value: false, label: 'Ngừng hoạt động' }] as const).map((status) => <Pressable key={String(status.value)} onPress={() => setForm((current) => ({ ...current, isActive: status.value }))} style={[styles.statusOption, form.isActive === status.value && styles.statusOptionSelected]}><Text style={[styles.statusText, form.isActive === status.value && styles.statusTextSelected]}>{status.label}</Text></Pressable>)}</View>
-        <Field label="Ghi chú" value={form.notes} onChangeText={(notes) => setForm((current) => ({ ...current, notes }))} multiline />
+  if (!canRead) {
+    return (
+      <View style={styles.permissionState}>
+        <UsersRound size={28} color={colors.primary} />
+        <Text style={styles.permissionTitle}>Chưa có quyền xem đối tác học viên</Text>
+        <Text style={styles.permissionCopy}>Cần quyền relationship:read.</Text>
       </View>
-    </FullScreenFormModal>
+    );
+  }
 
-    <FullScreenFormModal
-      visible={levelFormOpen}
-      title={editingLevel ? 'Sửa cấp hoa hồng' : 'Thêm cấp hoa hồng'}
-      onClose={() => { if (!levelSaving) setLevelFormOpen(false); }}
-      footer={
-        <View style={styles.modalActionsInline}>
-          <Pressable onPress={() => setLevelFormOpen(false)} disabled={levelSaving} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable>
-          <Pressable onPress={() => void saveLevel()} disabled={levelSaving} style={[styles.saveButton, levelSaving && styles.disabled]}>{levelSaving ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.saveText}>{editingLevel ? 'Lưu thay đổi' : 'Tạo cấp'}</Text>}</Pressable>
-        </View>
-      }
-    >
-      <View style={{ gap: 10 }}>
-        <Text style={styles.modalSubtitle}>Tên, ngưỡng học phí và tỷ lệ hoa hồng.</Text>
-        <Field label="Tên cấp *" value={levelForm.name} onChangeText={(name) => setLevelForm((current) => ({ ...current, name }))} />
-        <Field label="Doanh số học phí tối thiểu (VND) *" value={levelForm.minTuition} onChangeText={(minTuition) => setLevelForm((current) => ({ ...current, minTuition: formatVndInput(minTuition) }))} keyboardType="number-pad" />
-        <Field label="Tỷ lệ hoa hồng (%) *" value={levelForm.commissionRate} onChangeText={(commissionRate) => setLevelForm((current) => ({ ...current, commissionRate }))} keyboardType="decimal-pad" />
+  return (
+    <View style={styles.container}>
+      <View pointerEvents="none" style={styles.topZoneBackdrop}>
+        <Svg width="100%" height="100%" viewBox="0 0 360 96" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="spTopBg" x1="0" y1="0" x2="0.15" y2="1">
+              <Stop offset="0" stopColor="#D8EFFC" stopOpacity="1" />
+              <Stop offset="0.45" stopColor="#EAF3FC" stopOpacity="1" />
+              <Stop offset="1" stopColor="#F5FAFE" stopOpacity="1" />
+            </LinearGradient>
+            <RadialGradient id="spGlowTR" cx="86%" cy="10%" rx="52%" ry="42%">
+              <Stop offset="0" stopColor="#8FD3FA" stopOpacity="0.48" />
+              <Stop offset="1" stopColor="#8FD3FA" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="360" height="96" fill="url(#spTopBg)" />
+          <Rect x="0" y="0" width="360" height="96" fill="url(#spGlowTR)" />
+          <Path d="M 190 96 C 242 66, 298 58, 360 36 L 360 96 Z" fill="#2463EB" fillOpacity={0.04} />
+          <Circle cx="328" cy="14" r="54" fill="none" stroke="#2463EB" strokeOpacity={0.075} strokeWidth={1.2} />
+          <Circle cx="328" cy="14" r="32" fill="none" stroke="#2463EB" strokeOpacity={0.065} strokeWidth={1} />
+          <Circle cx="246" cy="18" r="2.1" fill="#2463EB" fillOpacity={0.11} />
+          <Circle cx="260" cy="12" r="1.7" fill="#2463EB" fillOpacity={0.08} />
+          <Circle cx="258" cy="26" r="1.5" fill="#2463EB" fillOpacity={0.09} />
+        </Svg>
       </View>
-    </FullScreenFormModal>
 
-    <FullScreenFormModal
-      visible={Boolean(detail)}
-      title={detail?.name ? `Hồ sơ · ${detail.name}` : 'Hồ sơ đối tác'}
-      onClose={() => setDetail(null)}
-    >
-      {detailLoading ? <State title="Đang tải hồ sơ" detail="Đang tải giới thiệu và lịch sử chi trả…" loading /> : detail ? <View style={{ gap: 10 }}>
-        <View style={styles.detailStats}><DetailMetric label="Học viên giới thiệu" value={String(detail.referredStudentsCount || 0)} /><DetailMetric label="Tổng hoa hồng" value={money(detail.totalCommission)} /><DetailMetric label="Đã chi trả" value={money(detail.totalPaid)} /><DetailMetric label="Còn phải trả" value={money(detail.unpaidBalance)} /></View>
-        <View style={styles.detailHeader}><Text style={styles.sectionTitle}>Học viên được giới thiệu</Text><Text style={styles.sectionHint}>{detail.levelName || 'Mặc định'} · {detail.commissionValue || 0}% hoa hồng</Text></View>
-        {detail.referredStudents?.length ? detail.referredStudents.map((student) => <View key={student._id} style={styles.detailRow}><View style={styles.detailRowIcon}><UsersRound size={14} color={colors.primary} /></View><View style={styles.detailRowCopy}><Text style={styles.detailName}>{student.fullName}</Text><Text style={styles.detailMeta}>{student.phone || 'Chưa có điện thoại'}{student.status?.length ? ` · ${student.status[0]}` : ''}</Text></View><Text style={styles.detailAmount}>{money(student.commission || 0)}</Text></View>) : <Text style={styles.emptyDetail}>Chưa có học viên được ghi nhận.</Text>}
-        <View style={[styles.detailHeader, styles.payoutHeader]}><Text style={styles.sectionTitle}>Lịch sử chi trả</Text>{canManage && detail.unpaidBalance > 0 ? <Pressable onPress={() => { setDetail(null); openPayout(detail); }} style={styles.smallAction}><Plus size={13} color={colors.white} /><Text style={styles.smallActionText}>Chi trả</Text></Pressable> : null}</View>
-        {detail.payoutHistory?.length ? detail.payoutHistory.map((payout) => <View key={payout.id} style={styles.payoutRow}><Wallet size={14} color="#16885A" /><View style={styles.detailRowCopy}><Text style={styles.detailName}>{money(payout.amount)}</Text><Text style={styles.detailMeta}>{payout.date} · {payout.method}</Text></View><Text numberOfLines={1} style={styles.noteText}>{payout.note || ''}</Text></View>) : <Text style={styles.emptyDetail}>Chưa có lần chi trả nào.</Text>}
-      </View> : null}
-    </FullScreenFormModal>
+      <Stack.Screen
+        options={{
+          headerStyle: { backgroundColor: PASTEL_BACKDROP_TOP_COLOR },
+          headerShadowVisible: false,
+        }}
+      />
 
-    <FullScreenFormModal
-      visible={Boolean(payoutPartner)}
-      title="Chi trả hoa hồng"
-      onClose={() => { if (!payoutSaving) setPayoutPartner(null); }}
-      footer={
-        <View style={styles.modalActionsInline}>
-          <Pressable onPress={() => setPayoutPartner(null)} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable>
-          <Pressable onPress={() => void savePayout()} disabled={payoutSaving} style={[styles.saveButton, payoutSaving && styles.disabled]}>{payoutSaving ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.saveText}>Ghi nhận chi trả</Text>}</Pressable>
+      <ModuleSectionSwitcher
+        items={partnerSections}
+        activeKey={area}
+        transition={sectionTransition}
+        onChange={setArea}
+        modalTitle="Chọn mục Đối tác học viên"
+        style={styles.switcherBarWrap}
+      />
+
+      <Animated.View style={[{ flex: 1 }, sectionTransition.animatedStyle]}>
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => { setRefreshing(true); void load(false); }}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {area === 'partners' ? (
+            <>
+              <View style={styles.searchRow}>
+                <View style={styles.searchBox}>
+                  <Search size={16} strokeWidth={1.6} color="#94A3B8" />
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Tìm tên, điện thoại hoặc email..."
+                    placeholderTextColor="#94A3B8"
+                    style={styles.searchInput}
+                  />
+                  {search ? (
+                    <Pressable onPress={() => setSearch('')} hitSlop={8}>
+                      <X size={14} color="#94A3B8" />
+                    </Pressable>
+                  ) : null}
+                </View>
+                {canManage ? (
+                  <StudentPartnerDataTransfer
+                    partners={visible}
+                    centerId={user?.role === 'superadmin' ? user.companyCode : undefined}
+                    branchId={branchId}
+                    onImported={() => { void load(false); }}
+                  />
+                ) : null}
+              </View>
+
+              {partners.length > 0 ? (
+                <View style={styles.summaryInlineLine}>
+                  <Text numberOfLines={1} style={styles.summaryInlineText}>
+                    Học viên: <Text style={styles.summaryInlineVal}>{totals.students}</Text>
+                    {'  ·  '}Hoa hồng: <Text style={styles.summaryInlineVal}>{money(totals.commission)}</Text>
+                    {totals.unpaid > 0 ? (
+                      <>
+                        {'  ·  '}Còn trả: <Text style={{ color: '#B45309', fontWeight: '600' }}>{money(totals.unpaid)}</Text>
+                      </>
+                    ) : null}
+                  </Text>
+                </View>
+              ) : null}
+
+              <CenteringChipBar
+                items={[
+                  { key: 'all', label: `Tất cả (${counts.all})` },
+                  { key: 'active', label: `Đang hoạt động (${counts.active})` },
+                  { key: 'inactive', label: `Ngừng hoạt động (${counts.inactive})` },
+                ]}
+                activeKey={statusFilter}
+                onSelect={(key) => setStatusFilter(key as 'all' | 'active' | 'inactive')}
+                style={{ marginHorizontal: -14, marginBottom: 8 }}
+              />
+
+              {error ? <PopupError error={error} onRetry={() => void load()} /> : null}
+
+              <AnimatedFilterContent transitionKey={statusFilter}>
+                {loading ? (
+                  <CenteredPageLoader />
+                ) : visible.length > 0 ? (
+                  <View style={styles.listFlat}>
+                    {visible.map((partner) => (
+                      <Pressable
+                        key={partner._id}
+                        onPress={() => void openDetail(partner)}
+                        style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}
+                      >
+                        <View style={styles.avatarCircle}>
+                          <Text style={styles.avatarCircleText}>{getInitials(partner.name)}</Text>
+                        </View>
+                        <View style={styles.cleanRowBody}>
+                          <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
+                            <Text style={styles.rowTitle}>{partner.name}</Text>
+                            <Text style={styles.rowKindMuted}>
+                              {' '}· {partner.levelName || 'Mặc định'} ({partner.commissionValue || 0}%)
+                            </Text>
+                          </Text>
+                          <Text numberOfLines={1} style={styles.subMeta}>
+                            {partner.phone}
+                            {' · '}
+                            {partner.referredStudentsCount || 0} học viên
+                            {partner.unpaidBalance > 0 ? (
+                              <>
+                                {' · '}
+                                <Text style={{ color: '#B45309', fontWeight: '500' }}>
+                                  Còn trả {money(partner.unpaidBalance)}
+                                </Text>
+                              </>
+                            ) : null}
+                          </Text>
+                          <Text style={[styles.cleanStatusText, { color: partner.isActive ? '#16885A' : '#64748B' }]}>
+                            {partner.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : !error ? (
+                  <IgenEmptyState
+                    message={search ? 'Không tìm thấy đối tác phù hợp.' : 'Chưa có đối tác học viên nào.'}
+                  />
+                ) : null}
+              </AnimatedFilterContent>
+            </>
+          ) : (
+            <>
+              {canManage && !branchId ? (
+                <Text style={styles.branchHint}>Cần tài khoản được gán chi nhánh để cấu hình cấp hoa hồng.</Text>
+              ) : null}
+              {levelError ? <PopupError error={levelError} onRetry={() => void load()} /> : null}
+              {loading ? (
+                <CenteredPageLoader />
+              ) : levels.length > 0 ? (
+                <View style={styles.listFlat}>
+                  {levels.map((level) => (
+                    <Pressable
+                      key={level._id}
+                      onPress={() => { if (canManageLevels) openEditLevel(level); }}
+                      style={({ pressed }) => [styles.cleanRow, { alignItems: 'center' }, pressed && canManageLevels && styles.cleanRowPressed]}
+                    >
+                      <View style={styles.cleanRowBody}>
+                        <Text style={styles.rowTitle}>{level.name}</Text>
+                        <Text style={styles.subMeta}>Từ {money(level.minTuition)} học phí</Text>
+                      </View>
+                      <Text style={styles.rate}>{level.commissionRate}%</Text>
+                      {canManageLevels ? (
+                        <View style={styles.levelActions}>
+                          <Pressable onPress={() => openEditLevel(level)} style={styles.iconBtn} hitSlop={6}>
+                            <Pencil size={15} color="#475569" />
+                          </Pressable>
+                          <Pressable onPress={() => confirmRemoveLevel(level)} style={styles.iconBtn} hitSlop={6}>
+                            <Trash2 size={15} color="#DC2626" />
+                          </Pressable>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  ))}
+                </View>
+              ) : !levelError ? (
+                <IgenEmptyState message="Chưa có cấp hoa hồng riêng cho trung tâm." />
+              ) : null}
+            </>
+          )}
+        </ScrollView>
+      </Animated.View>
+
+      {area === 'partners' && canManage ? <HrFab onPress={openCreate} label="Thêm đối tác" /> : null}
+      {area === 'levels' && canManageLevels ? <HrFab onPress={openCreateLevel} label="Thêm cấp" /> : null}
+
+      <FullScreenFormModal
+        visible={formOpen}
+        title={editing ? 'Sửa đối tác học viên' : 'Thêm đối tác học viên'}
+        cancelLabel="Hủy"
+        onSave={() => void save()}
+        saving={saving}
+        onClose={() => { if (!saving) setFormOpen(false); }}
+      >
+        <View style={{ paddingBottom: 16 }}>
+          <HrFormSectionTitle title="Thông tin đối tác" />
+          <HrFormInputRow
+            label="Tên đối tác *"
+            value={form.name}
+            onChangeText={(name) => setForm((current) => ({ ...current, name }))}
+            placeholder="Nhập tên đối tác"
+          />
+          <HrFormInputRow
+            label="Số điện thoại *"
+            value={form.phone}
+            onChangeText={(phone) => setForm((current) => ({ ...current, phone }))}
+            placeholder="Nhập số điện thoại"
+            keyboardType="phone-pad"
+          />
+          <HrFormInputRow
+            label="Email"
+            value={form.email}
+            onChangeText={(email) => setForm((current) => ({ ...current, email }))}
+            placeholder="Nhập email"
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+          <HrFormSelectRow
+            label="Trạng thái"
+            sheetTitle="Chọn trạng thái"
+            value={form.isActive ? 'active' : 'inactive'}
+            options={[
+              { value: 'active', label: 'Đang hoạt động' },
+              { value: 'inactive', label: 'Ngừng hoạt động' },
+            ]}
+            onSelect={(value) => setForm((current) => ({ ...current, isActive: value === 'active' }))}
+            last
+          />
+
+          <HrFormSectionTitle title="Tài khoản nhận chi trả" style={{ marginTop: 18 }} />
+          <HrFormInputRow
+            label="Ngân hàng"
+            value={form.bankName}
+            onChangeText={(bankName) => setForm((current) => ({ ...current, bankName }))}
+            placeholder="Nhập tên ngân hàng"
+          />
+          <HrFormInputRow
+            label="Số tài khoản"
+            value={form.bankAccountNo}
+            onChangeText={(bankAccountNo) => setForm((current) => ({ ...current, bankAccountNo }))}
+            placeholder="Nhập số tài khoản"
+            keyboardType="number-pad"
+          />
+          <HrFormInputRow
+            label="Tên chủ tài khoản"
+            value={form.bankAccountName}
+            onChangeText={(bankAccountName) => setForm((current) => ({ ...current, bankAccountName }))}
+            placeholder="Nhập tên chủ tài khoản"
+          />
+          <HrFormInputRow
+            label="Ghi chú"
+            value={form.notes}
+            onChangeText={(notes) => setForm((current) => ({ ...current, notes }))}
+            placeholder="Nhập ghi chú (nếu có)"
+            multiline
+            last
+          />
         </View>
-      }
-    >
-      <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={styles.payoutIcon}><HandCoins size={18} color={colors.primary} /></View>
-          <Text style={styles.payoutSubtitle}>{payoutPartner?.name}</Text>
+      </FullScreenFormModal>
+
+      <FullScreenFormModal
+        visible={levelFormOpen}
+        title={editingLevel ? 'Sửa cấp hoa hồng' : 'Thêm cấp hoa hồng'}
+        cancelLabel="Hủy"
+        onSave={() => void saveLevel()}
+        saving={levelSaving}
+        onClose={() => { if (!levelSaving) setLevelFormOpen(false); }}
+      >
+        <View style={{ paddingBottom: 16 }}>
+          <HrFormSectionTitle title="Cấu hình cấp hoa hồng" />
+          <HrFormInputRow
+            label="Tên cấp *"
+            value={levelForm.name}
+            onChangeText={(name) => setLevelForm((current) => ({ ...current, name }))}
+            placeholder="Ví dụ: Bạc, Vàng, Kim cương"
+          />
+          <HrFormInputRow
+            label="Doanh số học phí tối thiểu (VND) *"
+            value={levelForm.minTuition}
+            onChangeText={(minTuition) => setLevelForm((current) => ({ ...current, minTuition: formatVndInput(minTuition) }))}
+            placeholder="0"
+            keyboardType="number-pad"
+          />
+          <HrFormInputRow
+            label="Tỷ lệ hoa hồng (%) *"
+            value={levelForm.commissionRate}
+            onChangeText={(commissionRate) => setLevelForm((current) => ({ ...current, commissionRate }))}
+            placeholder="0 – 100"
+            keyboardType="decimal-pad"
+            last
+          />
         </View>
-        <View style={styles.balanceBox}><Text style={styles.balanceLabel}>Số dư có thể chi</Text><Text style={styles.balanceValue}>{money(payoutPartner?.unpaidBalance || 0)}</Text></View>
-        <Field label="Số tiền (VND)" value={payoutAmount} onChangeText={(v) => setPayoutAmount(formatVndInput(v))} keyboardType="number-pad" />
-        <Text style={styles.fieldLabel}>Phương thức</Text><View style={styles.statusOptions}>{(['Chuyển khoản', 'Tiền mặt'] as const).map((method) => <Pressable key={method} onPress={() => setPayoutMethod(method)} style={[styles.statusOption, payoutMethod === method && styles.statusOptionSelected]}><Text style={[styles.statusText, payoutMethod === method && styles.statusTextSelected]}>{method}</Text></Pressable>)}</View>
-        <Field label="Ghi chú" value={payoutNote} onChangeText={setPayoutNote} />
-      </View>
-    </FullScreenFormModal>
-  </View>;
+      </FullScreenFormModal>
+
+      <FullScreenFormModal
+        visible={Boolean(detail)}
+        title={detail?.name || 'Hồ sơ đối tác'}
+        onClose={() => setDetail(null)}
+        menuItems={
+          detail && canManage
+            ? [
+                ...(detail.unpaidBalance > 0
+                  ? [
+                      {
+                        key: 'payout',
+                        label: 'Chi trả hoa hồng',
+                        icon: <Wallet size={19} color="#16885A" />,
+                        onPress: () => {
+                          const target = detail;
+                          setDetail(null);
+                          openPayout(target);
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa đối tác',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: () => {
+                    const target = detail;
+                    setDetail(null);
+                    openEdit(target);
+                  },
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa đối tác',
+                  icon: <HrTrashIcon size={20} />,
+                  destructive: true,
+                  onPress: () => confirmRemove(detail),
+                },
+              ]
+            : undefined
+        }
+      >
+        {detailLoading ? (
+          <CenteredPageLoader />
+        ) : detail ? (
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin đối tác" />
+            <InfoRow label="Trạng thái" value={detail.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'} />
+            <InfoRow label="Điện thoại" value={detail.phone || '—'} />
+            {detail.email ? <InfoRow label="Email" value={detail.email} /> : null}
+            <InfoRow label="Cấp hoa hồng" value={`${detail.levelName || 'Mặc định'} (${detail.commissionValue || 0}%)`} />
+            {detail.bankName ? <InfoRow label="Ngân hàng" value={detail.bankName} /> : null}
+            {detail.bankAccountNo ? <InfoRow label="Số tài khoản" value={detail.bankAccountNo} /> : null}
+            {detail.bankAccountName ? <InfoRow label="Chủ tài khoản" value={detail.bankAccountName} /> : null}
+
+            <HrFormSectionTitle title="Tổng quan hoa hồng" style={{ marginTop: 18 }} />
+            <InfoRow label="Học viên giới thiệu" value={String(detail.referredStudentsCount || 0)} />
+            <InfoRow label="Tổng hoa hồng" value={money(detail.totalCommission)} />
+            <InfoRow label="Đã chi trả" value={money(detail.totalPaid)} />
+            <InfoRow label="Còn phải trả" value={money(detail.unpaidBalance)} />
+
+            <View style={styles.detailSectionHeader}>
+              <HrFormSectionTitle title={`Học viên được giới thiệu (${detail.referredStudents?.length || 0})`} />
+            </View>
+            {detail.referredStudents?.length ? (
+              detail.referredStudents.map((student) => (
+                <View key={student._id} style={styles.detailRow}>
+                  <View style={styles.detailRowCopy}>
+                    <Text style={styles.detailName}>{student.fullName}</Text>
+                    <Text style={styles.detailMeta}>
+                      {student.phone || 'Chưa có điện thoại'}
+                      {student.status?.length ? ` · ${student.status[0]}` : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.detailAmount}>{money(student.commission || 0)}</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.emptyDetail}>Chưa có học viên được ghi nhận.</Text>
+            )}
+
+            <View style={styles.detailSectionHeader}>
+              <HrFormSectionTitle title={`Lịch sử chi trả (${detail.payoutHistory?.length || 0})`} />
+              {canManage && detail.unpaidBalance > 0 ? (
+                <Pressable
+                  onPress={() => {
+                    const target = detail;
+                    setDetail(null);
+                    openPayout(target);
+                  }}
+                  style={styles.smallAction}
+                >
+                  <Plus size={14} color={colors.white} />
+                  <Text style={styles.smallActionText}>Chi trả</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {detail.payoutHistory?.length ? (
+              detail.payoutHistory.map((payout) => (
+                <View key={payout.id} style={styles.detailRow}>
+                  <View style={styles.detailRowCopy}>
+                    <Text style={styles.detailName}>{money(payout.amount)}</Text>
+                    <Text style={styles.detailMeta}>{payout.date} · {payout.method}</Text>
+                    {payout.note ? <Text style={styles.detailMeta}>{payout.note}</Text> : null}
+                  </View>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.emptyDetail}>Chưa có lần chi trả nào.</Text>
+            )}
+          </View>
+        ) : null}
+      </FullScreenFormModal>
+
+      <FullScreenFormModal
+        visible={Boolean(payoutPartner)}
+        title="Chi trả hoa hồng"
+        cancelLabel="Hủy"
+        onSave={() => void savePayout()}
+        saving={payoutSaving}
+        onClose={() => { if (!payoutSaving) setPayoutPartner(null); }}
+      >
+        <View style={{ paddingBottom: 16 }}>
+          <HrFormSectionTitle title="Thông tin chi trả" />
+          <InfoRow label="Đối tác" value={payoutPartner?.name || '—'} />
+          <InfoRow label="Số dư có thể chi" value={money(payoutPartner?.unpaidBalance || 0)} />
+          <HrFormInputRow
+            label="Số tiền chi trả (VND) *"
+            value={payoutAmount}
+            onChangeText={(v) => setPayoutAmount(formatVndInput(v))}
+            placeholder="Nhập số tiền"
+            keyboardType="number-pad"
+          />
+          <HrFormSelectRow
+            label="Phương thức"
+            sheetTitle="Chọn phương thức chi trả"
+            value={payoutMethod}
+            options={[
+              { value: 'Chuyển khoản', label: 'Chuyển khoản' },
+              { value: 'Tiền mặt', label: 'Tiền mặt' },
+            ]}
+            onSelect={(value) => setPayoutMethod(value as 'Tiền mặt' | 'Chuyển khoản')}
+          />
+          <HrFormInputRow
+            label="Ghi chú"
+            value={payoutNote}
+            onChangeText={setPayoutNote}
+            placeholder="Nhập nội dung chi trả"
+            last
+          />
+        </View>
+      </FullScreenFormModal>
+    </View>
+  );
 }
 
-function StudentPartnerCard({ partner, canManage, onEdit, onDelete, onDetail, onPayout }: { partner: StudentPartner; canManage: boolean; onEdit: () => void; onDelete: () => void; onDetail: () => void; onPayout: () => void }) {
-  return <View style={styles.card}>
-    <View style={styles.cardHeader}><View style={styles.partnerIcon}><UsersRound size={17} color={colors.primary} /></View><View style={styles.partnerIdentity}><Text numberOfLines={1} style={styles.partnerName}>{partner.name}</Text><Text style={styles.partnerMeta}><Phone size={10} color={colors.muted} /> {partner.phone}</Text>{partner.email ? <Text style={styles.partnerMeta}><Mail size={10} color={colors.muted} /> {partner.email}</Text> : null}</View><Text style={[styles.badge, partner.isActive ? styles.activeBadge : styles.inactiveBadge]}>{partner.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}</Text></View>
-    <View style={styles.commissionPanel}><View style={styles.metricCell}><Text style={styles.metricValue}>{partner.referredStudentsCount || 0}</Text><Text style={styles.metricLabel}>Học viên</Text></View><View style={styles.metricCell}><Text style={styles.metricValue}>{partner.levelName || 'Mặc định'}</Text><Text style={styles.metricLabel}>Cấp hoa hồng · {partner.commissionValue || 0}%</Text></View><View style={styles.metricCell}><Text style={[styles.metricValue, partner.unpaidBalance > 0 && styles.balanceWarning]}>{money(partner.unpaidBalance)}</Text><Text style={styles.metricLabel}>Còn phải trả</Text></View></View>
-    <View style={styles.cardActions}><Pressable onPress={onDetail} style={styles.secondaryButton}><Eye size={13} color={colors.primary} /><Text style={styles.secondaryText}>Chi tiết</Text></Pressable>{canManage && partner.unpaidBalance > 0 ? <Pressable onPress={onPayout} style={styles.payoutButton}><Wallet size={13} color="#16885A" /><Text style={styles.payoutButtonText}>Chi trả</Text></Pressable> : null}{canManage ? <><Pressable onPress={onEdit} style={styles.iconButton}><Pencil size={13} color={colors.ink} /></Pressable><Pressable onPress={onDelete} style={styles.iconButton}><Trash2 size={13} color="#B42318" /></Pressable></> : null}</View>
-  </View>;
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
 }
-
-function DetailMetric({ label, value }: { label: string; value: string }) { return <View style={styles.detailMetric}><Text style={styles.detailMetricValue}>{value}</Text><Text style={styles.detailMetricLabel}>{label}</Text></View>; }
-function Field({ label, value, onChangeText, multiline, ...props }: { label: string; value: string; onChangeText: (value: string) => void; multiline?: boolean } & Omit<ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'multiline'>) { return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} multiline={multiline} textAlignVertical={multiline ? 'top' : 'center'} placeholderTextColor={colors.muted} style={[styles.input, multiline && styles.multiline]} {...props} /></View>; }
-function State({ title, detail, icon, loading, onRetry }: { title: string; detail: string; icon?: ReactNode; loading?: boolean; onRetry?: () => void }) { return <View style={styles.state}>{loading ? <ActivityIndicator size="small" color={colors.primary} /> : icon}{title ? <Text style={styles.stateTitle}>{title}</Text> : null}<Text style={styles.stateCopy}>{detail}</Text>{onRetry ? <Pressable onPress={onRetry} style={styles.retry}><Text style={styles.retryText}>Tải lại</Text></Pressable> : null}</View>; }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  moduleNavigationScroll: { flexGrow: 0, flexShrink: 0, height: 42, marginTop: 4 },
-  moduleNavigation: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16 },
-  moduleNavItem: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7 },
-  moduleNavItemActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  moduleNavText: { color: colors.ink, fontSize: 11, fontWeight: '700' },
-  moduleNavTextActive: { color: colors.white },
-  content: { padding: 16, paddingTop: 10, paddingBottom: 28 },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  searchBox: { flex: 1, height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, backgroundColor: colors.white },
+  container: { flex: 1, backgroundColor: colors.white },
+  topZoneBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 96, overflow: 'hidden' },
+  switcherBarWrap: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10 },
+  content: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 28 },
+  permissionState: { flex: 1, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  permissionTitle: { color: '#0F172A', fontSize: 16, fontWeight: '600', marginTop: 12, textAlign: 'center' },
+  permissionCopy: { color: '#64748B', fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 6 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  searchBox: { flex: 1, height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, backgroundColor: '#F6F8FC' },
   searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
-  addButton: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 13, backgroundColor: colors.primary },
-  addText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  filters: { flexDirection: 'row', gap: 7, paddingVertical: 10 },
-  filter: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
-  filterSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  filterTextSelected: { color: colors.white },
-  list: { gap: 10 },
-  card: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.white },
-  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  partnerIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#EAF2FF' },
-  partnerIdentity: { flex: 1, minWidth: 0, gap: 4 },
-  partnerName: { color: colors.ink, fontSize: 13, fontWeight: '800' },
-  partnerMeta: { flexDirection: 'row', alignItems: 'center', color: colors.muted, fontSize: 10 },
-  badge: { overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, fontSize: 9, fontWeight: '800' },
-  activeBadge: { color: '#16885A', backgroundColor: '#E8F7EF' },
-  inactiveBadge: { color: '#667085', backgroundColor: '#F0F2F5' },
-  commissionPanel: { flexDirection: 'row', gap: 6, marginTop: 11, padding: 9, borderRadius: 11, backgroundColor: '#F7F9FC' },
-  metricCell: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  metricValue: { color: colors.ink, fontSize: 10, fontWeight: '800', textAlign: 'center' },
-  metricLabel: { color: colors.muted, fontSize: 8, marginTop: 3, textAlign: 'center' },
-  balanceWarning: { color: '#B54708' },
-  cardActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginTop: 10, paddingTop: 9, borderTopWidth: 1, borderTopColor: '#F0F2F6' },
-  secondaryButton: { minHeight: 33, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#EEF4FF' },
-  secondaryText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
-  payoutButton: { minHeight: 33, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#E8F7EF' },
-  payoutButtonText: { color: '#16885A', fontSize: 10, fontWeight: '700' },
-  iconButton: { width: 33, height: 33, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#F0F3F8' },
-  state: { minHeight: 200, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, gap: 8 },
-  stateTitle: { color: colors.ink, fontSize: 14, fontWeight: '800', textAlign: 'center' },
-  stateCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
-  retry: { marginTop: 4, paddingHorizontal: 15, paddingVertical: 9, borderRadius: 11, backgroundColor: '#EAF2FF' },
-  retryText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
-  levelIntro: { marginBottom: 10 },
-  branchHint: { marginTop: 5, color: '#9A6700', fontSize: 9, fontWeight: '700' },
-  levelToolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  levelCount: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  levelCard: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.white },
-  levelIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#EAF2FF' },
-  levelCopy: { flex: 1 },
-  levelName: { color: colors.ink, fontSize: 12, fontWeight: '800' },
-  levelMeta: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  rate: { color: colors.primary, fontSize: 13, fontWeight: '800' },
-  levelActions: { flexDirection: 'row', gap: 5 },
-  modalBackdrop: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: 'rgba(15,23,42,0.45)' },
-  modalCard: { maxHeight: '88%', backgroundColor: colors.background, borderRadius: 24, overflow: 'hidden' },
-  modalHeader: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.white },
-  modalTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
-  modalSubtitle: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  closeButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#EEF1F6' },
-  formScroll: { flexGrow: 0 },
-  form: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 18 },
-  field: { marginBottom: 11 },
-  fieldLabel: { marginBottom: 5, color: colors.ink, fontSize: 10, fontWeight: '700' },
-  input: { minHeight: 42, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 11, backgroundColor: colors.white, color: colors.ink, fontSize: 11 },
-  multiline: { minHeight: 62, paddingTop: 9 },
-  sectionLabel: { marginTop: 4, marginBottom: 8, color: colors.ink, fontSize: 11, fontWeight: '800' },
-  statusOptions: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  statusOption: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
-  statusOptionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  statusText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  statusTextSelected: { color: colors.white },
-  modalActions: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 15, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.white },
-  cancelButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#EEF1F6' },
-  cancelText: { color: colors.ink, fontSize: 11, fontWeight: '700' },
-  saveButton: { flex: 1.4, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primary },
-  saveText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  disabled: { opacity: 0.6 },
-  detailContent: { padding: 16, paddingBottom: 24 },
-  detailStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 10, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
-  detailMetric: { width: '47%', padding: 8 },
-  detailMetricValue: { color: colors.ink, fontSize: 12, fontWeight: '800' },
-  detailMetricLabel: { color: colors.muted, fontSize: 9, marginTop: 3 },
-  detailHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7, marginTop: 16, marginBottom: 7 },
-  sectionTitle: { color: colors.ink, fontSize: 12, fontWeight: '800' },
-  sectionHint: { color: colors.muted, fontSize: 9 },
-  detailRow: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#EDF0F4' },
-  detailRowIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#EAF2FF' },
-  detailRowCopy: { flex: 1, minWidth: 0 },
-  detailName: { color: colors.ink, fontSize: 11, fontWeight: '700' },
-  detailMeta: { color: colors.muted, fontSize: 9, marginTop: 3 },
-  detailAmount: { color: colors.primary, fontSize: 10, fontWeight: '800' },
-  emptyDetail: { paddingVertical: 14, color: colors.muted, fontSize: 10, textAlign: 'center' },
-  payoutHeader: { marginTop: 18 },
-  smallAction: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.primary },
-  smallActionText: { color: colors.white, fontSize: 10, fontWeight: '700' },
-  payoutRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: '#EDF0F4' },
-  noteText: { maxWidth: 96, color: colors.muted, fontSize: 9 },
-  payoutBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: 'rgba(15,23,42,0.45)' },
-  payoutCard: { width: '100%', maxWidth: 430, padding: 18, borderRadius: 24, overflow: 'hidden', backgroundColor: colors.background },
-  payoutTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  payoutIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#EAF2FF' },
-  payoutTitle: { marginTop: 10, color: colors.ink, fontSize: 16, fontWeight: '800' },
-  payoutSubtitle: { color: colors.muted, fontSize: 10, marginTop: 2 },
-  balanceBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 12, padding: 12, borderWidth: 1, borderColor: '#D7E5FF', borderRadius: 12, backgroundColor: '#EFF5FF' },
-  balanceLabel: { color: colors.ink, fontSize: 10, fontWeight: '700' },
-  balanceValue: { color: colors.primary, fontSize: 12, fontWeight: '800' },
-  modalActionsInline: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  summaryInlineLine: { paddingVertical: 5, paddingHorizontal: 2, marginBottom: 4 },
+  summaryInlineText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
+  summaryInlineVal: { color: '#0F172A', fontWeight: '600' },
+  listFlat: { marginHorizontal: -14, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
+  cleanRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', paddingHorizontal: 16, paddingVertical: 13 },
+  cleanRowPressed: { backgroundColor: '#F8FAFC' },
+  avatarCircle: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginTop: 1, flexShrink: 0 },
+  avatarCircleText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  cleanRowBody: { flex: 1, minWidth: 0, gap: 3 },
+  cleanTitleLine: { fontSize: 14.5 },
+  rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
+  rowKindMuted: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
+  cleanStatusText: { fontSize: 12, fontWeight: '400', marginTop: 1 },
+  branchHint: { marginBottom: 10, color: '#B45309', fontSize: 12.5, fontWeight: '500' },
+  rate: { color: colors.primary, fontSize: 15, fontWeight: '600', marginRight: 6 },
+  levelActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  iconBtn: { padding: 7 },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  infoLabel: { color: '#64748B', fontSize: 13, fontWeight: '400' },
+  infoValue: { flex: 1, color: '#111827', fontSize: 13.5, fontWeight: '500', textAlign: 'right' },
+  detailSectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  detailRowCopy: { flex: 1, minWidth: 0, gap: 2 },
+  detailName: { color: '#0F172A', fontSize: 14, fontWeight: '500' },
+  detailMeta: { color: '#64748B', fontSize: 12.5 },
+  detailAmount: { color: colors.primary, fontSize: 13.5, fontWeight: '600' },
+  emptyDetail: { paddingVertical: 14, color: '#94A3B8', fontSize: 13, textAlign: 'center' },
+  smallAction: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, borderRadius: 10, backgroundColor: colors.primary },
+  smallActionText: { color: colors.white, fontSize: 12.5, fontWeight: '600' },
 });

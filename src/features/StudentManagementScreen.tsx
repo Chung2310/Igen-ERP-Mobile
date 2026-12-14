@@ -1,8 +1,9 @@
 import { BrandLoader, CenteredPageLoader } from '@/components/BrandLoader';
+import { AnimatedFilterContent, SlidingSegmentBar } from '@/components/CenteringChipBar';
 import { IgenStudentEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal, type FullScreenHeaderMenuItem } from '@/components/FullScreenFormModal';
 import { HrFab } from '@/features/hr/components/HrFab';
-import { HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
+import { HrFormDateRow, HrFormSectionTitle, HrFormSelectRow } from '@/features/hr/components/HrFormFields';
 import {
   ModuleSectionSwitcher,
   useModuleSectionTransition,
@@ -18,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, Animated, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
-import { Banknote, BarChart2, Bell, BookOpen, Building2, CalendarCheck, CalendarDays, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Download, Eye, GraduationCap, PauseCircle, Pencil, Plus, QrCode, RefreshCw, Route, Search, Share2, SlidersHorizontal, Tag, Trash2, UsersRound, Wrench, X } from 'lucide-react-native';
+import { Banknote, BarChart2, Bell, BookOpen, Building2, CalendarCheck, CalendarDays, Check, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Download, Eye, GraduationCap, MoreHorizontal, PauseCircle, Pencil, Plus, QrCode, RefreshCw, Route, Search, Share2, SlidersHorizontal, Tag, Trash2, UsersRound, Wrench, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { getErpWebUrl } from '@/core/network/erpWebLinks';
 import { ApiError } from '@/core/network/apiClient';
@@ -151,6 +152,47 @@ type EntityDetailTarget =
   | { kind: 'resource'; item: StudentResource }
   | { kind: 'roadmap'; item: RoadmapRecord };
 
+function QualityThresholdIcon({ size = 18, color = colors.primary }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 6.5H8.5M13.5 6.5H20" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+      <Circle cx="11" cy="6.5" r="2.25" stroke={color} strokeWidth={1.75} />
+      <Path d="M4 12H13.5M18.5 12H20" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+      <Circle cx="16" cy="12" r="2.25" stroke={color} strokeWidth={1.75} />
+      <Path d="M4 17.5H6.5M11.5 17.5H20" stroke={color} strokeWidth={1.75} strokeLinecap="round" />
+      <Circle cx="9" cy="17.5" r="2.25" stroke={color} strokeWidth={1.75} />
+    </Svg>
+  );
+}
+
+function CsvExportIcon({ size = 18, color = colors.primary }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M14 2.75H7C5.76 2.75 4.75 3.76 4.75 5V19C4.75 20.24 5.76 21.25 7 21.25H17C18.24 21.25 19.25 20.24 19.25 19V8L14 2.75Z"
+        stroke={color}
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M14 2.75V8H19.25"
+        stroke={color}
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M12 11.25V17.25M9.5 14.75L12 17.25L14.5 14.75"
+        stroke={color}
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function StudentManagementScreen(_props: FeatureScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, activeBranchId, setActiveBranchId } = useAuth();
@@ -179,6 +221,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const [courses, setCourses] = useState<CourseRecord[]>([]);
   const [courseCategories, setCourseCategories] = useState<CourseCategoryRecord[]>([]);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [areaToolsSheetOpen, setAreaToolsSheetOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [batches, setBatches] = useState<BatchRecord[]>([]);
@@ -194,11 +237,13 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const [quality, setQuality] = useState<QualityRow[]>([]);
   const [roadmaps, setRoadmaps] = useState<RoadmapRecord[]>([]);
   const [waitlist, setWaitlist] = useState<WaitlistRecord[]>([]);
+  const [roadmapSubTab, setRoadmapSubTab] = useState<'roadmaps' | 'waitlist'>('roadmaps');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [qualityToolsOpen, setQualityToolsOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState('Tất cả');
   const [courseFilter, setCourseFilter] = useState('Tất cả');
   const [progressFilter, setProgressFilter] = useState('Tất cả');
@@ -392,7 +437,14 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   useEffect(() => { setVisibleCount(DEFAULT_LOAD_MORE_LIMIT); }, [area, search, statusFilter, courseFilter, progressFilter, batchFilter, feeFilter, dateFromFilter, dateToFilter, resourceTypeFilter]);
 
   const resetFilters = () => { setStatusFilter('Tất cả'); setCourseFilter('Tất cả'); setProgressFilter('Tất cả'); setBatchFilter('Tất cả'); setFeeFilter('Tất cả học phí'); setDateFromFilter(''); setDateToFilter(''); setResourceTypeFilter('Tất cả'); setSortFilter('newest'); };
-  const activeFilterCount = Number(statusFilter !== 'Tất cả') + Number(courseFilter !== 'Tất cả') + Number(progressFilter !== 'Tất cả') + Number(batchFilter !== 'Tất cả') + Number(feeFilter !== 'Tất cả học phí') + Number(Boolean(dateFromFilter || dateToFilter)) + Number(resourceTypeFilter !== 'Tất cả');
+  const activeFilterCount =
+    Number(filterOptions(area).length > 0 && statusFilter !== 'Tất cả') +
+    Number((area === 'students' || area === 'courses' || area === 'batches' || area === 'quality') && courseFilter !== 'Tất cả') +
+    Number(area === 'batches' && progressFilter !== 'Tất cả') +
+    Number((area === 'quality' || area === 'exams') && batchFilter !== 'Tất cả') +
+    Number((area === 'students' || area === 'fees') && feeFilter !== 'Tất cả học phí') +
+    Number((area === 'students' || area === 'exams' || area === 'fees' || area === 'classrooms') && Boolean(dateFromFilter || dateToFilter)) +
+    Number((area === 'classrooms' || area === 'resources') && resourceTypeFilter !== 'Tất cả');
   const resultCount = area === 'students' ? visibleStudents.length : area === 'courses' ? visibleCourses.length : area === 'batches' ? visibleBatches.length : area === 'quality' ? visibleQuality.length : area === 'exams' ? visibleExams.length : area === 'fees' ? Math.max(visiblePayments.length, visibleFeeStudents.length) : area === 'retention' ? visibleEnrollments.length : area === 'notifications' ? visibleNotifications.length : area === 'roadmap' ? Math.max(visibleRoadmaps.length, visibleWaitlist.length) : visibleResources.length;
 
   async function exportCurrentArea() {
@@ -1178,44 +1230,47 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
           onPress={() => setFilterOpen(true)}
           style={({ pressed }) => [styles.filterTriggerBtn, pressed && { opacity: 0.65 }]}
         >
-          <ActiveAreaIcon size={17} strokeWidth={1.6} color={activeFilterCount > 0 ? colors.primary : colors.ink} />
-          <Text numberOfLines={1} style={[styles.filterTriggerText, activeFilterCount > 0 && styles.filterTriggerTextActive]}>
-            {activeFilterCount > 0
-              ? (statusFilter !== 'Tất cả' && activeFilterCount === 1 ? filterLabel(area, statusFilter) : `Bộ lọc (${activeFilterCount})`)
-              : defaultFilterTriggerLabel(area)}
+          <ActiveAreaIcon size={17} strokeWidth={1.6} color={colors.ink} />
+          <Text numberOfLines={1} style={styles.filterTriggerText}>
+            {area === 'fees'
+              ? feeFilter
+              : activeFilterCount > 0
+                ? (statusFilter !== 'Tất cả' && activeFilterCount === 1 ? filterLabel(area, statusFilter) : 'Bộ lọc')
+                : defaultFilterTriggerLabel(area)}
           </Text>
-          <ChevronDown size={15} strokeWidth={1.7} color={activeFilterCount > 0 ? colors.primary : '#64748B'} />
+          <ChevronDown size={15} strokeWidth={1.7} color="#64748B" />
         </Pressable>
 
         <View style={styles.topActionLinks}>
           {area === 'students' && canManage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="QR đăng ký học viên" onPress={() => void openRegisterQr()} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
-              <QrCode size={15} strokeWidth={1.9} color={colors.primary} />
-              <Text style={styles.topActionLinkText}>QR</Text>
+            <StudentDataTransfer
+              students={visibleStudents}
+              batches={batches}
+              scope={scope}
+              onImported={() => { void load(true); }}
+              onOpenQr={() => void openRegisterQr()}
+            />
+          ) : null}
+          {(area === 'courses' && canManage) || area === 'exams' || area === 'fees' || area === 'retention' || area === 'roadmap' || area === 'classrooms' || area === 'resources' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tiện ích"
+              onPress={() => setAreaToolsSheetOpen(true)}
+              hitSlop={10}
+              style={({ pressed }) => [styles.topIconBtn, pressed && { opacity: 0.6 }]}
+            >
+              <MoreHorizontal size={20} strokeWidth={1.9} color={colors.ink} />
             </Pressable>
           ) : null}
-          {area === 'courses' && canManage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Quản lý danh mục khóa học" onPress={() => setCategoryModalOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
-              <Tag size={14} strokeWidth={1.9} color={colors.primary} />
-              <Text style={styles.topActionLinkText}>Danh mục</Text>
-            </Pressable>
-          ) : null}
-          {area === 'quality' && canManage ? (
-            <Pressable onPress={() => void openQualityThresholdSettings()} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
-              <SlidersHorizontal size={14} strokeWidth={1.9} color={colors.primary} />
-              <Text style={styles.topActionLinkText}>Ngưỡng</Text>
-            </Pressable>
-          ) : null}
-          {(area === 'classrooms' || area === 'resources') && canManage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={area === 'classrooms' ? 'Quản lý phân loại phòng học' : 'Quản lý phân loại thiết bị'} onPress={() => setCategoryModalOpen(true)} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
-              <Tag size={14} strokeWidth={1.9} color={colors.primary} />
-              <Text style={styles.topActionLinkText}>Phân loại</Text>
-            </Pressable>
-          ) : null}
-          {area !== 'students' && area !== 'courses' && area !== 'batches' ? (
-            <Pressable onPress={() => void exportCurrentArea()} hitSlop={8} style={({ pressed }) => [styles.topActionLink, pressed && { opacity: 0.6 }]}>
-              <Download size={14} strokeWidth={1.9} color={colors.primary} />
-              <Text style={styles.topActionLinkText}>Xuất CSV</Text>
+          {area === 'quality' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tiện ích chất lượng đào tạo"
+              onPress={() => setQualityToolsOpen(true)}
+              hitSlop={10}
+              style={({ pressed }) => [styles.topIconBtn, pressed && { opacity: 0.6 }]}
+            >
+              <MoreHorizontal size={20} strokeWidth={1.9} color={colors.ink} />
             </Pressable>
           ) : null}
         </View>
@@ -1224,10 +1279,20 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       <View style={styles.toolbar}>
         <View style={styles.searchBox}><Search size={16} strokeWidth={1.7} color="#94A3B8" /><TextInput value={search} onChangeText={setSearch} placeholder={placeholderForArea(area)} placeholderTextColor="#94A3B8" style={styles.searchInput} />{search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><X size={16} color="#94A3B8" /></Pressable> : null}</View>
       </View>
-      {area === 'students' && canManage ? <StudentDataTransfer students={visibleStudents} batches={batches} scope={scope} onImported={() => { void load(true); }} /> : null}
+      {area === 'roadmap' ? (
+        <SlidingSegmentBar
+          items={[
+            { key: 'roadmaps', label: `Lộ trình đào tạo (${visibleRoadmaps.length})` },
+            { key: 'waitlist', label: `Chờ xếp lớp (${visibleWaitlist.length})` },
+          ]}
+          activeKey={roadmapSubTab}
+          onSelect={setRoadmapSubTab}
+          style={{ marginHorizontal: -14, marginBottom: 8 }}
+        />
+      ) : null}
       {error ? <LoadState title="Chưa có dữ liệu để hiển thị" detail="Đã mở thông báo lỗi. Hãy thử tải lại sau khi đóng thông báo." onRetry={() => void load()} /> : loading ? <LoadState title="Đang tải dữ liệu" detail={`Đang kết nối danh mục ${navLabel.toLocaleLowerCase('vi')} với IGen-ERP…`} busy /> : <>
       {renderArea(area, { students: area === 'fees' ? visibleFeeStudents : visibleStudents, courses: visibleCourses, batches: visibleBatches, allBatches: batches, exams: visibleExams, quality: visibleQuality, payments: visiblePayments, notifications: visibleNotifications, resources: visibleResources, roadmaps: visibleRoadmaps, waitlist: visibleWaitlist, enrollments: visibleEnrollments }, {
-        canManage, visibleCount, scheduleDate: dateFromFilter || today(), openStudentDetail, openEntityDetail: setEntityDetail, openStudentPayment, openEdit, updateRoadmap: (id, input) => updateLearningRoadmap(id, input, scope), toggleResourceMaintenance: (item) => void toggleResourceMaintenance(item), confirmDelete, deleteStudentRecord: (id) => deleteStudent(id, scope), deleteCourseRecord: (id) => deleteCourse(id, scope), deleteBatchRecord: (id) => deleteBatch(id, scope), deleteExamRecord: (id) => deleteExam(id, scope), deleteResourceRecord: (id) => deleteStudentResource(id, scope), openBatchDetail: (item) => setViewingBatch(item), openBatchManager, openBatchProgression, openAttendance, openBatchHistory: (item) => setHistoryBatch(item), openBatchAssignments: (item) => setAssignmentsBatch(item), setQualityDetail: openQualityReview, openExamAssignment, openExamScores,
+        canManage, visibleCount, roadmapSubTab, scheduleDate: dateFromFilter || today(), openStudentDetail, openEntityDetail: setEntityDetail, openStudentPayment, openEdit, updateRoadmap: (id, input) => updateLearningRoadmap(id, input, scope), toggleResourceMaintenance: (item) => void toggleResourceMaintenance(item), confirmDelete, deleteStudentRecord: (id) => deleteStudent(id, scope), deleteCourseRecord: (id) => deleteCourse(id, scope), deleteBatchRecord: (id) => deleteBatch(id, scope), deleteExamRecord: (id) => deleteExam(id, scope), deleteResourceRecord: (id) => deleteStudentResource(id, scope), openBatchDetail: (item) => setViewingBatch(item), openBatchManager, openBatchProgression, openAttendance, openBatchHistory: (item) => setHistoryBatch(item), openBatchAssignments: (item) => setAssignmentsBatch(item), setQualityDetail: openQualityReview, openExamAssignment, openExamScores,
         setEnrollmentAction: (batch, enrollment, student) => { setEnrollmentAction({ batch, enrollment, student }); setDraft((current) => ({ ...current, reason: enrollment.suspensionReason || '', expectedReturnAt: enrollment.expectedReturnAt || '', targetBatchId: '' })); }, openBooking: (resource) => { setBookingResource(resource); setDraft((current) => ({ ...current, purpose: '', by: user?.displayName || '', bookingDate: today(), startTime: '09:00', endTime: '10:00' })); },
         deleteNotification: (item) => confirmDelete('thông báo', () => deleteStudentNotification(String(item.id || item._id), scope)), markNotificationInstallmentPaid, deletePayment: (item) => confirmDelete('giao dịch thu học phí', () => deletePayment(String(item.id || item._id), scope)),
         placeWaitlistRow, cancelBooking: (resource, bookingId) => confirmDelete('lịch sử sử dụng', () => deleteResourceBooking(resource.id, bookingId, scope)), load,
@@ -1236,7 +1301,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
     </ScrollView>
     </Animated.View>
 
-    {showAdd ? (
+    {showAdd && (area !== 'roadmap' || roadmapSubTab === 'roadmaps') ? (
       <HrFab
         label={area === 'students' ? 'Thêm học viên' : area === 'courses' ? 'Thêm khóa học' : area === 'batches' ? 'Thêm lớp' : area === 'exams' ? 'Thêm kỳ thi' : area === 'fees' ? 'Thu học phí' : area === 'notifications' ? 'Gửi thông báo' : area === 'roadmap' ? 'Tạo lộ trình' : area === 'classrooms' ? 'Thêm phòng học' : 'Thêm thiết bị'}
         onPress={openCreate}
@@ -1356,7 +1421,6 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
             <Text style={styles.cardTitle} numberOfLines={1}>{studentDetail.fullName}</Text>
             <Text style={styles.cardMeta} numberOfLines={1}>{studentDetail.phone} · {studentDetail.email || 'Chưa có email'}</Text>
             <View style={styles.statusInline}>
-              <View style={[styles.statusDot, { backgroundColor: statusToneColor(statusOf(studentDetail)) }]} />
               <Text style={[styles.statusInlineText, { color: statusToneColor(statusOf(studentDetail)) }]}>{statusOf(studentDetail)}</Text>
             </View>
           </View>
@@ -1461,7 +1525,9 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
               <Detail label="Học phí" value={entityDetail.item.fee ? money(String(entityDetail.item.fee).replace(/\D/g, '')) : 'Miễn phí'} />
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Trạng thái</Text>
-                <Badge label={entityDetail.item.status || 'Hoạt động'} />
+                <Text style={[styles.statusInlineText, { color: statusToneColor(entityDetail.item.status || 'Hoạt động') }]}>
+                  {entityDetail.item.status || 'Hoạt động'}
+                </Text>
               </View>
             </>
           ) : entityDetail.kind === 'exam' ? (
@@ -1798,37 +1864,89 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
     <FullScreenFormModal
       visible={categoryModalOpen}
-      title={area === 'courses' ? 'Quản lý danh mục khóa học' : `Quản lý phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'}`}
+      title={area === 'courses' ? 'Danh mục khóa học' : `Phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'}`}
       onClose={() => { if (!categoryBusy) setCategoryModalOpen(false); }}
+      rightAction={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Thêm danh mục"
+          disabled={categoryBusy || !newCategoryName.trim()}
+          onPress={() => void addActiveCategory()}
+          hitSlop={10}
+          style={({ pressed }) => [
+            styles.categoryHeaderAction,
+            (categoryBusy || !newCategoryName.trim()) && { opacity: 0.35 },
+            pressed && { opacity: 0.6 },
+          ]}
+        >
+          {categoryBusy ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <Text style={styles.categoryHeaderActionText}>Thêm</Text>
+          )}
+        </Pressable>
+      }
     >
-      <View style={{ gap: 10 }}>
-        <View style={[styles.row, { marginBottom: 4 }]}>
-          <TextInput
-            value={newCategoryName}
-            onChangeText={setNewCategoryName}
-            placeholder={area === 'courses' ? 'Nhập tên danh mục mới...' : `Nhập phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'}...`}
-            placeholderTextColor="#94A3B8"
-            style={[styles.searchBox, { flex: 1, color: '#0F172A', fontSize: 13.5 }]}
-            returnKeyType="done"
-            onSubmitEditing={() => { void addActiveCategory(); }}
-          />
-          <Pressable disabled={categoryBusy || !newCategoryName.trim()} onPress={() => void addActiveCategory()} style={[styles.saveButton, (categoryBusy || !newCategoryName.trim()) && styles.disabled]}>
-            {categoryBusy ? <ActivityIndicator color={colors.white} size="small" /> : <><Plus size={14} color={colors.white} style={{ marginRight: 4 }} /><Text style={styles.saveText}>Thêm</Text></>}
-          </Pressable>
-        </View>
-        {(area === 'courses' ? courseCategories : visibleResourceCategories).length === 0 ? (
-          <Text style={styles.emptyHint}>{area === 'courses' ? 'Chưa có danh mục khóa học nào.' : `Chưa có phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'} nào.`}</Text>
-        ) : (
-          (area === 'courses' ? courseCategories : visibleResourceCategories).map((cat) => (
-            <View key={cat.id} style={styles.optionRow}>
-              <Tag size={14} color={colors.primary} />
-              <Text style={[styles.optionTitle, { flex: 1 }]}>{cat.name}</Text>
-              <Pressable disabled={categoryBusy} onPress={() => removeActiveCategory(cat)} style={styles.miniAction}>
-                <Trash2 size={14} color="#B42318" />
+      <View style={styles.categoryModalBody}>
+        <View style={styles.categoryInputBlock}>
+          <Text style={styles.categoryInputLabel}>
+            {area === 'courses' ? 'Tên danh mục mới' : `Tên phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'} mới`}
+          </Text>
+          <View style={styles.categoryInputRow}>
+            <TextInput
+              value={newCategoryName}
+              onChangeText={setNewCategoryName}
+              placeholder={area === 'courses' ? 'VD: Ngoại ngữ, Tin học & AI...' : `Nhập phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'}...`}
+              placeholderTextColor="#9CA3AF"
+              style={styles.categoryTextInput}
+              returnKeyType="done"
+              onSubmitEditing={() => { void addActiveCategory(); }}
+            />
+            {newCategoryName ? (
+              <Pressable onPress={() => setNewCategoryName('')} hitSlop={8}>
+                <X size={16} color="#9CA3AF" />
               </Pressable>
-            </View>
-          ))
-        )}
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.categoryListSection}>
+          <Text style={styles.categorySectionLabel}>
+            {area === 'courses'
+              ? `Danh mục hiện có (${courseCategories.length})`
+              : `Phân loại hiện có (${visibleResourceCategories.length})`}
+          </Text>
+          {(area === 'courses' ? courseCategories : visibleResourceCategories).length === 0 ? (
+            <Text style={styles.categoryEmptyText}>
+              {area === 'courses'
+                ? 'Chưa có danh mục khóa học nào.'
+                : `Chưa có phân loại ${area === 'classrooms' ? 'phòng học' : 'thiết bị'} nào.`}
+            </Text>
+          ) : (
+            (area === 'courses' ? courseCategories : visibleResourceCategories).map((cat, idx, arr) => (
+              <View
+                key={cat.id}
+                style={[
+                  styles.categoryListRow,
+                  idx === arr.length - 1 && styles.categoryListRowLast,
+                ]}
+              >
+                <Tag size={16} strokeWidth={1.7} color="#64748B" />
+                <Text numberOfLines={1} style={styles.categoryListName}>{cat.name}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xóa ${cat.name}`}
+                  disabled={categoryBusy}
+                  onPress={() => removeActiveCategory(cat)}
+                  hitSlop={10}
+                  style={({ pressed }) => [styles.categoryDeleteIcon, pressed && { opacity: 0.55 }]}
+                >
+                  <Trash2 size={17} strokeWidth={1.7} color="#DC2626" />
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
       </View>
     </FullScreenFormModal>
 
@@ -1836,28 +1954,33 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       visible={registerQrOpen}
       title="QR đăng ký học viên"
       onClose={() => setRegisterQrOpen(false)}
-      footer={
-        <View style={styles.detailActionRow}>
-          <Pressable disabled={!registerQrUrl || registerQrLoading} onPress={() => void Share.share({ message: registerQrUrl, url: registerQrUrl })} style={[styles.saveButton, { flex: 1 }, (!registerQrUrl || registerQrLoading) && styles.disabled]}>
-            <Share2 size={14} color={colors.white} style={{ marginRight: 6 }} />
-            <Text style={styles.saveText}>Chia sẻ link</Text>
-          </Pressable>
-          <Pressable disabled={registerQrLoading} onPress={() => void openRegisterQr()} style={[styles.cancelButton, { flexDirection: 'row', alignItems: 'center', gap: 5 }, registerQrLoading && styles.disabled]}>
-            <RefreshCw size={13} color={colors.ink} />
-            <Text style={styles.cancelText}>Tạo lại</Text>
-          </Pressable>
-        </View>
+      rightAction={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tạo lại mã QR"
+          disabled={registerQrLoading}
+          onPress={() => void openRegisterQr()}
+          hitSlop={10}
+          style={({ pressed }) => [
+            { minWidth: 44, height: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+            registerQrLoading && { opacity: 0.45 },
+            pressed && { opacity: 0.55 },
+          ]}
+        >
+          <Text style={{ color: colors.primary, fontSize: 15, fontWeight: '500' }}>
+            {registerQrLoading ? 'Đang tạo...' : 'Tạo lại'}
+          </Text>
+        </Pressable>
       }
     >
-      <View style={{ gap: 12 }}>
+      <View style={{ gap: 16 }}>
         <Text style={styles.helperText}>Học viên quét mã để tự điền hồ sơ, bản ghi sẽ về thẳng danh sách của bạn.</Text>
-        <View style={styles.qrPanel}>
+        <View style={[styles.qrPanel, { paddingVertical: 24 }]}>
           {registerQrLoading ? (
-            <ActivityIndicator size="large" color={colors.primary} style={{ marginVertical: 64 }} />
+            <ActivityIndicator size="large" color={colors.primary} style={{ marginVertical: 100 }} />
           ) : registerQrUrl ? (
-            <QRCode value={registerQrUrl} size={196} backgroundColor={colors.white} color={colors.ink} />
+            <QRCode value={registerQrUrl} size={268} backgroundColor={colors.white} color={colors.ink} />
           ) : null}
-          {registerQrUrl ? <Text selectable style={styles.qrUrl}>{registerQrUrl}</Text> : null}
         </View>
       </View>
     </FullScreenFormModal>
@@ -1878,36 +2001,272 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
     <BatchAttendanceHistoryModal batch={historyBatch} students={students} onClose={() => setHistoryBatch(null)} />
     <BatchAssignmentsModal batch={assignmentsBatch} students={students} scope={scope} canManage={canManage} onClose={() => setAssignmentsBatch(null)} />
 
+    <Modal visible={areaToolsSheetOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setAreaToolsSheetOpen(false)}>
+      <Pressable style={styles.sheetBackdrop} onPress={() => setAreaToolsSheetOpen(false)}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
+          <View style={styles.sheetHandle} />
+          {area === 'courses' && canManage ? (
+            <Pressable
+              onPress={() => {
+                setAreaToolsSheetOpen(false);
+                setTimeout(() => setCategoryModalOpen(true), 120);
+              }}
+              style={({ pressed }) => [styles.areaToolRow, styles.areaToolRowLast, pressed && styles.areaToolRowPressed]}
+            >
+              <Tag size={17} strokeWidth={1.7} color={colors.primary} />
+              <Text style={styles.areaToolRowText}>Quản lý danh mục khóa học</Text>
+            </Pressable>
+          ) : null}
+          {(area === 'classrooms' || area === 'resources') && canManage ? (
+            <Pressable
+              onPress={() => {
+                setAreaToolsSheetOpen(false);
+                setTimeout(() => setCategoryModalOpen(true), 120);
+              }}
+              style={({ pressed }) => [styles.areaToolRow, pressed && styles.areaToolRowPressed]}
+            >
+              <Tag size={17} strokeWidth={1.7} color={colors.primary} />
+              <Text style={styles.areaToolRowText}>
+                {area === 'classrooms' ? 'Quản lý phân loại phòng học' : 'Quản lý phân loại thiết bị'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {area === 'exams' || area === 'fees' || area === 'retention' || area === 'roadmap' || area === 'classrooms' || area === 'resources' ? (
+            <Pressable
+              onPress={() => {
+                setAreaToolsSheetOpen(false);
+                setTimeout(() => { void exportCurrentArea(); }, 120);
+              }}
+              style={({ pressed }) => [styles.areaToolRow, styles.areaToolRowLast, pressed && styles.areaToolRowPressed]}
+            >
+              <CsvExportIcon size={18} color={colors.primary} />
+              <Text style={styles.areaToolRowText}>Xuất CSV</Text>
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+
     <Modal visible={filterOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setFilterOpen(false)}>
       <Pressable style={styles.sheetBackdrop} onPress={() => setFilterOpen(false)}>
-        <Pressable style={[styles.sheetModal, { maxHeight: '86%', paddingHorizontal: 0, paddingBottom: Math.max(insets.bottom, 14) }]} onPress={() => {}}>
+        {area === 'fees' ? (
+          <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            {[
+              { value: 'Tất cả học phí', label: 'Tất cả học phí' },
+              { value: 'Còn nợ', label: 'Còn nợ' },
+              { value: 'Đã hoàn thành', label: 'Đã hoàn thành' },
+              { value: 'Miễn phí', label: 'Miễn phí' },
+            ].map((option) => {
+              const selected = feeFilter === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => {
+                    setFeeFilter(option.value);
+                    setFilterOpen(false);
+                  }}
+                  style={[styles.sheetRow, selected && styles.sheetRowActive]}
+                >
+                  <Text
+                    style={[
+                      styles.sheetRowTitle,
+                      { flex: 1, fontWeight: selected ? '500' : '400' },
+                      selected && { color: colors.primary },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                  {selected ? <Check size={17} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        ) : area === 'courses' || area === 'batches' || area === 'quality' || area === 'notifications' || area === 'retention' || area === 'roadmap' || area === 'classrooms' || area === 'resources' ? (
+          <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            {filterOptions(area).map((option) => {
+              const selected = statusFilter === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => {
+                    setStatusFilter(option.value);
+                    setFilterOpen(false);
+                  }}
+                  style={[styles.sheetRow, selected && styles.sheetRowActive]}
+                >
+                  <Text
+                    style={[
+                      styles.sheetRowTitle,
+                      { flex: 1, fontWeight: selected ? '500' : '400' },
+                      selected && { color: colors.primary },
+                    ]}
+                  >
+                    {option.value === 'Tất cả' ? defaultFilterTriggerLabel(area) : option.label}
+                  </Text>
+                  {selected ? <Check size={17} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        ) : (
+        <Pressable style={[styles.filterSheetModal, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
-          <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={styles.filterModalContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {filterOptions(area).length ? <FilterChoice title="Trạng thái" value={statusFilter} options={filterOptions(area)} onChange={setStatusFilter} /> : null}
-          {area === 'students' ? <>
-            <FilterChoice title="Khóa học" value={courseFilter} options={[{ value: 'Tất cả', label: 'Tất cả khóa học' }, ...courses.map((item) => ({ value: item.id, label: `${item.code} · ${item.title}` }))]} onChange={setCourseFilter} />
-            <FilterChoice title="Tình trạng học phí" value={feeFilter} options={['Tất cả học phí', 'Miễn phí', 'Đã đóng đủ', 'Chưa đóng', 'Còn thiếu'].map((value) => ({ value, label: value }))} onChange={setFeeFilter} />
-            <View style={styles.filterDateRow}><DateTimeField label="Đăng ký từ" mode="date" value={dateFromFilter} onChange={setDateFromFilter} allowClear /><DateTimeField label="Đến ngày" mode="date" value={dateToFilter} onChange={setDateToFilter} allowClear /></View>
-            <FilterChoice title="Sắp xếp" value={sortFilter} options={[{ value: 'newest', label: 'Mới đăng ký trước' }, { value: 'oldest', label: 'Cũ nhất trước' }, { value: 'name-asc', label: 'Họ tên A–Z' }, { value: 'name-desc', label: 'Họ tên Z–A' }]} onChange={setSortFilter} />
-          </> : null}
-          {area === 'courses' ? <FilterChoice title="Danh mục khóa học" value={courseFilter} options={[{ value: 'Tất cả', label: 'Tất cả danh mục' }, ...Array.from(new Set([...courseCategories.map((item) => item.name), ...courses.map((item) => item.category)])).filter(Boolean).map((value) => ({ value, label: value }))]} onChange={setCourseFilter} /> : null}
-          {area === 'batches' ? <><FilterChoice title="Khóa học" value={courseFilter} options={[{ value: 'Tất cả', label: 'Tất cả khóa học' }, ...courses.map((item) => ({ value: item.id, label: `${item.code} · ${item.title}` }))]} onChange={setCourseFilter} /><FilterChoice title="Tiến độ lớp" value={progressFilter} options={['Tất cả', 'Chưa bắt đầu', 'Có tiến độ', 'Hoàn thành'].map((value) => ({ value, label: value }))} onChange={setProgressFilter} /></> : null}
-          {area === 'quality' ? <>
-            <FilterChoice title="Lớp học" value={batchFilter} options={[{ value: 'Tất cả', label: 'Tất cả lớp' }, ...batches.map((item) => ({ value: item.id, label: `${item.code} · ${item.courseTitle || ''}` }))]} onChange={setBatchFilter} />
-            <FilterChoice title="Khóa học" value={courseFilter} options={[{ value: 'Tất cả', label: 'Tất cả khóa học' }, ...courses.map((item) => ({ value: item.id, label: `${item.code} · ${item.title}` }))]} onChange={setCourseFilter} />
-          </> : null}
-          {area === 'exams' ? <>
-            <FilterChoice title="Lớp học" value={batchFilter} options={[{ value: 'Tất cả', label: 'Tất cả lớp' }, ...batches.map((item) => ({ value: item.id, label: `${item.code} · ${item.courseTitle || ''}` }))]} onChange={setBatchFilter} />
-            <View style={styles.filterDateRow}><DateTimeField label="Ngày thi từ" mode="date" value={dateFromFilter} onChange={setDateFromFilter} allowClear /><DateTimeField label="Đến ngày" mode="date" value={dateToFilter} onChange={setDateToFilter} allowClear /></View>
-          </> : null}
-          {area === 'fees' ? <>
-            <FilterChoice title="Tình trạng học phí" value={feeFilter === 'Tất cả học phí' ? 'Tất cả' : feeFilter} options={['Tất cả', 'Còn nợ', 'Đã hoàn thành', 'Miễn phí'].map((value) => ({ value, label: value }))} onChange={(value) => setFeeFilter(value === 'Tất cả' ? 'Tất cả học phí' : value)} />
-            <View style={styles.filterDateRow}><DateTimeField label="Ngày thu từ" mode="date" value={dateFromFilter} onChange={setDateFromFilter} allowClear /><DateTimeField label="Đến ngày" mode="date" value={dateToFilter} onChange={setDateToFilter} allowClear /></View>
-          </> : null}
-          {area === 'classrooms' || area === 'resources' ? <FilterChoice title={area === 'classrooms' ? 'Loại phòng học' : 'Loại thiết bị'} value={resourceTypeFilter} options={[{ value: 'Tất cả', label: 'Tất cả loại' }, ...Array.from(new Set(resources.filter((item) => area === 'classrooms' ? normalize(item.type).includes('phong hoc') : !normalize(item.type).includes('phong hoc')).map((item) => item.type))).map((value) => ({ value, label: value }))]} onChange={setResourceTypeFilter} /> : null}
-          {area === 'classrooms' ? <View style={styles.filterDateRow}><DateTimeField label="Ngày xem lịch phòng" mode="date" value={dateFromFilter} onChange={setDateFromFilter} allowClear /></View> : null}
+          <View style={styles.filterSheetHeader}>
+            <Pressable
+              disabled={activeFilterCount === 0}
+              onPress={() => resetFilters()}
+              hitSlop={8}
+              style={styles.filterHeaderSide}
+            >
+              <Text style={[styles.filterHeaderReset, activeFilterCount === 0 && styles.filterHeaderResetMuted]}>
+                Đặt lại
+              </Text>
+            </Pressable>
+            <Text numberOfLines={1} style={styles.filterSheetTitle}>
+              {area === 'students'
+                ? 'Bộ lọc học viên'
+                : area === 'courses'
+                  ? 'Bộ lọc khóa học'
+                  : area === 'batches'
+                    ? 'Bộ lọc lớp học'
+                    : area === 'quality'
+                      ? 'Bộ lọc chất lượng'
+                      : area === 'exams'
+                        ? 'Bộ lọc kỳ thi'
+                        : area === 'fees'
+                          ? 'Bộ lọc học phí'
+                          : area === 'classrooms'
+                            ? 'Bộ lọc phòng học'
+                            : 'Bộ lọc thiết bị'}
+            </Text>
+            <Pressable
+              onPress={() => {
+                if (dateFromFilter && dateToFilter && dateFromFilter > dateToFilter) {
+                  Alert.alert('Khoảng ngày chưa hợp lệ', 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
+                  return;
+                }
+                setFilterOpen(false);
+              }}
+              hitSlop={8}
+              style={[styles.filterHeaderSide, { alignItems: 'flex-end' }]}
+            >
+              <Text style={styles.filterHeaderDone}>Xong</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={styles.filterSheetBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {filterOptions(area).length > 4 ? (
+              <HrFormSelectRow
+                label="Trạng thái"
+                sheetTitle="Chọn trạng thái"
+                value={statusFilter}
+                options={filterOptions(area)}
+                onSelect={setStatusFilter}
+              />
+            ) : filterOptions(area).length ? (
+              <FilterChoice title="Trạng thái" value={statusFilter} options={filterOptions(area)} onChange={setStatusFilter} />
+            ) : null}
+
+            {area === 'students' ? (
+              <>
+                <HrFormSelectRow
+                  label="Khóa học"
+                  sheetTitle="Chọn khóa học"
+                  value={courseFilter}
+                  options={[
+                    { value: 'Tất cả', label: 'Tất cả khóa học' },
+                    ...courses.map((item) => ({ value: item.id, label: item.title, subtitle: item.code })),
+                  ]}
+                  onSelect={setCourseFilter}
+                />
+                <FilterChoice
+                  title="Tình trạng học phí"
+                  value={feeFilter}
+                  options={['Tất cả học phí', 'Miễn phí', 'Đã đóng đủ', 'Chưa đóng', 'Còn thiếu'].map((value) => ({ value, label: value }))}
+                  onChange={setFeeFilter}
+                />
+                <HrFormDateRow
+                  label="Đăng ký từ"
+                  mode="date"
+                  value={dateFromFilter}
+                  onChange={setDateFromFilter}
+                  allowClear
+                  placeholder="Chọn ngày bắt đầu"
+                />
+                <HrFormDateRow
+                  label="Đến ngày"
+                  mode="date"
+                  value={dateToFilter}
+                  onChange={setDateToFilter}
+                  allowClear
+                  placeholder="Chọn ngày kết thúc"
+                />
+                <HrFormSelectRow
+                  label="Sắp xếp"
+                  sheetTitle="Sắp xếp danh sách"
+                  value={sortFilter}
+                  options={[
+                    { value: 'newest', label: 'Mới đăng ký trước' },
+                    { value: 'oldest', label: 'Cũ nhất trước' },
+                    { value: 'name-asc', label: 'Họ tên A–Z' },
+                    { value: 'name-desc', label: 'Họ tên Z–A' },
+                  ]}
+                  onSelect={setSortFilter}
+                  last
+                />
+              </>
+            ) : null}
+
+            {area === 'exams' ? (
+              <>
+                <HrFormSelectRow
+                  label="Lớp học"
+                  sheetTitle="Chọn lớp học"
+                  value={batchFilter}
+                  options={[
+                    { value: 'Tất cả', label: 'Tất cả lớp' },
+                    ...batches.map((item) => ({ value: item.id, label: item.code, subtitle: item.courseTitle || undefined })),
+                  ]}
+                  onSelect={setBatchFilter}
+                />
+                <HrFormDateRow label="Ngày thi từ" mode="date" value={dateFromFilter} onChange={setDateFromFilter} allowClear placeholder="Chọn ngày bắt đầu" />
+                <HrFormDateRow label="Đến ngày" mode="date" value={dateToFilter} onChange={setDateToFilter} allowClear placeholder="Chọn ngày kết thúc" last />
+              </>
+            ) : null}
           </ScrollView>
-          <View style={styles.filterModalFooter}><Text style={styles.filterModalHint}>{activeFilterCount ? `Đang áp dụng ${activeFilterCount} điều kiện lọc.` : 'Chưa áp dụng bộ lọc.'}</Text><Pressable onPress={() => resetFilters()} style={styles.clearFilterButton}><Text style={styles.clearFilterText}>Xóa lọc</Text></Pressable><Pressable onPress={() => { if (dateFromFilter && dateToFilter && dateFromFilter > dateToFilter) { Alert.alert('Khoảng ngày chưa hợp lệ', 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'); return; } setFilterOpen(false); }} style={[styles.saveButton, { minHeight: 36, paddingHorizontal: 14 }]}><Text style={styles.saveText}>Áp dụng</Text></Pressable></View>
+        </Pressable>
+        )}
+      </Pressable>
+    </Modal>
+
+    <Modal visible={qualityToolsOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setQualityToolsOpen(false)}>
+      <Pressable style={styles.sheetBackdrop} onPress={() => setQualityToolsOpen(false)}>
+        <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
+          <View style={styles.sheetHandle} />
+          {canManage ? (
+            <Pressable
+              onPress={() => {
+                setQualityToolsOpen(false);
+                setTimeout(() => { void openQualityThresholdSettings(); }, 120);
+              }}
+              style={({ pressed }) => [styles.qualityToolRow, pressed && styles.qualityToolRowPressed]}
+            >
+              <QualityThresholdIcon size={18} color={colors.primary} />
+              <Text style={styles.qualityToolRowText}>Ngưỡng cảnh báo</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => {
+              setQualityToolsOpen(false);
+              setTimeout(() => { void exportCurrentArea(); }, 120);
+            }}
+            style={({ pressed }) => [styles.qualityToolRow, styles.qualityToolRowLast, pressed && styles.qualityToolRowPressed]}
+          >
+            <CsvExportIcon size={18} color={colors.primary} />
+            <Text style={styles.qualityToolRowText}>Xuất CSV</Text>
+          </Pressable>
         </Pressable>
       </Pressable>
     </Modal>
@@ -1961,7 +2320,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
 
 type Lists = { students: StudentRecord[]; courses: CourseRecord[]; batches: BatchRecord[]; allBatches?: BatchRecord[]; exams: ExamRecord[]; quality: QualityRow[]; payments: PaymentRecord[]; notifications: StudentNotification[]; resources: StudentResource[]; roadmaps: RoadmapRecord[]; waitlist: WaitlistRecord[]; enrollments: EnrolledRecord[] };
 type Actions = {
-  canManage: boolean; visibleCount: number; scheduleDate: string; openStudentDetail: (item: StudentRecord) => void; openEntityDetail: (target: EntityDetailTarget) => void; openStudentPayment: (item: StudentRecord) => void; openEdit: (item: StudentRecord | CourseRecord | BatchRecord | ExamRecord | StudentResource | PaymentRecord | RoadmapRecord) => void; updateRoadmap: (id: string, input: Record<string, unknown>) => Promise<unknown>; toggleResourceMaintenance: (item: StudentResource) => void; confirmDelete: (label: string, action: () => Promise<unknown>) => void;
+  canManage: boolean; visibleCount: number; roadmapSubTab: 'roadmaps' | 'waitlist'; scheduleDate: string; openStudentDetail: (item: StudentRecord) => void; openEntityDetail: (target: EntityDetailTarget) => void; openStudentPayment: (item: StudentRecord) => void; openEdit: (item: StudentRecord | CourseRecord | BatchRecord | ExamRecord | StudentResource | PaymentRecord | RoadmapRecord) => void; updateRoadmap: (id: string, input: Record<string, unknown>) => Promise<unknown>; toggleResourceMaintenance: (item: StudentResource) => void; confirmDelete: (label: string, action: () => Promise<unknown>) => void;
   deleteStudentRecord: (id: string) => Promise<unknown>; deleteCourseRecord: (id: string) => Promise<unknown>; deleteBatchRecord: (id: string) => Promise<unknown>; deleteExamRecord: (id: string) => Promise<unknown>; deleteResourceRecord: (id: string) => Promise<unknown>;
   openBatchDetail: (item: BatchRecord) => void; openBatchManager: (item: BatchRecord) => void; openBatchProgression: (item: BatchRecord) => void; openAttendance: (item: BatchRecord) => void; openBatchHistory: (item: BatchRecord) => void; openBatchAssignments: (item: BatchRecord) => void; setQualityDetail: (item: QualityRow) => void; openExamAssignment: (item: ExamRecord) => void; openExamScores: (item: ExamRecord) => void;
   setEnrollmentAction: (batch: BatchRecord, enrollment: EnrolledRecord, student?: StudentRecord) => void; openBooking: (item: StudentResource) => void;
@@ -1975,21 +2334,19 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
 
   if (area === 'students') {
     const rows = pageRows(lists.students);
-    return <View style={styles.cardList}>{renderGrouped(rows.map((item, idx) => {
-      const courseTitle = lists.courses.find((course) => course.id === item.courseId)?.title;
-      return (
-        <EntityCard
-          key={item.id}
-          isFirst={idx === 0}
-          avatarInitials={getInitials(item.fullName)}
-          title={item.fullName}
-          subtitle={`${item.phone}${courseTitle ? ` · ${courseTitle}` : ''}`}
-          badge={statusOf(item)}
-          details={[]}
-          onPress={() => actions.openStudentDetail(item)}
-        />
-      );
-    }))}{empty(lists.students, 'Chưa có hồ sơ học viên.')}</View>;
+    return <View style={styles.cardList}>{renderGrouped(rows.map((item, idx) => (
+      <EntityCard
+        key={item.id}
+        isFirst={idx === 0}
+        avatarInitials={getInitials(item.fullName)}
+        title={item.fullName}
+        subtitle={item.phone || undefined}
+        badge={statusOf(item)}
+        plainBadge
+        details={[]}
+        onPress={() => actions.openStudentDetail(item)}
+      />
+    )))}{empty(lists.students, 'Chưa có hồ sơ học viên.')}</View>;
   }
   if (area === 'courses') {
     const rows = pageRows(lists.courses);
@@ -2000,6 +2357,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         title={`${item.code} · ${item.title}`}
         subtitle={`${item.category} · ${item.duration}${item.fee ? ` · ${money(String(item.fee).replace(/\D/g, ''))}` : ''}`}
         badge={item.status || 'Hoạt động'}
+        plainBadge
         details={[]}
         onPress={() => actions.openEntityDetail({ kind: 'course', item })}
       />
@@ -2132,33 +2490,41 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
     }))}{empty(lists.enrollments, 'Không có học viên đang bảo lưu hoặc chờ xếp học lại.')}</View>;
   }
   if (area === 'roadmap') {
-    return <View style={styles.cardList}>
-      <HrFormSectionTitle title="Lộ trình đào tạo" style={{ marginTop: 4 }} />
-      {renderGrouped(lists.roadmaps.map((item, idx) => (
-        <EntityCard
-          key={String(item.id || item._id || idx)}
-          isFirst={idx === 0}
-          title={`${item.code || ''} · ${item.name || 'Lộ trình'}`}
-          subtitle={`${(item.steps || []).length} chặng${item.description ? ` · ${item.description}` : ''}`}
-          badge={item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng'}
-          details={[]}
-          onPress={() => actions.openEntityDetail({ kind: 'roadmap', item })}
-        />
-      )))}
-      {empty(lists.roadmaps, 'Chưa cấu hình lộ trình đào tạo.')}
-      <HrFormSectionTitle title={`Học viên chờ xếp lớp (${lists.waitlist.length})`} style={{ marginTop: 14 }} />
-      {renderGrouped(lists.waitlist.map((item, idx) => (
-        <EntityCard
-          key={String(item.id || item._id || `${item.studentId}-${idx}`)}
-          isFirst={idx === 0}
-          avatarInitials={getInitials(item.studentName)}
-          title={item.studentName || 'Học viên'}
-          subtitle={`${item.roadmapName || 'Lộ trình'} · Chờ ${String(item.waitingDays || 0)} ngày`}
-          details={[]}
-          onPress={canManage ? () => actions.placeWaitlistRow(item) : undefined}
-        />
-      )))}
-    </View>;
+    return (
+      <AnimatedFilterContent transitionKey={actions.roadmapSubTab}>
+        {actions.roadmapSubTab === 'roadmaps' ? (
+          <View style={styles.cardList}>
+            {renderGrouped(lists.roadmaps.map((item, idx) => (
+              <EntityCard
+                key={String(item.id || item._id || idx)}
+                isFirst={idx === 0}
+                title={`${item.code || ''} · ${item.name || 'Lộ trình'}`}
+                subtitle={`${(item.steps || []).length} chặng${item.description ? ` · ${item.description}` : ''}`}
+                badge={item.status === 'active' ? 'Đang áp dụng' : 'Tạm dừng'}
+                details={[]}
+                onPress={() => actions.openEntityDetail({ kind: 'roadmap', item })}
+              />
+            )))}
+            {empty(lists.roadmaps, 'Chưa cấu hình lộ trình đào tạo.')}
+          </View>
+        ) : (
+          <View style={styles.cardList}>
+            {renderGrouped(lists.waitlist.map((item, idx) => (
+              <EntityCard
+                key={String(item.id || item._id || `${item.studentId}-${idx}`)}
+                isFirst={idx === 0}
+                avatarInitials={getInitials(item.studentName)}
+                title={item.studentName || 'Học viên'}
+                subtitle={`${item.roadmapName || 'Lộ trình'} · Chờ ${String(item.waitingDays || 0)} ngày`}
+                details={[]}
+                onPress={canManage ? () => actions.placeWaitlistRow(item) : undefined}
+              />
+            )))}
+            {empty(lists.waitlist, 'Chưa có học viên chờ xếp lớp.')}
+          </View>
+        )}
+      </AnimatedFilterContent>
+    );
   }
   return null;
 }
@@ -2214,6 +2580,7 @@ function EntityCard({
   title,
   subtitle,
   badge,
+  plainBadge = false,
   avatarInitials,
   details,
   actions = [],
@@ -2224,6 +2591,7 @@ function EntityCard({
   title: string;
   subtitle?: string;
   badge?: string;
+  plainBadge?: boolean;
   avatarInitials?: string;
   details: string[];
   actions?: Array<{ label: string; Icon: typeof Plus; onPress: () => void; primary?: boolean }>;
@@ -2254,7 +2622,6 @@ function EntityCard({
             ))}
             {badge && badge !== '—' ? (
               <View style={styles.statusInline}>
-                <View style={[styles.statusDot, { backgroundColor: badgeColor }]} />
                 <Text numberOfLines={1} style={[styles.statusInlineText, { color: badgeColor }]}>{badge}</Text>
               </View>
             ) : null}
@@ -2291,11 +2658,39 @@ function EntityCard({
   );
 }
 function FilterChoice({ title, value, options, onChange }: { title: string; value: string; options: PickOption[]; onChange: (value: string) => void }) {
-  return <View style={styles.filterGroup}><Text style={styles.detailSectionTitle}>{title}</Text><View style={styles.filterChoiceList}>{options.map((option) => <Pressable key={option.value} onPress={() => onChange(option.value)} style={[styles.filterChoice, value === option.value && styles.filterChoiceActive]}><Text style={[styles.filterChoiceText, value === option.value && styles.filterChoiceTextActive]} numberOfLines={2}>{option.label}</Text>{value === option.value ? <Check size={13} color={colors.white} /> : null}</Pressable>)}</View></View>;
+  return (
+    <View style={styles.filterTileBlock}>
+      <Text style={styles.filterFieldLabel}>{title}</Text>
+      <View style={styles.filterTileGrid}>
+        {options.map((option) => {
+          const selected = value === option.value;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => onChange(option.value)}
+              style={({ pressed }) => [
+                styles.filterTile,
+                selected && styles.filterTileActive,
+                pressed && { opacity: 0.75 },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[styles.filterTileText, selected && styles.filterTileTextActive]}
+              >
+                {option.label}
+              </Text>
+              {selected ? <Check size={15} strokeWidth={2.2} color={colors.primary} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
 }
 function Badge({ label }: { label: string }) {
   const tone = statusToneColor(label);
-  return <View style={styles.statusInline}><View style={[styles.statusDot, { backgroundColor: tone }]} /><Text numberOfLines={1} style={[styles.statusInlineText, { color: tone }]}>{label}</Text></View>;
+  return <View style={styles.statusInline}><Text numberOfLines={1} style={[styles.statusInlineText, { color: tone }]}>{label}</Text></View>;
 }
 function Detail({ label, value }: { label: string; value: string }) { return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>; }
 function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) { return <View style={styles.modalHeader}><Text style={styles.modalTitle}>{title}</Text><Pressable onPress={onClose} style={styles.closeButton}><X size={18} color={colors.muted} /></Pressable></View>; }
@@ -2305,7 +2700,7 @@ function empty<T>(rows: T[], label: string) { return rows.length ? null : <View 
 function placeholderForArea(area: Area) { return ({ students: 'Tìm tên, điện thoại, email hoặc CCCD', courses: 'Tìm mã, tên khóa học hoặc danh mục', batches: 'Tìm mã lớp, khóa học hoặc giảng viên', quality: 'Tìm học viên, lớp hoặc khóa học', exams: 'Tìm tên kỳ thi, lớp hoặc địa điểm', fees: 'Tìm giao dịch học phí', retention: 'Tìm học viên bảo lưu / học lại', roadmap: 'Tìm lộ trình hoặc học viên chờ lớp', notifications: 'Tìm tiêu đề thông báo', classrooms: 'Tìm tên phòng hoặc mã phòng', resources: 'Tìm tên, loại hoặc mã thiết bị' } as const)[area]; }
 function formTitle(area: Area, editing: boolean, paymentEdit: boolean) { if (area === 'notifications') return 'Gửi thông báo qua email'; if (area === 'fees') return paymentEdit ? 'Sửa giao dịch học phí' : 'Ghi nhận thu học phí'; const label = ({ students: 'hồ sơ học viên', courses: 'khóa học', batches: 'lớp học', exams: 'kỳ thi', classrooms: 'phòng học', resources: 'thiết bị', roadmap: 'lộ trình' } as Partial<Record<Area, string>>)[area] || 'thông tin'; return `${editing ? 'Sửa' : 'Thêm'} ${label}`; }
 function filterOptions(area: Area) {
-  if (area === 'students') return ['Tất cả', 'Chờ nhập học', 'Đang học', 'Đang thi', 'Đã đậu', 'Thi lại', 'Bảo lưu', 'Chờ xếp học lại', 'Đã tốt nghiệp', 'Nghỉ học', 'Đã nghỉ', 'Đã nộp HS', 'Chờ KSK', 'Đã KSK', 'Nợ học phí'].map((value) => ({ value, label: value }));
+  if (area === 'students') return ['Tất cả', 'Chờ nhập học', 'Đang học', 'Đang thi', 'Đã đậu', 'Thi lại', 'Nghỉ học'].map((value) => ({ value, label: value }));
   if (area === 'courses') return ['Tất cả', 'Hoạt động', 'Tạm dừng'].map((value) => ({ value, label: value }));
   if (area === 'batches') return ['Tất cả', 'Sắp khai giảng', 'Đang học', 'Đã kết thúc', 'Đã hủy'].map((value) => ({ value, label: value }));
   if (area === 'quality') return [{ value: 'Tất cả', label: 'Tất cả mức đánh giá' }, { value: 'risk', label: 'Cần can thiệp' }, { value: 'watch', label: 'Cần theo dõi' }, { value: 'good', label: 'Ổn định' }, { value: 'unrated', label: 'Chưa đánh giá' }];
@@ -2363,6 +2758,10 @@ const styles = StyleSheet.create({
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.35)', justifyContent: 'flex-end' },
   sheetModal: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28, maxHeight: '78%' },
   sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#D6DFEC', alignSelf: 'center', marginBottom: 12 },
+  qualityToolRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  qualityToolRowLast: { borderBottomWidth: 0 },
+  qualityToolRowPressed: { backgroundColor: '#F8FAFC', borderRadius: 12 },
+  qualityToolRowText: { color: colors.ink, fontSize: 15, fontWeight: '500' },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   sheetTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   sheetClose: { color: colors.primary, fontSize: 12, fontWeight: '700' },
@@ -2380,10 +2779,48 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: 14, paddingTop: 2, paddingBottom: 92, backgroundColor: colors.white },
   filterTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingTop: 2, paddingBottom: 8, gap: 10 },
   filterTriggerBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
-  filterTriggerText: { color: '#0F172A', fontSize: 14.5, fontWeight: '500', flexShrink: 1 },
-  filterTriggerTextActive: { color: colors.primary, fontWeight: '600' },
+  filterTriggerText: { color: '#0F172A', fontSize: 14.5, fontWeight: '400', flexShrink: 1 },
   topActionLinks: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+  topIconBtn: { padding: 6, alignItems: 'center', justifyContent: 'center' },
   topActionLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingLeft: 4 },
+  categoryHeaderAction: { minWidth: 44, height: 40, paddingHorizontal: 6, alignItems: 'flex-end', justifyContent: 'center' },
+  categoryHeaderActionText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
+  categoryModalBody: { gap: 20 },
+  categoryInputBlock: {
+    paddingVertical: 10,
+    gap: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5EAF2',
+  },
+  categoryInputLabel: { color: '#6B7280', fontSize: 12.5, fontWeight: '400' },
+  categoryInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryTextInput: { flex: 1, color: '#111827', fontSize: 15, fontWeight: '500', paddingHorizontal: 0, paddingVertical: 4 },
+  categoryListSection: { gap: 2 },
+  categorySectionLabel: { color: '#6B7280', fontSize: 12.5, fontWeight: '500', marginBottom: 6 },
+  categoryEmptyText: { color: '#94A3B8', fontSize: 14, paddingVertical: 18, textAlign: 'center' },
+  categoryListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  categoryListRowLast: { borderBottomWidth: 0 },
+  categoryListName: { flex: 1, color: '#0F172A', fontSize: 15, fontWeight: '500' },
+  categoryDeleteIcon: { padding: 4, alignItems: 'center', justifyContent: 'center' },
+  areaToolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  areaToolRowLast: { borderBottomWidth: 0 },
+  areaToolRowPressed: { backgroundColor: '#F8FAFC' },
+  areaToolRowText: { color: '#0F172A', fontSize: 15, fontWeight: '500' },
   topActionLinkText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchBox: { height: 40, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99, backgroundColor: '#F6F8FC' },
@@ -2415,7 +2852,7 @@ const styles = StyleSheet.create({
   cardDetailLine: { color: '#64748B', fontSize: 12, fontWeight: '400', lineHeight: 16.5, marginTop: 2 },
   statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusInlineText: { fontSize: 12, fontWeight: '500' },
+  statusInlineText: { fontSize: 12, fontWeight: '400' },
   badge: { maxWidth: 116, paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 99, backgroundColor: '#EFF6FF', flexShrink: 0 },
   badgeText: { color: colors.primary, fontSize: 10.5, fontWeight: '600' },
   inlineIconActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, alignSelf: 'center' },
@@ -2482,6 +2919,54 @@ const styles = StyleSheet.create({
   pageButtonText: { color: colors.primary, fontSize: 12, fontWeight: '600' },
   filterDateRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingTop: 10 },
   filterGroup: { paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  filterSheetModal: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 10,
+    maxHeight: '86%',
+  },
+  filterSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  filterHeaderSide: { minWidth: 64 },
+  filterSheetTitle: { flex: 1, textAlign: 'center', color: colors.ink, fontSize: 16, fontWeight: '700' },
+  filterHeaderReset: { color: colors.primary, fontSize: 14.5, fontWeight: '600' },
+  filterHeaderResetMuted: { color: '#94A3B8' },
+  filterHeaderDone: { color: colors.primary, fontSize: 14.5, fontWeight: '700' },
+  filterSheetBody: { paddingHorizontal: 18, paddingTop: 6, paddingBottom: 12 },
+  filterTileBlock: {
+    paddingVertical: 12,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  filterFieldLabel: { color: '#6B7280', fontSize: 12.5, fontWeight: '500' },
+  filterTileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filterTile: {
+    width: '48.6%',
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#F5F7FB',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  filterTileActive: { backgroundColor: '#EAF2FF', borderColor: colors.primary },
+  filterTileText: { flex: 1, color: '#334155', fontSize: 13.5, fontWeight: '500' },
+  filterTileTextActive: { color: colors.primary, fontWeight: '700' },
   filterChoiceList: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   filterChoice: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2', borderRadius: 99, backgroundColor: colors.white },
   filterChoiceActive: { borderColor: colors.primary, backgroundColor: colors.primary },

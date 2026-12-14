@@ -690,23 +690,13 @@ export function HrLeavesPanel({
         <View style={styles.list}>
           {filtered.map((app) => {
             const st = app.status || 'pending';
-            const isPending = st === 'pending';
-            const isApproved = st === 'approved';
             const isRejected = st === 'rejected';
-            const isOwner = Boolean(currentUid && app.employeeId === currentUid);
-            const attachments = app.attachments?.length
-              ? app.attachments
-              : app.uploadedFileUrl
-                ? [{ url: app.uploadedFileUrl, name: app.uploadedFileName || 'Tệp đính kèm' }]
-                : [];
 
             const durationLabel = formatDurationDays(app.startDate, app.endDate);
             const applicant = app.employeeName || app.applicantName || 'Nhân viên';
             const kindLabel = getKindLabel(app.requestKind);
             const typeLabel = getTypeLabel(app.type || app.leaveType || app.templateName);
 
-            const statusColor = isApproved ? '#059669' : isRejected ? '#DC2626' : '#D97706';
-            const statusText = isApproved ? 'Đã duyệt' : isRejected ? 'Từ chối' : 'Chờ duyệt';
             const dateRange = formatShortDateRange(app.startDate, app.endDate);
             const showKindSuffix =
               typeLabel && typeLabel !== kindLabel && typeLabel !== 'Đơn khác'
@@ -724,23 +714,17 @@ export function HrLeavesPanel({
                 </View>
 
                 <View style={styles.leaveBody}>
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.leaveTitleLine}>
-                    <Text style={styles.rowTitle}>{applicant}</Text>
-                    <Text style={styles.leaveKindMuted}> · {showKindSuffix}</Text>
-                  </Text>
-
-                  <View style={styles.leaveMetaLine}>
-                    <Text numberOfLines={1} style={styles.subMeta}>
-                      {dateRange}
-                      {durationLabel ? ` · ${durationLabel}` : ''}
+                  <View style={styles.leaveHeaderRow}>
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.leaveTitleLine}>
+                      <Text style={styles.rowTitle}>{applicant}</Text>
+                      <Text style={styles.leaveKindMuted}> · {showKindSuffix}</Text>
                     </Text>
-                    {attachments.length > 0 ? (
-                      <View style={styles.attachCount}>
-                        <Paperclip size={11.5} strokeWidth={1.8} color="#94A3B8" />
-                        <Text style={styles.attachCountText}>{attachments.length}</Text>
-                      </View>
-                    ) : null}
                   </View>
+
+                  <Text numberOfLines={1} style={styles.subMeta}>
+                    {dateRange}
+                    {durationLabel ? ` · ${durationLabel}` : ''}
+                  </Text>
 
                   {app.reason ? (
                     <Text numberOfLines={1} ellipsizeMode="tail" style={styles.reasonText}>
@@ -748,17 +732,11 @@ export function HrLeavesPanel({
                     </Text>
                   ) : null}
 
-                  <View style={styles.statusInline}>
-                    <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-                    <Text style={[styles.statusInlineText, { color: statusColor }]}>
-                      {statusText}
+                  {isRejected && app.rejectReason ? (
+                    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rejectInlineText}>
+                      Lý do từ chối: {app.rejectReason}
                     </Text>
-                    {isRejected && app.rejectReason ? (
-                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.rejectInlineText}>
-                        · {app.rejectReason}
-                      </Text>
-                    ) : null}
-                  </View>
+                  ) : null}
                 </View>
               </Pressable>
             );
@@ -1152,9 +1130,10 @@ export function HrLeavesPanel({
               <Text style={styles.detailLabel}>Trạng thái</Text>
               <Text
                 style={[
-                  styles.statusBadge,
-                  detailApp.status === 'approved' && styles.statusApproved,
-                  detailApp.status === 'rejected' && styles.statusRejected,
+                  styles.detailValue,
+                  styles.statusPendingText,
+                  detailApp.status === 'approved' && styles.statusApprovedText,
+                  detailApp.status === 'rejected' && styles.statusRejectedText,
                 ]}
               >
                 {detailApp.status === 'approved'
@@ -1397,9 +1376,9 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kindBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  statusBadge: { color: '#B45309', backgroundColor: '#FFF3E5', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  statusApproved: { color: '#16885A', backgroundColor: '#E9F8F1' },
-  statusRejected: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
+  statusPendingText: { color: '#B45309' },
+  statusApprovedText: { color: '#16885A' },
+  statusRejectedText: { color: '#B91C1C' },
   leaveRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1433,6 +1412,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 3,
   },
+  leaveHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   leaveTitleLine: {
     flex: 1,
     fontSize: 14,
@@ -1442,26 +1427,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '400',
   },
-  leaveMetaLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  attachCount: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  attachCountText: {
-    color: '#94A3B8',
-    fontSize: 11.5,
-    fontWeight: '500',
-  },
   rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600' },
-  statusInline: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusInlineText: { fontSize: 12, fontWeight: '500' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   reasonText: { color: '#475569', fontSize: 13, fontWeight: '400', lineHeight: 18 },
   subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },

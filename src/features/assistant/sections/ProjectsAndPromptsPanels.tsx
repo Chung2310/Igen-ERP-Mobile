@@ -376,6 +376,16 @@ export function PromptLibraryPanel({
     }
   }, [desc, newCategory, promptText, title]);
 
+  const promptCategories = useMemo(() => {
+    const dynamic = Array.from(
+      new Set(templates.map((item) => (item.category || '').trim()).filter(Boolean)),
+    );
+    const merged = dynamic.length
+      ? dynamic
+      : PROMPT_CATEGORIES.filter((c) => c !== 'Tất cả' && c !== 'Yêu thích');
+    return ['Tất cả', 'Yêu thích', ...merged];
+  }, [templates]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return templates.filter((item) => {
@@ -396,8 +406,8 @@ export function PromptLibraryPanel({
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.sectionHead}>
         <View style={styles.headCopy}>
-          <Text style={styles.sectionTitle}>Thư viện câu lệnh</Text>
-          <Text style={styles.mutedText}>Chọn mẫu câu lệnh chuyên sâu để dùng ngay.</Text>
+          <Text style={styles.sectionTitle}>Thư viện câu lệnh mẫu</Text>
+          <Text style={styles.mutedText}>Toàn bộ câu lệnh mẫu từ ERP ({templates.length} mẫu).</Text>
         </View>
         <Pressable onPress={() => setCreateOpen(true)} style={styles.primaryBtn}>
           <View style={styles.iconButtonContent}><Plus size={14} color={colors.white} /><Text style={styles.primaryBtnText}>Thêm mẫu</Text></View>
@@ -418,7 +428,7 @@ export function PromptLibraryPanel({
         contentContainerStyle={styles.catRow}
         style={styles.catScroll}
       >
-        {PROMPT_CATEGORIES.map((cat) => {
+        {promptCategories.map((cat) => {
           const active = category === cat;
           return (
             <Pressable
@@ -450,7 +460,7 @@ export function PromptLibraryPanel({
         </Card>
       ) : (
         <View style={styles.list}>
-          {filtered.slice(0, 40).map((item) => {
+          {filtered.map((item) => {
             const isFav = favoriteIds.includes(item.id);
             return (
               <Card key={item.id} style={styles.promptCard}>

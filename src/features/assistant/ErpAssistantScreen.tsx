@@ -1,4 +1,8 @@
+import { AssistantUserAvatar } from './components/AssistantUserAvatar';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
 import { apiRequest } from '@/core/network/apiClient';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
@@ -13,6 +17,7 @@ import {
   Animated,
   Easing,
   FlatList,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -27,33 +32,44 @@ import {
 } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import {
+  ArrowLeft,
   ArrowLeftRight,
-  ArrowUp,
+  Atom,
   BookMarked,
   Bot,
   CalendarCheck,
   CalendarMinus,
+  Camera,
   Check,
   ChevronDown,
+  ChevronsRight,
   ClipboardCheck,
   ExternalLink,
   FileText,
+  Film,
   FolderOpen,
+  Image as ImageIcon,
+  LayoutGrid,
   Mail,
+  Menu,
+  MessageCircle,
   MessageSquare,
   Mic,
   NotebookPen,
   PackagePlus,
-  Paperclip,
   Palette,
+  Paperclip,
   PenLine,
   Plus,
   Search,
+  Send,
   Settings,
   Sparkles,
   Square,
   SquarePen,
   Trash2,
+  Volume2,
+  VolumeX,
   WandSparkles,
   X,
 } from 'lucide-react-native';
@@ -63,13 +79,16 @@ import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/core/auth/AuthProvider';
 import {
+  createStudioSpeech,
   deleteAssistantConversation,
   generateUuidV4,
   getAssistantConversationState,
   getAssistantSettings,
   listAssistantConversations,
   sendAssistantTurn,
+  transcribeStudioAudio,
 } from '@/features/assistant/assistantApi';
+import { VoiceAuraBackdrop, VoiceLiveWaveIcon, type VoiceAuraState } from '@/features/assistant/components/VoiceAuraBar';
 import {
   MemoryPanel,
   SettingsPanel,
@@ -77,6 +96,20 @@ import {
   WorkflowsPanel,
 } from '@/features/assistant/sections/MemoryWorkflowSettingsPanels';
 import { AgentsPanel } from '@/features/assistant/sections/AgentsPanel';
+import {
+  AutoModeIcon,
+  DockAgentIcon,
+  DockChatIcon,
+  DockHubIcon,
+  DockStudioIcon,
+  MenuLinesIcon,
+  QuickDocVoiceIcon,
+  QuickImageIcon,
+  QuickMicIcon,
+  QuickRewriteIcon,
+  SendPaperPlaneIcon,
+} from '@/features/assistant/components/AssistantIcons';
+import { AssistantHubPanel, type HubTargetTab } from '@/features/assistant/sections/AssistantHubPanel';
 import { AssistantToolsPanel } from '@/features/assistant/sections/AssistantToolsPanel';
 import { MeetingNotesPanel } from '@/features/assistant/sections/MeetingNotesPanel';
 import { NotebookPanel } from '@/features/assistant/sections/NotebookPanel';
@@ -84,6 +117,7 @@ import {
   ProjectsPanel,
   PromptLibraryPanel,
 } from '@/features/assistant/sections/ProjectsAndPromptsPanels';
+import type { StudioTool } from '@/features/assistant/sections/studioCatalog';
 import type {
   AssistantChatMessage,
   AssistantConversationSummary,
@@ -97,34 +131,106 @@ import type {
 import { fetchCompanyBranches } from '@/features/overview/overviewApi';
 import { colors } from '@/theme/colors';
 
-const MODULE_TABS: Array<{ key: AssistantModuleTab; label: string; icon: LucideIcon }> = [
-  { key: 'chat', label: 'Trò chuyện', icon: Sparkles },
-  { key: 'erp', label: 'Thao tác', icon: Bot },
-  { key: 'agents', label: 'Agent AI', icon: Bot },
-  { key: 'projects', label: 'Dự án', icon: FolderOpen },
-  { key: 'prompts', label: 'Thư viện', icon: BookMarked },
-  { key: 'studio', label: 'Studio', icon: Palette },
-  { key: 'notebook', label: 'Notebook', icon: NotebookPen },
-  { key: 'meeting', label: 'Ghi chép họp', icon: Mic },
-  { key: 'tools', label: 'Công cụ', icon: WandSparkles },
-  { key: 'memory', label: 'Ghi nhớ', icon: FileText },
-  { key: 'workflows', label: 'Quy trình', icon: Settings },
-  { key: 'settings', label: 'Cài đặt', icon: Settings },
+const HUB_TAB_LABELS: Record<HubTargetTab, string> = {
+  tools: 'Công cụ trợ lý',
+  projects: 'Dự án AI',
+  prompts: 'Thư viện câu lệnh mẫu',
+  notebook: 'Notebook',
+  meeting: 'Ghi chép cuộc họp',
+  memory: 'Bộ nhớ AI',
+  workflows: 'Quy trình ERP',
+  settings: 'Cài đặt trợ lý',
+};
+
+type ChatQuickAction = {
+  key: string;
+  label: string;
+  renderIcon: () => React.ReactNode;
+  studioTool?: StudioTool['id'];
+  prompt?: string;
+};
+
+const CHAT_QUICK_ACTIONS: ChatQuickAction[] = [
+  {
+    key: 'studio-image',
+    label: 'Tạo hình ảnh',
+    renderIcon: () => <QuickImageIcon size={20} color="#2463EB" />,
+    studioTool: 'image',
+  },
+  {
+    key: 'rewrite',
+    label: 'Viết lại và tối ưu nội dung',
+    renderIcon: () => <QuickRewriteIcon size={20} color="#9333EA" />,
+    prompt: 'Giúp tôi viết lại và tối ưu nội dung sau cho chuyên nghiệp, súc tích hơn:\n',
+  },
+  {
+    key: 'studio-transcribe',
+    label: 'Chuyển Giọng nói thành Văn bản',
+    renderIcon: () => <QuickMicIcon size={20} color="#059669" />,
+    studioTool: 'transcribe',
+  },
+  {
+    key: 'studio-speech',
+    label: 'Chuyển Văn bản thành Giọng nói',
+    renderIcon: () => <QuickDocVoiceIcon size={20} color="#0284C7" />,
+    studioTool: 'speech',
+  },
 ];
 
-const CHAT_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon }> = [
-  { text: 'Giải thích một khái niệm mới theo cách dễ hiểu', Icon: PenLine },
-  { text: 'Tóm tắt nội dung này thành các ý chính', Icon: FileText },
-  { text: 'Soạn email chuyên nghiệp giúp tôi', Icon: Mail },
-  { text: 'Đề xuất kế hoạch cho tuần làm việc', Icon: CalendarCheck },
+const ACTION_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon; iconColor: string }> = [
+  { text: 'Tạo phiếu nhập hàng', Icon: PackagePlus, iconColor: '#2463EB' },
+  { text: 'Lập phiếu kiểm kê kho', Icon: ClipboardCheck, iconColor: '#4F46E5' },
+  { text: 'Tạo đề nghị nghỉ phép', Icon: CalendarMinus, iconColor: '#059669' },
+  { text: 'Tạo phiếu điều chuyển kho', Icon: ArrowLeftRight, iconColor: '#0284C7' },
 ];
 
-const ACTION_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon }> = [
-  { text: 'Tạo phiếu nhập hàng', Icon: PackagePlus },
-  { text: 'Lập phiếu kiểm kê kho', Icon: ClipboardCheck },
-  { text: 'Tạo đề nghị nghỉ phép', Icon: CalendarMinus },
-  { text: 'Tạo phiếu điều chuyển kho', Icon: ArrowLeftRight },
-];
+function stripMarkdownForSpeech(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_~>-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được dữ liệu âm thanh.'));
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIndex = result.indexOf(',');
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function blobToAudioUri(blob: Blob): Promise<{ uri: string; isObjectUrl: boolean }> {
+  if (Platform.OS === 'web') {
+    return { uri: URL.createObjectURL(blob), isObjectUrl: true };
+  }
+  const file = new File(Paths.cache, `ai-voice-${Date.now()}.mp3`);
+  file.create({ overwrite: true });
+  if (typeof blob.arrayBuffer === 'function') {
+    await file.write(new Uint8Array(await blob.arrayBuffer()));
+  } else {
+    const base64 = await blobToBase64(blob);
+    await file.write(base64, { encoding: 'base64' });
+  }
+  return { uri: file.uri, isObjectUrl: false };
+}
+
+function getTimeOfDayGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Chào buổi sáng';
+  if (hour < 18) return 'Chào buổi chiều';
+  return 'Chào buổi tối';
+}
 
 function IgenSparkleMark({ size = 34 }: { size?: number }) {
   return (
@@ -132,9 +238,8 @@ function IgenSparkleMark({ size = 34 }: { size?: number }) {
       <Defs>
         <LinearGradient id="igenSparkleGrad" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0%" stopColor="#38BDF8" />
-          <Stop offset="45%" stopColor="#2463EB" />
-          <Stop offset="78%" stopColor="#7C3AED" />
-          <Stop offset="100%" stopColor="#22C55E" />
+          <Stop offset="48%" stopColor="#2463EB" />
+          <Stop offset="100%" stopColor="#6366F1" />
         </LinearGradient>
       </Defs>
       <Path
@@ -145,12 +250,26 @@ function IgenSparkleMark({ size = 34 }: { size?: number }) {
   );
 }
 
-function TwoLineMenuIcon({ color = colors.ink }: { color?: string }) {
+function ChatTopAura() {
   return (
-    <Svg width={20} height={20} viewBox="0 0 20 20" fill="none">
-      <Path d="M3 7.5H17" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
-      <Path d="M3 12.5H17" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
-    </Svg>
+    <View pointerEvents="none" style={styles.chatTopAuraWrap}>
+      <Svg width="100%" height="100%" viewBox="0 0 390 280" preserveAspectRatio="none">
+        <Defs>
+          <RadialGradient id="auraBlueLeft" cx="18%" cy="8%" r="68%">
+            <Stop offset="0%" stopColor="#BFDBFE" stopOpacity="0.65" />
+            <Stop offset="55%" stopColor="#E0E7FF" stopOpacity="0.34" />
+            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="auraLavenderRight" cx="86%" cy="10%" r="64%">
+            <Stop offset="0%" stopColor="#DDD6FE" stopOpacity="0.62" />
+            <Stop offset="55%" stopColor="#DBEAFE" stopOpacity="0.28" />
+            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="390" height="280" fill="url(#auraBlueLeft)" />
+        <Rect x="0" y="0" width="390" height="280" fill="url(#auraLavenderRight)" />
+      </Svg>
+    </View>
   );
 }
 
@@ -164,7 +283,7 @@ function AiThinkingBubble() {
     const spinLoop = Animated.loop(
       Animated.timing(spinAnim, {
         toValue: 1,
-        duration: 1350,
+        duration: 675,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
@@ -174,15 +293,15 @@ function AiThinkingBubble() {
       Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
-          Animated.timing(val, { toValue: 1, duration: 320, useNativeDriver: true }),
-          Animated.timing(val, { toValue: 0.35, duration: 320, useNativeDriver: true }),
-          Animated.delay(Math.max(0, 380 - delay)),
+          Animated.timing(val, { toValue: 1, duration: 160, useNativeDriver: true }),
+          Animated.timing(val, { toValue: 0.35, duration: 160, useNativeDriver: true }),
+          Animated.delay(Math.max(0, 190 - delay)),
         ]),
       );
 
     const p1 = makeDotPulse(dot1, 0);
-    const p2 = makeDotPulse(dot2, 140);
-    const p3 = makeDotPulse(dot3, 280);
+    const p2 = makeDotPulse(dot2, 70);
+    const p3 = makeDotPulse(dot3, 140);
 
     spinLoop.start();
     p1.start();
@@ -285,6 +404,10 @@ export function ErpAssistantScreen({
   }, [branchId, setBranchId, user?.branchId, user?.companyCode, user?.role]);
 
   const [activeTab, setActiveTab] = useState<AssistantModuleTab>('chat');
+  const [hubVisible, setHubVisible] = useState(false);
+  const [studioInitialTool, setStudioInitialTool] = useState<StudioTool['id'] | 'history' | null>(null);
+  const [studioSubpageOpen, setStudioSubpageOpen] = useState(false);
+  const [agentInChat, setAgentInChat] = useState(false);
   const [activeProject, setActiveProject] = useState<AssistantProject | null>(null);
   const [conversationId, setConversationId] = useState<string>(() => generateUuidV4());
   const [mode, setMode] = useState<AssistantMode>('qa');
@@ -314,8 +437,26 @@ export function ErpAssistantScreen({
   const [conversations, setConversations] = useState<AssistantConversationSummary[]>([]);
   const [historyActionItem, setHistoryActionItem] = useState<AssistantConversationSummary | null>(null);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [composerMenuOpen, setComposerMenuOpen] = useState(false);
+  const [deepResearch, setDeepResearch] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [transcribingVoice, setTranscribingVoice] = useState(false);
+  const [voiceModeActive, setVoiceModeActive] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [aiVoiceLoading, setAiVoiceLoading] = useState(false);
+  const [speakingMsgKey, setSpeakingMsgKey] = useState<string | null>(null);
+  const voiceModeRef = useRef(false);
+  voiceModeRef.current = voiceModeActive;
+  const voiceMutedRef = useRef(false);
+  voiceMutedRef.current = voiceMuted;
+  const voiceSeqRef = useRef(0);
+  const lastAudioObjectUrlRef = useRef<string | null>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const keyboardVisible = keyboardHeight > 0;
+  const voiceRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const aiVoicePlayer = useAudioPlayer(null);
+  const aiVoiceStatus = useAudioPlayerStatus(aiVoicePlayer);
+  const isAiSpeaking = Boolean(aiVoiceStatus?.playing);
 
   const listRef = useRef<FlatList<AssistantChatMessage>>(null);
   const activeTurnAbortRef = useRef<AbortController | null>(null);
@@ -345,6 +486,75 @@ export function ErpAssistantScreen({
 
   useEffect(() => () => activeTurnAbortRef.current?.abort(), [branchId]);
 
+  const stopAiVoice = useCallback(() => {
+    voiceSeqRef.current += 1;
+    try {
+      aiVoicePlayer.pause();
+    } catch {
+      // ignore player pause error if uninitialized
+    }
+    setAiVoiceLoading(false);
+    setSpeakingMsgKey(null);
+  }, [aiVoicePlayer]);
+
+  const speakAssistantReply = useCallback(
+    async (rawText: string, msgKey: string) => {
+      const clean = stripMarkdownForSpeech(rawText);
+      if (!clean) return;
+      stopAiVoice();
+      const seq = ++voiceSeqRef.current;
+      setAiVoiceLoading(true);
+      setSpeakingMsgKey(msgKey);
+      try {
+        const audioBlob = await createStudioSpeech({ text: clean });
+        if (seq !== voiceSeqRef.current) return;
+        const { uri, isObjectUrl } = await blobToAudioUri(audioBlob);
+        if (seq !== voiceSeqRef.current) {
+          if (isObjectUrl) URL.revokeObjectURL(uri);
+          return;
+        }
+        if (lastAudioObjectUrlRef.current) {
+          URL.revokeObjectURL(lastAudioObjectUrlRef.current);
+          lastAudioObjectUrlRef.current = null;
+        }
+        if (isObjectUrl) lastAudioObjectUrlRef.current = uri;
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+        aiVoicePlayer.replace(uri);
+        aiVoicePlayer.play();
+      } catch (err) {
+        if (seq === voiceSeqRef.current) {
+          setSpeakingMsgKey(null);
+          Alert.alert('Không phát được giọng nói AI', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+        }
+      } finally {
+        if (seq === voiceSeqRef.current) {
+          setAiVoiceLoading(false);
+        }
+      }
+    },
+    [aiVoicePlayer, stopAiVoice],
+  );
+
+  useEffect(() => {
+    if (aiVoiceStatus?.didJustFinish) {
+      setSpeakingMsgKey(null);
+    }
+  }, [aiVoiceStatus?.didJustFinish]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        aiVoicePlayer.pause();
+      } catch {
+        // ignore
+      }
+      if (lastAudioObjectUrlRef.current) {
+        URL.revokeObjectURL(lastAudioObjectUrlRef.current);
+        lastAudioObjectUrlRef.current = null;
+      }
+    };
+  }, [aiVoicePlayer]);
+
   const scrollToBottom = useCallback(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
   }, []);
@@ -370,8 +580,21 @@ export function ErpAssistantScreen({
         setMode(nextMode);
       }
     }
+    setHubVisible(false);
     setActiveTab(tab);
   }, [mode, sending, startNewConversation]);
+
+  const openStudioTool = useCallback((tool: StudioTool['id'] | 'history') => {
+    if (sending) return;
+    setHubVisible(false);
+    setStudioInitialTool(tool);
+    setActiveTab('studio');
+  }, [sending]);
+
+  const openHub = useCallback(() => {
+    if (sending) return;
+    setHubVisible(true);
+  }, [sending]);
 
   const loadHistory = useCallback(
     async (query?: string, filterMode: AssistantMode = mode, cursor?: typeof historyCursor) => {
@@ -478,7 +701,7 @@ export function ErpAssistantScreen({
             conversationId,
             requestId: generateUuidV4(),
             chatModel: assistantSettings?.chatModel,
-            ...(mode === 'qa' && payload.text ? { research: true } : {}),
+            ...(mode === 'qa' && payload.text && deepResearch ? { research: true } : {}),
             mode,
             ...(activeProject ? { projectId: activeProject.id } : {}),
             ...payload,
@@ -493,6 +716,8 @@ export function ErpAssistantScreen({
 
         if (controller.signal.aborted) return;
 
+        const replyText = reply.reply || 'Đã xử lý yêu cầu.';
+        const replyCreatedAt = new Date().toISOString();
         setLastReply(reply);
         setSelectedRefs({});
         setConfirmPassword('');
@@ -500,13 +725,16 @@ export function ErpAssistantScreen({
           ...prev,
           {
             role: 'assistant',
-            content: reply.reply || 'Đã xử lý yêu cầu.',
-            createdAt: new Date().toISOString(),
+            content: replyText,
+            createdAt: replyCreatedAt,
             files: reply.files,
             sources: reply.sources,
           },
         ]);
         scrollToBottom();
+        if (voiceModeRef.current && !voiceMutedRef.current && reply.reply?.trim()) {
+          void speakAssistantReply(reply.reply, replyCreatedAt);
+        }
       } catch (err) {
         if (controller.signal.aborted) return;
         const msg =
@@ -519,7 +747,7 @@ export function ErpAssistantScreen({
         }
       }
     },
-    [activeProject, assistantSettings?.chatModel, branchId, conversationId, mode, scrollToBottom, sending],
+    [activeProject, assistantSettings?.chatModel, branchId, conversationId, deepResearch, mode, scrollToBottom, sending],
   );
 
   const onSendText = useCallback(
@@ -527,11 +755,130 @@ export function ErpAssistantScreen({
       const content = (overrideText ?? draft).trim();
       if ((!content && !attachments.length) || sending) return;
       if (!overrideText) setDraft('');
+      setComposerMenuOpen(false);
       void executeTurn({ text: content || 'Phân tích nội dung tệp đính kèm.', files: attachments }, [content, ...attachments.map(file => file.name)].filter(Boolean).join('\n'));
       setAttachments([]);
     },
     [attachments, draft, executeTurn, sending],
   );
+
+  const pickAttachments = useCallback(async () => {
+    try {
+      const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true }));
+      if (result.canceled) return;
+      const files = result.assets;
+      if (files.length > 1 && (files.length > 10 || files.some(f => !/\.(png|jpe?g|webp)$/i.test(f.name) || (f.size ?? 0) > 10 * 1024 ** 2) || files.reduce((bytes, f) => bytes + (f.size ?? 0), 0) > 50 * 1024 ** 2)) {
+        Alert.alert('Chọn một tài liệu hoặc tối đa 10 ảnh PNG, JPEG, WebP', 'Mỗi ảnh tối đa 10 MB, tổng tối đa 50 MB.');
+        return;
+      }
+      setAttachments(files);
+    } catch (err) {
+      Alert.alert('Không chọn được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+    }
+  }, []);
+
+  const pickImageAttachments = useCallback(async () => {
+    try {
+      const result = await withAppLockSuspended(() =>
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: true,
+          selectionLimit: 10,
+          quality: 0.9,
+        }),
+      );
+      if (result.canceled || !result.assets?.length) return;
+      const mapped: DocumentPicker.DocumentPickerAsset[] = result.assets.map((asset, idx) => ({
+        uri: asset.uri,
+        name: asset.fileName || `image-${Date.now()}-${idx + 1}.jpg`,
+        mimeType: asset.mimeType || 'image/jpeg',
+        size: asset.fileSize ?? undefined,
+      }));
+      setAttachments(mapped);
+    } catch (err) {
+      Alert.alert('Không chọn được ảnh', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+    }
+  }, []);
+
+  const captureCameraAttachment = useCallback(async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Chưa có quyền camera', 'Hãy cho phép ERP Mobile dùng camera để chụp ảnh.');
+        return;
+      }
+      const result = await withAppLockSuspended(() =>
+        ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          quality: 0.9,
+        }),
+      );
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setAttachments([{
+        uri: asset.uri,
+        name: asset.fileName || `camera-${Date.now()}.jpg`,
+        mimeType: asset.mimeType || 'image/jpeg',
+        size: asset.fileSize ?? undefined,
+      }]);
+    } catch (err) {
+      Alert.alert('Không chụp được ảnh', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+    }
+  }, []);
+
+  const toggleVoiceRecording = useCallback(async () => {
+    if (sending || transcribingVoice) return;
+    if (recordingVoice) {
+      try {
+        await voiceRecorder.stop();
+        setRecordingVoice(false);
+        const uri = voiceRecorder.uri;
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+        if (!uri) throw new Error('Không tìm thấy tệp ghi âm vừa tạo.');
+        const extension = uri.split('?')[0].split('.').pop()?.toLowerCase();
+        const mimeType = extension === 'm4a' ? 'audio/mp4' : extension === 'caf' ? 'audio/x-caf' : 'audio/mpeg';
+        setTranscribingVoice(true);
+        const transcript = await transcribeStudioAudio({
+          uri,
+          name: `voice-${Date.now()}.${extension || 'm4a'}`,
+          mimeType,
+        });
+        const spoken = transcript?.text?.trim();
+        if (spoken) {
+          if (voiceModeRef.current) {
+            onSendText(spoken);
+          } else {
+            setDraft((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+          }
+        } else {
+          Alert.alert('Không nhận diện được giọng nói', 'Hãy thử nói rõ hơn và ghi âm lại.');
+        }
+      } catch (err) {
+        Alert.alert('Không chuyển giọng nói thành văn bản', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+      } finally {
+        setRecordingVoice(false);
+        setTranscribingVoice(false);
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+      }
+      return;
+    }
+
+    try {
+      stopAiVoice();
+      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Chưa có quyền micro', 'Hãy cho phép ERP Mobile dùng micro để nhập bằng giọng nói.');
+        return;
+      }
+      setComposerMenuOpen(false);
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await voiceRecorder.prepareToRecordAsync();
+      voiceRecorder.record();
+      setRecordingVoice(true);
+    } catch (err) {
+      Alert.alert('Không thể bật micro', err instanceof Error ? err.message : 'Vui lòng kiểm tra quyền micro.');
+    }
+  }, [onSendText, recordingVoice, sending, stopAiVoice, transcribingVoice, voiceRecorder]);
 
   const onConfirmDecision = useCallback(
     (confirmed: boolean) => {
@@ -592,117 +939,192 @@ export function ErpAssistantScreen({
     );
   }, [executeTurn, lastReply, selectedRefs, sending]);
 
-  const isChatSurface = chatOnly || activeTab === 'chat' || activeTab === 'erp';
+  const isChatSurface = chatOnly || (!hubVisible && (activeTab === 'chat' || activeTab === 'erp'));
+  const isHubSubPanel =
+    !chatOnly &&
+    !hubVisible &&
+    activeTab !== 'chat' &&
+    activeTab !== 'erp' &&
+    activeTab !== 'studio' &&
+    activeTab !== 'agents';
   const greetingName = user?.displayName?.trim() || '';
+  const userInitial = (greetingName || 'U').slice(0, 1).toUpperCase();
+  const activeDockTab: 'chat' | 'studio' | 'hub' | 'agents' = hubVisible
+    ? 'hub'
+    : activeTab === 'studio'
+      ? 'studio'
+      : activeTab === 'agents'
+        ? 'agents'
+        : isHubSubPanel
+          ? 'hub'
+          : 'chat';
+  const hidePrimaryChrome =
+    (!chatOnly && activeTab === 'studio' && studioSubpageOpen) ||
+    (!chatOnly && activeTab === 'agents' && agentInChat);
+
+  const renderDockNav = () => (
+    <View style={styles.dockNavRow}>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel="Trò chuyện"
+        accessibilityState={{ selected: activeDockTab === 'chat' }}
+        disabled={sending}
+        onPress={() => switchModuleTab(mode === 'work' ? 'erp' : 'chat')}
+        style={[styles.dockNavBtn, activeDockTab === 'chat' && styles.dockNavBtnActive]}
+      >
+        <DockChatIcon size={22} active={activeDockTab === 'chat'} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel="AI Studio"
+        accessibilityState={{ selected: activeDockTab === 'studio' }}
+        disabled={sending}
+        onPress={() => switchModuleTab('studio')}
+        style={[styles.dockNavBtn, activeDockTab === 'studio' && styles.dockNavBtnActive]}
+      >
+        <DockStudioIcon size={22} active={activeDockTab === 'studio'} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel="Tiện ích AI"
+        accessibilityState={{ selected: activeDockTab === 'hub' }}
+        disabled={sending}
+        onPress={openHub}
+        style={[styles.dockNavBtn, activeDockTab === 'hub' && styles.dockNavBtnActive]}
+      >
+        <DockHubIcon size={21} active={activeDockTab === 'hub'} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel="Trợ lý AI"
+        accessibilityState={{ selected: activeDockTab === 'agents' }}
+        disabled={sending}
+        onPress={() => switchModuleTab('agents')}
+        style={[styles.dockNavBtn, activeDockTab === 'agents' && styles.dockNavBtnActive]}
+      >
+        <DockAgentIcon size={22} active={activeDockTab === 'agents'} />
+      </Pressable>
+    </View>
+  );
 
   const body = (
     <KeyboardAvoidingView
       style={[
         styles.root,
-        isChatSurface && styles.rootChat,
+        styles.rootChat,
         Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
       ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? (chatOnly ? 0 : 84) : 0}
     >
-      {/* Header */}
-      {isChatSurface ? (
-        <View style={styles.geminiTopBar}>
+      {/* Top pastel aura on Chat Welcome screen */}
+      {isChatSurface && messages.length === 0 ? <ChatTopAura /> : null}
+
+      {/* Top Header */}
+      {hidePrimaryChrome ? null : isHubSubPanel ? (
+        <View style={styles.subPanelTopBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại Tiện ích AI"
+            onPress={openHub}
+            style={({ pressed }) => [styles.circleIconBtn, pressed && styles.geminiBtnPressed]}
+          >
+            <ArrowLeft size={20} strokeWidth={1.9} color={colors.ink} />
+          </Pressable>
+          <Text numberOfLines={1} style={styles.headerSectionTitle}>
+            {HUB_TAB_LABELS[activeTab as HubTargetTab] ?? 'Tiện ích AI'}
+          </Text>
+          <View style={styles.headerAvatar}>
+            <AssistantUserAvatar photoURL={user?.photoURL} initial={userInitial} imageStyle={styles.headerAvatarImage} textStyle={styles.headerAvatarText} />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.mainTopBar}>
           <View style={styles.geminiTopLeft}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Mở lịch sử trò chuyện"
               disabled={sending}
               onPress={openHistory}
-              hitSlop={10}
-              style={({ pressed }) => [styles.geminiIconBtn, pressed && styles.geminiBtnPressed]}
+              hitSlop={8}
+              style={({ pressed }) => [styles.circleIconBtn, pressed && styles.geminiBtnPressed]}
             >
-              <TwoLineMenuIcon color={colors.ink} />
+              <MenuLinesIcon size={20} color={colors.ink} />
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Chọn chế độ trò chuyện"
-              disabled={sending}
-              onPress={() => setModeMenuOpen(true)}
-              style={({ pressed }) => [styles.geminiBrandTrigger, pressed && styles.geminiBtnPressed]}
-            >
-              <Text style={styles.geminiBrandTitle}>iGen AI</Text>
-              <Text style={styles.geminiBrandMode}>
-                {activeTab === 'erp' ? 'Thao tác' : 'Trò chuyện'}
-              </Text>
-              <ChevronDown size={15} strokeWidth={1.8} color="#64748B" />
-            </Pressable>
+
+            {isChatSurface ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chọn chế độ trò chuyện"
+                disabled={sending}
+                onPress={() => setModeMenuOpen(true)}
+                style={({ pressed }) => [styles.modeSelectorTrigger, pressed && styles.geminiBtnPressed]}
+              >
+                <AutoModeIcon size={22} />
+                <Text style={styles.modeSelectorLabel}>
+                  {activeTab === 'erp' ? 'Thao tác' : 'Trò chuyện'}
+                </Text>
+                <ChevronDown size={15} strokeWidth={2} color="#475569" />
+              </Pressable>
+            ) : hubVisible ? (
+              <Text style={styles.headerSectionTitle}>Tiện ích AI</Text>
+            ) : activeTab === 'agents' ? (
+              <Text style={styles.headerSectionTitle}>Trợ lý AI</Text>
+            ) : null}
           </View>
+
           <View style={styles.geminiTopRight}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Cuộc trò chuyện mới"
-              disabled={sending}
-              onPress={startNewConversation}
-              hitSlop={10}
-              style={({ pressed }) => [styles.geminiIconBtn, pressed && styles.geminiBtnPressed]}
-            >
-              <SquarePen size={20} strokeWidth={1.7} color={colors.ink} />
-            </Pressable>
+            {isChatSurface && messages.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cuộc trò chuyện mới"
+                disabled={sending}
+                onPress={startNewConversation}
+                style={({ pressed }) => [styles.headerAccentPill, pressed && styles.geminiBtnPressed]}
+              >
+                <SquarePen size={14} strokeWidth={2} color={colors.primary} />
+                <Text style={styles.headerAccentPillText}>Mới</Text>
+              </Pressable>
+            ) : activeTab === 'studio' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Lịch sử Studio"
+                onPress={() => openStudioTool('history')}
+                style={({ pressed }) => [styles.headerAccentPill, pressed && styles.geminiBtnPressed]}
+              >
+                <Text style={styles.headerAccentPillText}>Lịch sử</Text>
+              </Pressable>
+            ) : null}
+
             {chatOnly && onClose ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Đóng trò chuyện"
                 onPress={onClose}
-                hitSlop={10}
-                style={({ pressed }) => [styles.geminiIconBtn, pressed && styles.geminiBtnPressed]}
+                hitSlop={8}
+                style={({ pressed }) => [styles.circleIconBtn, pressed && styles.geminiBtnPressed]}
               >
-                <X size={21} strokeWidth={1.8} color={colors.ink} />
+                <X size={20} strokeWidth={1.9} color={colors.ink} />
               </Pressable>
-            ) : null}
-          </View>
-        </View>
-      ) : (
-        <View style={styles.topBar}>
-          <View style={styles.topCopy}>
-            <Text style={styles.eyebrow}>MODULE TRỢ LÝ ERP</Text>
-            <Text style={styles.title}>Trợ lý AI</Text>
+            ) : (
+              <View style={styles.headerAvatar}>
+                <AssistantUserAvatar photoURL={user?.photoURL} initial={userInitial} imageStyle={styles.headerAvatarImage} textStyle={styles.headerAvatarText} />
+              </View>
+            )}
           </View>
         </View>
       )}
 
-      {/* Module Horizontal Tabs (hidden in focused chatOnly mode) */}
-      {!chatOnly ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.moduleTabsRow}
-          style={styles.moduleTabsScroll}
-        >
-          {MODULE_TABS.map((tab) => {
-            const active = activeTab === tab.key;
-            const Icon = tab.icon;
-            return (
-              <Pressable
-                key={tab.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                disabled={sending}
-                onPress={() => switchModuleTab(tab.key)}
-                style={[styles.moduleTabPill, active && styles.moduleTabPillActive]}
-              >
-                <Icon size={14} strokeWidth={1.7} color={active ? colors.white : colors.muted} />
-                <Text style={[styles.moduleTabText, active && styles.moduleTabTextActive]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-
-      {!chatOnly && activeTab === 'projects' ? (
+      {!chatOnly && hubVisible ? (
+        <AssistantHubPanel onSelect={(target) => switchModuleTab(target)} />
+      ) : !chatOnly && activeTab === 'projects' ? (
         <ProjectsPanel
           branchId={branchId}
           onOpenProjectChat={(project) => {
             setActiveProject(project);
             startNewConversation();
             setMode('qa');
+            setHubVisible(false);
             setActiveTab('chat');
           }}
         />
@@ -712,30 +1134,23 @@ export function ErpAssistantScreen({
             startNewConversation();
             setDraft(promptText);
             setMode('qa');
+            setHubVisible(false);
             setActiveTab('chat');
           }}
         />
       ) : !chatOnly && activeTab === 'studio' ? (
-        <StudioPanel />
+        <StudioPanel
+          initialTool={studioInitialTool}
+          onClearInitialTool={() => setStudioInitialTool(null)}
+          onSubpageChange={setStudioSubpageOpen}
+          userInitial={userInitial}
+        />
       ) : !chatOnly && activeTab === 'notebook' ? (
         <NotebookPanel />
       ) : !chatOnly && activeTab === 'meeting' ? (
         <MeetingNotesPanel />
-      ) : !chatOnly && activeTab === 'tools' ? (
-        <AssistantToolsPanel onUsePrompt={(prompt) => {
-          startNewConversation();
-          setDraft(prompt);
-          setMode('qa');
-          setActiveTab('chat');
-        }} />
-      ) : !chatOnly && activeTab === 'memory' ? (
-        <MemoryPanel conversationId={conversationId} branchId={branchId} />
-      ) : !chatOnly && activeTab === 'workflows' ? (
-        <WorkflowsPanel />
-      ) : !chatOnly && activeTab === 'settings' ? (
-        <SettingsPanel onSettingsSaved={setAssistantSettings} />
       ) : !chatOnly && activeTab === 'agents' ? (
-        <AgentsPanel />
+        <AgentsPanel onChatModeChange={setAgentInChat} />
       ) : (
         <>
           {/* Active Project Badge */}
@@ -759,37 +1174,62 @@ export function ErpAssistantScreen({
         </View>
       ) : messages.length === 0 ? (
         <ScrollView
-          contentContainerStyle={styles.geminiEmptyContent}
+          contentContainerStyle={styles.welcomeEmptyContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.geminiHero}>
-            <IgenSparkleMark size={36} />
-            <Text style={styles.geminiGreeting}>
-              {greetingName ? `Xin chào ${greetingName},` : 'Xin chào,'}
-              {'\n'}
-              {activeTab === 'erp' ? 'bạn muốn thao tác gì?' : 'hôm nay bạn cần gì?'}
-            </Text>
+          {/* Left-aligned Greeting Hero matching reference Image 0 & 6 */}
+          <View style={styles.welcomeHeroRow}>
+            <IgenSparkleMark size={40} />
+            <View style={styles.welcomeGreetingCol}>
+              <Text style={styles.welcomeSubGreeting}>
+                {activeTab === 'erp' ? 'Trợ lý thao tác ERP' : getTimeOfDayGreeting()}
+              </Text>
+              <Text numberOfLines={1} style={styles.welcomeUserName}>
+                {greetingName || 'iGen AI'}
+              </Text>
+            </View>
           </View>
 
           {assistantSettings?.showSuggestions !== false ? (
-            <View style={styles.geminiSuggestions}>
-              {(activeTab === 'erp' ? ACTION_SUGGESTIONS : CHAT_SUGGESTIONS).map(({ text, Icon }) => (
-                <Pressable
-                  key={text}
-                  accessibilityRole="button"
-                  onPress={() => onSendText(text)}
-                  style={({ pressed }) => [
-                    styles.geminiSuggestionRow,
-                    pressed && styles.geminiSuggestionPressed,
-                  ]}
-                >
-                  <View style={styles.geminiSuggestionIcon}>
-                    <Icon size={18} strokeWidth={1.6} color="#334155" />
-                  </View>
-                  <Text style={styles.geminiSuggestionText}>{text}</Text>
-                </Pressable>
-              ))}
+            <View style={styles.quickActionPillList}>
+              {activeTab === 'erp'
+                ? ACTION_SUGGESTIONS.map(({ text, Icon, iconColor }) => (
+                    <Pressable
+                      key={text}
+                      accessibilityRole="button"
+                      onPress={() => onSendText(text)}
+                      style={({ pressed }) => [
+                        styles.quickActionPill,
+                        pressed && styles.quickActionPillPressed,
+                      ]}
+                    >
+                      <Icon size={19} strokeWidth={1.8} color={iconColor} />
+                      <Text style={styles.quickActionPillText}>{text}</Text>
+                    </Pressable>
+                  ))
+                : CHAT_QUICK_ACTIONS.map(({ key, label, renderIcon, studioTool, prompt }) => (
+                    <Pressable
+                      key={key}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        if (studioTool && !chatOnly) {
+                          openStudioTool(studioTool);
+                        } else if (prompt) {
+                          setDraft(prompt);
+                        } else {
+                          onSendText(label);
+                        }
+                      }}
+                      style={({ pressed }) => [
+                        styles.quickActionPill,
+                        pressed && styles.quickActionPillPressed,
+                      ]}
+                    >
+                      {renderIcon()}
+                      <Text style={styles.quickActionPillText}>{label}</Text>
+                    </Pressable>
+                  ))}
             </View>
           ) : null}
         </ScrollView>
@@ -801,8 +1241,11 @@ export function ErpAssistantScreen({
           contentContainerStyle={styles.messagesContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const isUser = item.role === 'user';
+            const msgKey = item.createdAt || `msg-${index}`;
+            const isThisSpeaking = speakingMsgKey === msgKey && isAiSpeaking;
+            const isThisVoiceLoading = speakingMsgKey === msgKey && aiVoiceLoading;
             return (
               <View style={[styles.msgRow, isUser && styles.msgRowUser]}>
                 {!isUser ? (
@@ -811,6 +1254,27 @@ export function ErpAssistantScreen({
                     <Text style={styles.botLabel}>
                       {activeTab === 'erp' ? 'iGen AI · Thao tác' : 'iGen AI'}
                     </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={isThisSpeaking ? 'Dừng đọc giọng nói' : 'Nghe AI trả lời'}
+                      hitSlop={8}
+                      onPress={() => {
+                        if (isThisSpeaking || isThisVoiceLoading) {
+                          stopAiVoice();
+                        } else {
+                          void speakAssistantReply(item.content, msgKey);
+                        }
+                      }}
+                      style={({ pressed }) => [styles.msgSpeakBtn, pressed && { opacity: 0.6 }]}
+                    >
+                      {isThisVoiceLoading ? (
+                        <ActivityIndicator size={12} color={colors.primary} />
+                      ) : isThisSpeaking ? (
+                        <Square size={11} strokeWidth={2.2} color={colors.primary} fill={colors.primary} />
+                      ) : (
+                        <Volume2 size={14} strokeWidth={1.9} color="#64748B" />
+                      )}
+                    </Pressable>
                   </View>
                 ) : null}
                 <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
@@ -937,133 +1401,406 @@ export function ErpAssistantScreen({
         />
       )}
 
-      {/* Gemini-style bottom aura (welcome only) + 2-mode pill toggle + floating rounded pill composer */}
-      <View style={[styles.geminiBottomDock, keyboardVisible && styles.geminiBottomDockKeyboard]}>
-        {messages.length === 0 ? (
-          <Svg
-            pointerEvents="none"
-            width="100%"
-            height="100%"
-            viewBox="0 0 360 140"
-            preserveAspectRatio="none"
-            style={StyleSheet.absoluteFill}
-          >
-            <Defs>
-              <LinearGradient id="geminiBottomGlow" x1="0.5" y1="0" x2="0.5" y2="1">
-                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-                <Stop offset="42%" stopColor="#EAF3FF" stopOpacity="0.88" />
-                <Stop offset="100%" stopColor="#DCEBFF" stopOpacity="1" />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="360" height="140" fill="url(#geminiBottomGlow)" />
-          </Svg>
-        ) : null}
-
-        {/* Centered 2-mode toggle: Trò chuyện | Thao tác (hidden while typing or sending like Gemini) */}
-        {!keyboardVisible && !sending ? (
-          <View style={styles.modeToggleRow}>
-            <Pressable
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'chat' }}
-              disabled={sending}
-              onPress={() => switchModuleTab('chat')}
-              style={[styles.modeToggleBtn, activeTab === 'chat' && styles.modeToggleBtnActive]}
-            >
-              <Text style={[styles.modeToggleText, activeTab === 'chat' && styles.modeToggleTextActive]}>
-                Trò chuyện
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeTab === 'erp' }}
-              disabled={sending}
-              onPress={() => switchModuleTab('erp')}
-              style={[styles.modeToggleBtn, activeTab === 'erp' && styles.modeToggleBtnActive]}
-            >
-              <Text style={[styles.modeToggleText, activeTab === 'erp' && styles.modeToggleTextActive]}>
-                Thao tác
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
+      {/* Unified Floating Card Dock: Composer Pill + 4-Icon Bottom Nav */}
+      <View style={[styles.floatingDockOuter, keyboardVisible && styles.floatingDockOuterKeyboard]}>
         {detail && <ConversationDetails key={conversationId} detail={detail} id={conversationId} branchId={branchId} close={() => setDetail(null)} />}
-        {messages.length > 0 && <Text style={styles.metaLink} onPress={() => setDetail({ kind: 'memory' })}>Bộ nhớ hội thoại</Text>}
-        {!!attachments.length && <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
-          {attachments.map((asset, index) => <Pressable accessibilityLabel={'Bỏ tệp ' + asset.name} key={asset.uri + index} onPress={() => setAttachments(prev => prev.filter((_, i) => i !== index))} style={{ padding: 8 }}>
-            <Text numberOfLines={1}>{asset.name} ×</Text>
-          </Pressable>)}
-        </ScrollView>}
-        {/* Floating white pill composer */}
-        <View style={styles.geminiComposerPill}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Tạo hội thoại mới"
-            disabled={sending}
-            onPress={startNewConversation}
-            hitSlop={8}
-            style={({ pressed }) => [styles.geminiPlusBtn, pressed && styles.geminiBtnPressed]}
-          >
-            <Plus size={21} strokeWidth={1.7} color="#334155" />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Đính kèm tệp" disabled={sending} style={styles.geminiPlusBtn} onPress={async () => {
-            try {
-              const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true }));
-              if (result.canceled) return;
-              const files = result.assets;
-              if (files.length > 1 && (files.length > 10 || files.some(f => !/\.(png|jpe?g|webp)$/i.test(f.name) || (f.size ?? 0) > 10 * 1024 ** 2) || files.reduce((bytes, f) => bytes + (f.size ?? 0), 0) > 50 * 1024 ** 2)) {
-                Alert.alert('Chọn một tài liệu hoặc tối đa 10 ảnh PNG, JPEG, WebP', 'Mỗi ảnh tối đa 10 MB, tổng tối đa 50 MB.');
-                return;
-              }
-              setAttachments(files);
-            } catch (err) { Alert.alert('Không chọn được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.'); }
-          }}><Paperclip size={19} color={colors.primary} /></Pressable>
-          <TextInput
-            maxLength={6000}
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={activeTab === 'erp' ? 'Yêu cầu thao tác ERP...' : 'Hỏi iGen AI'}
-            placeholderTextColor="#8A96A8"
-            multiline
-            submitBehavior={assistantSettings?.enterToSend ? 'submit' : 'newline'}
-            returnKeyType={assistantSettings?.enterToSend ? 'send' : 'default'}
-            onSubmitEditing={() => {
-              if (assistantSettings?.enterToSend) onSendText(draft);
-            }}
-            editable={!sending}
-            style={styles.geminiInput}
-          />
-          {sending ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Dừng phản hồi"
-              onPress={stopCurrentTurn}
-              style={({ pressed }) => [styles.geminiStopBtn, pressed && styles.geminiBtnPressed]}
-            >
-              <Square size={14} strokeWidth={1.9} color="#1F2937" />
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Gửi tin nhắn"
-              disabled={!draft.trim() && !attachments.length}
-              onPress={() => onSendText()}
-              style={[
-                styles.geminiSendBtn,
-                draft.trim() || attachments.length ? styles.geminiSendBtnReady : styles.geminiSendBtnIdle,
-              ]}
-            >
-              <ArrowUp
-                size={19}
-                strokeWidth={2}
-                color={draft.trim() || attachments.length ? colors.white : colors.primary}
+        {attachments.length > 0 ? (
+          <ScrollView horizontal style={styles.attachmentsRow} contentContainerStyle={styles.attachmentsContent} keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
+            {attachments.map((asset, index) => (
+              <Pressable
+                accessibilityLabel={'Bỏ tệp ' + asset.name}
+                key={asset.uri + index}
+                onPress={() => setAttachments((prev) => prev.filter((_, i) => i !== index))}
+                style={styles.attachmentChip}
+              >
+                <Text numberOfLines={1} style={styles.attachmentChipText}>{asset.name} ×</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+
+        <View style={styles.floatingDockCard}>
+          {/* Rounded Gray Composer Pill (2-row layout when Deep Research is active) */}
+          {deepResearch && activeTab === 'chat' ? (
+            <View style={styles.composerResearchBox}>
+              <TextInput
+                maxLength={6000}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={
+                  recordingVoice
+                    ? 'Đang ghi âm giọng nói...'
+                    : transcribingVoice
+                      ? 'Đang chuyển giọng nói thành văn bản...'
+                      : 'Hỏi tôi bất cứ điều gì'
+                }
+                placeholderTextColor={recordingVoice ? '#DC2626' : '#94A3B8'}
+                multiline
+                submitBehavior={assistantSettings?.enterToSend ? 'submit' : 'newline'}
+                returnKeyType={assistantSettings?.enterToSend ? 'send' : 'default'}
+                onSubmitEditing={() => {
+                  if (assistantSettings?.enterToSend) onSendText(draft);
+                }}
+                editable={!sending && !recordingVoice && !transcribingVoice}
+                style={styles.composerResearchInput}
               />
+              <View style={styles.composerResearchBottomRow}>
+                <View style={styles.composerResearchLeft}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tùy chọn & đính kèm"
+                    disabled={sending}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.composerPlusBtn, pressed && styles.geminiBtnPressed]}
+                    onPress={() => setComposerMenuOpen((prev) => !prev)}
+                  >
+                    <Plus size={22} strokeWidth={1.9} color={colors.ink} />
+                  </Pressable>
+                  <View style={styles.composerResearchPill}>
+                    <Atom size={16} strokeWidth={1.85} color={colors.ink} />
+                    <Text style={styles.composerResearchPillText}>Nghiên cứu</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Tắt Nghiên cứu sâu"
+                      hitSlop={6}
+                      onPress={() => setDeepResearch(false)}
+                      style={({ pressed }) => [styles.composerResearchCloseCircle, pressed && { opacity: 0.6 }]}
+                    >
+                      <X size={12} strokeWidth={2.2} color="#334155" />
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={styles.composerResearchRight}>
+                  {!sending ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={recordingVoice ? 'Dừng ghi âm' : 'Nhập bằng giọng nói'}
+                      disabled={transcribingVoice}
+                      hitSlop={6}
+                      onPress={() => void toggleVoiceRecording()}
+                      style={({ pressed }) => [
+                        styles.composerMicBtn,
+                        recordingVoice && styles.composerMicBtnRecording,
+                        pressed && styles.geminiBtnPressed,
+                      ]}
+                    >
+                      {transcribingVoice ? (
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      ) : recordingVoice ? (
+                        <Square size={13} strokeWidth={2} color="#DC2626" fill="#DC2626" />
+                      ) : (
+                        <Mic size={19} strokeWidth={1.9} color="#475569" />
+                      )}
+                    </Pressable>
+                  ) : null}
+
+                  {sending ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Dừng phản hồi"
+                      onPress={stopCurrentTurn}
+                      style={({ pressed }) => [styles.geminiStopBtn, pressed && styles.geminiBtnPressed]}
+                    >
+                      <Square size={14} strokeWidth={1.9} color="#1F2937" />
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Gửi tin nhắn"
+                      disabled={!draft.trim() && !attachments.length}
+                      onPress={() => onSendText()}
+                      style={[
+                        styles.composerSendCircle,
+                        draft.trim() || attachments.length
+                          ? styles.composerSendCircleReady
+                          : styles.composerSendCircleIdle,
+                      ]}
+                    >
+                      <SendPaperPlaneIcon size={18} color={colors.white} />
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            </View>
+          ) : (
+          <View
+            style={[
+              styles.composerPillInner,
+              (voiceModeActive || isAiSpeaking || aiVoiceLoading) && styles.composerPillVoiceGlow,
+            ]}
+          >
+            {voiceModeActive || isAiSpeaking || aiVoiceLoading ? (
+              <VoiceAuraBackdrop
+                state={
+                  isAiSpeaking
+                    ? 'speaking'
+                    : aiVoiceLoading
+                      ? 'loading'
+                      : recordingVoice
+                        ? 'listening'
+                        : 'idle'
+                }
+              />
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tùy chọn & đính kèm"
+              disabled={sending}
+              hitSlop={8}
+              style={({ pressed }) => [styles.composerPlusBtn, pressed && styles.geminiBtnPressed]}
+              onPress={() => setComposerMenuOpen((prev) => !prev)}
+            >
+              <Plus size={22} strokeWidth={1.9} color={colors.ink} />
             </Pressable>
+
+            <TextInput
+              maxLength={6000}
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={
+                recordingVoice
+                  ? 'Đang nghe bạn nói...'
+                  : transcribingVoice
+                    ? 'Đang chuyển giọng nói...'
+                    : aiVoiceLoading
+                      ? 'AI đang chuẩn bị giọng nói...'
+                      : isAiSpeaking
+                        ? 'AI đang trả lời...'
+                        : voiceModeActive
+                          ? 'Nói hoặc hỏi trợ lý...'
+                          : activeTab === 'erp'
+                            ? 'Yêu cầu thao tác ERP...'
+                            : 'Hỏi tôi bất cứ điều gì'
+              }
+              placeholderTextColor={
+                recordingVoice
+                  ? '#DC2626'
+                  : isAiSpeaking || aiVoiceLoading
+                    ? '#1D4ED8'
+                    : '#94A3B8'
+              }
+              multiline
+              submitBehavior={assistantSettings?.enterToSend ? 'submit' : 'newline'}
+              returnKeyType={assistantSettings?.enterToSend ? 'send' : 'default'}
+              onSubmitEditing={() => {
+                if (assistantSettings?.enterToSend) onSendText(draft);
+              }}
+              editable={!sending && !recordingVoice && !transcribingVoice}
+              style={styles.composerPillInput}
+            />
+
+            {!sending ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={recordingVoice ? 'Dừng ghi âm' : 'Nhập bằng giọng nói'}
+                disabled={transcribingVoice}
+                hitSlop={6}
+                onPress={() => void toggleVoiceRecording()}
+                style={({ pressed }) => [
+                  styles.composerMicBtn,
+                  recordingVoice && styles.composerMicBtnRecording,
+                  pressed && styles.geminiBtnPressed,
+                ]}
+              >
+                {transcribingVoice ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : recordingVoice ? (
+                  <Square size={13} strokeWidth={2} color="#DC2626" fill="#DC2626" />
+                ) : (
+                  <Mic size={19} strokeWidth={1.9} color={voiceModeActive ? '#0F172A' : '#475569'} />
+                )}
+              </Pressable>
+            ) : null}
+
+            {sending ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dừng phản hồi"
+                onPress={stopCurrentTurn}
+                style={({ pressed }) => [styles.geminiStopBtn, pressed && styles.geminiBtnPressed]}
+              >
+                <Square size={14} strokeWidth={1.9} color="#1F2937" />
+              </Pressable>
+            ) : draft.trim() || attachments.length ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Gửi tin nhắn"
+                onPress={() => onSendText()}
+                style={[styles.composerSendCircle, styles.composerSendCircleReady]}
+              >
+                <SendPaperPlaneIcon size={18} color={colors.white} />
+              </Pressable>
+            ) : voiceModeActive || isAiSpeaking || aiVoiceLoading ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tắt chế độ giọng nói"
+                onPress={() => {
+                  stopAiVoice();
+                  setVoiceModeActive(false);
+                }}
+                style={({ pressed }) => [styles.composerVoiceExitBtn, pressed && styles.geminiBtnPressed]}
+              >
+                <X size={20} strokeWidth={2} color="#0F172A" />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Trò chuyện bằng giọng nói"
+                onPress={() => {
+                  setVoiceMuted(false);
+                  setVoiceModeActive(true);
+                }}
+                style={({ pressed }) => [styles.composerVoiceLiveBtn, pressed && styles.geminiBtnPressed]}
+              >
+                <VoiceLiveWaveIcon size={20} color="#0F172A" />
+              </Pressable>
+            )}
+          </View>
           )}
+
+          {/* 4-Tab Floating Navigation Row (inside same card on Chat) */}
+          {!chatOnly && !keyboardVisible ? renderDockNav() : null}
         </View>
       </View>
         </>
       )}
+
+      {/* Standalone 4-Tab Floating Bar on Studio Home, Tiện ích Hub & Trợ lý AI */}
+      {!chatOnly && !isChatSurface && !isHubSubPanel && !hidePrimaryChrome && !keyboardVisible ? (
+        <View style={styles.standaloneDockOuter}>
+          <View style={styles.standaloneDockCard}>{renderDockNav()}</View>
+        </View>
+      ) : null}
+
+      {/* Plus (+) Bottom Sheet (Gemini style, flat without shadow) */}
+      <Modal
+        visible={composerMenuOpen}
+        transparent
+        statusBarTranslucent
+        animationType="slide"
+        onRequestClose={() => setComposerMenuOpen(false)}
+      >
+        <Pressable style={styles.plusSheetBackdrop} onPress={() => setComposerMenuOpen(false)}>
+          <Pressable
+            style={[styles.plusSheetCard, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}
+            onPress={() => {}}
+          >
+            <View style={styles.plusSheetHandle} />
+
+            {/* Top quick-attach tiles: Ảnh, Camera, Tệp */}
+            <View style={styles.plusQuickRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chọn ảnh từ thư viện"
+                onPress={() => {
+                  setComposerMenuOpen(false);
+                  setTimeout(() => { void pickImageAttachments(); }, 150);
+                }}
+                style={({ pressed }) => [styles.plusQuickTile, pressed && styles.plusQuickTilePressed]}
+              >
+                <ImageIcon size={22} strokeWidth={1.8} color={colors.ink} />
+                <Text style={styles.plusQuickLabel}>Ảnh</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chụp ảnh bằng camera"
+                onPress={() => {
+                  setComposerMenuOpen(false);
+                  setTimeout(() => { void captureCameraAttachment(); }, 150);
+                }}
+                style={({ pressed }) => [styles.plusQuickTile, pressed && styles.plusQuickTilePressed]}
+              >
+                <Camera size={22} strokeWidth={1.8} color={colors.ink} />
+                <Text style={styles.plusQuickLabel}>Camera</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chọn tệp đính kèm"
+                onPress={() => {
+                  setComposerMenuOpen(false);
+                  setTimeout(() => { void pickAttachments(); }, 150);
+                }}
+                style={({ pressed }) => [styles.plusQuickTile, pressed && styles.plusQuickTilePressed]}
+              >
+                <Paperclip size={22} strokeWidth={1.8} color={colors.ink} />
+                <Text style={styles.plusQuickLabel}>Tệp</Text>
+              </Pressable>
+            </View>
+
+            {/* Tool rows */}
+            <View style={styles.plusToolList}>
+              {!chatOnly ? (
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tạo hình ảnh"
+                    onPress={() => {
+                      setComposerMenuOpen(false);
+                      openStudioTool('image');
+                    }}
+                    style={({ pressed }) => [styles.plusToolRow, pressed && styles.plusToolRowPressed]}
+                  >
+                    <ImageIcon size={21} strokeWidth={1.75} color={colors.ink} />
+                    <View style={styles.plusToolCopy}>
+                      <Text style={styles.plusToolTitle}>Tạo hình ảnh</Text>
+                      <Text style={styles.plusToolSub}>Trực quan hóa và chỉnh sửa</Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tạo video"
+                    onPress={() => {
+                      setComposerMenuOpen(false);
+                      openStudioTool('video');
+                    }}
+                    style={({ pressed }) => [styles.plusToolRow, pressed && styles.plusToolRowPressed]}
+                  >
+                    <Film size={21} strokeWidth={1.75} color={colors.ink} />
+                    <View style={styles.plusToolCopy}>
+                      <Text style={styles.plusToolTitle}>Tạo video</Text>
+                      <Text style={styles.plusToolSub}>Hiện thực hóa ý tưởng</Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tạo slide thuyết trình"
+                    onPress={() => {
+                      setComposerMenuOpen(false);
+                      openStudioTool('slide');
+                    }}
+                    style={({ pressed }) => [styles.plusToolRow, pressed && styles.plusToolRowPressed]}
+                  >
+                    <FileText size={21} strokeWidth={1.75} color={colors.ink} />
+                    <View style={styles.plusToolCopy}>
+                      <Text style={styles.plusToolTitle}>Tạo slide</Text>
+                      <Text style={styles.plusToolSub}>Tạo trang trình bày nhanh</Text>
+                    </View>
+                  </Pressable>
+                </>
+              ) : null}
+              {activeTab === 'chat' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Nghiên cứu sâu"
+                  onPress={() => {
+                    setDeepResearch((prev) => !prev);
+                    setComposerMenuOpen(false);
+                  }}
+                  style={({ pressed }) => [styles.plusToolRow, pressed && styles.plusToolRowPressed]}
+                >
+                  <Atom size={21} strokeWidth={1.75} color={colors.ink} />
+                  <View style={styles.plusToolCopy}>
+                    <Text style={styles.plusToolTitle}>Nghiên cứu sâu</Text>
+                    <Text style={styles.plusToolSub}>Nhận báo cáo chi tiết</Text>
+                  </View>
+                  {deepResearch ? <Check size={18} strokeWidth={2} color={colors.ink} /> : null}
+                </Pressable>
+              ) : null}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Floating Mode Dropdown Popover (Gemini style) */}
       <Modal
@@ -1254,9 +1991,7 @@ export function ErpAssistantScreen({
                 <View style={styles.historyUserRow}>
                   <View style={styles.historyAvatarRing}>
                     <View style={styles.historyAvatarInner}>
-                      <Text style={styles.historyAvatarInitial}>
-                        {(greetingName || 'U').slice(0, 1).toUpperCase()}
-                      </Text>
+                      <AssistantUserAvatar photoURL={user?.photoURL} initial={userInitial} imageStyle={styles.headerAvatarImage} textStyle={styles.historyAvatarInitial} />
                     </View>
                   </View>
                   <View style={styles.historyUserCopy}>
@@ -1268,21 +2003,6 @@ export function ErpAssistantScreen({
                     </Text>
                   </View>
                 </View>
-                {!chatOnly ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Cài đặt trợ lý"
-                    hitSlop={10}
-                    onPress={() => {
-                      setHistorySearchOpen(false);
-                      setHistoryOpen(false);
-                      switchModuleTab('settings');
-                    }}
-                    style={({ pressed }) => [styles.historyIconBtn, pressed && styles.geminiBtnPressed]}
-                  >
-                    <Settings size={20} strokeWidth={1.6} color="#475569" />
-                  </Pressable>
-                ) : null}
               </View>
             </View>
           </Screen>
@@ -1344,7 +2064,7 @@ export function ErpAssistantScreen({
     body
   ) : (
     <Screen
-      backgroundColor={isChatSurface ? colors.white : colors.background}
+      backgroundColor={colors.white}
       edges={chatOnly ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
     >
       {body}
@@ -1369,6 +2089,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   geminiTopLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -1376,6 +2098,7 @@ const styles = StyleSheet.create({
   geminiTopRight: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 6,
   },
   geminiIconBtn: {
@@ -1975,6 +2698,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     borderRadius: 16,
+    overflow: 'hidden',
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2038,6 +2762,443 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontSize: 15.5,
     fontWeight: '400',
+  },
+  // --- New iGen AI Reference Redesign Styles ---
+  chatTopAuraWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 280,
+  },
+  mainTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+    backgroundColor: 'transparent',
+  },
+  subPanelTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 10,
+    backgroundColor: colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E6ECF5',
+  },
+  circleIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderWidth: 1,
+    borderColor: '#E6ECF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeSelectorTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+  },
+  modeSelectorBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeSelectorLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  headerSectionTitle: {
+    flexShrink: 1,
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.ink,
+    letterSpacing: -0.3,
+  },
+  headerAccentPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  headerAccentPillText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  headerAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#1E3A5F',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerAvatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  headerAvatarText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  welcomeEmptyContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 24,
+    gap: 32,
+  },
+  welcomeHeroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  welcomeGreetingCol: {
+    flex: 1,
+    gap: 2,
+  },
+  welcomeSubGreeting: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  welcomeUserName: {
+    fontSize: 26,
+    lineHeight: 33,
+    fontWeight: '800',
+    color: colors.ink,
+    letterSpacing: -0.4,
+  },
+  quickActionPillList: {
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  quickActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.white,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#DCE5F5',
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+  },
+  quickActionPillPressed: {
+    backgroundColor: '#F4F8FF',
+    borderColor: '#BFDBFE',
+  },
+  quickActionPillText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+  floatingDockOuter: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+    backgroundColor: 'transparent',
+    gap: 6,
+  },
+  floatingDockOuterKeyboard: {
+    paddingBottom: 8,
+  },
+  attachmentsRow: {
+    flexGrow: 0,
+  },
+  attachmentsContent: {
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  attachmentChip: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 99,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  attachmentChipText: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: '600',
+    maxWidth: 180,
+  },
+  floatingDockCard: {
+    backgroundColor: colors.white,
+    borderRadius: 26,
+    padding: 10,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#E5ECF6',
+  },
+  composerPillInner: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    backgroundColor: '#F3F5F9',
+    borderRadius: 24,
+    paddingLeft: 8,
+    paddingRight: 6,
+    paddingVertical: 6,
+    gap: 6,
+    position: 'relative',
+  },
+  composerPillVoiceGlow: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    shadowColor: '#2563EB',
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  composerVoiceLiveBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#E8F1FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerVoiceExitBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  msgSpeakBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
+  },
+  composerPlusBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerPlusBtnActive: {
+    backgroundColor: '#EAF2FF',
+  },
+  composerMicBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerMicBtnRecording: {
+    backgroundColor: '#FEE2E2',
+  },
+  plusSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-end',
+  },
+  plusSheetCard: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  plusSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  plusQuickRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  plusQuickTile: {
+    flex: 1,
+    height: 86,
+    borderRadius: 26,
+    backgroundColor: '#F4F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  plusQuickTilePressed: {
+    backgroundColor: '#E5E7EB',
+  },
+  plusQuickLabel: {
+    fontSize: 13.5,
+    fontWeight: '400',
+    color: colors.ink,
+  },
+  plusToolList: {
+    gap: 2,
+  },
+  plusToolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  plusToolRowPressed: {
+    backgroundColor: '#F3F4F6',
+  },
+  plusToolCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  plusToolTitle: {
+    fontSize: 15.5,
+    fontWeight: '400',
+    color: colors.ink,
+  },
+  plusToolSub: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: '#64748B',
+  },
+  composerResearchBox: {
+    backgroundColor: '#F3F5F9',
+    borderRadius: 24,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 10,
+  },
+  composerResearchInput: {
+    minHeight: 36,
+    maxHeight: 108,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    fontSize: 15.5,
+    color: colors.ink,
+    fontWeight: '400',
+  },
+  composerResearchBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  composerResearchLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  composerResearchRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  composerResearchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 99,
+    paddingLeft: 12,
+    paddingRight: 7,
+    height: 36,
+  },
+  composerResearchPillText: {
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: '400',
+  },
+  composerResearchCloseCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerPillInput: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 108,
+    paddingHorizontal: 4,
+    paddingVertical: 7,
+    fontSize: 15.5,
+    color: colors.ink,
+    fontWeight: '400',
+  },
+  composerSendCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerSendCircleReady: {
+    backgroundColor: colors.primary,
+  },
+  composerSendCircleIdle: {
+    backgroundColor: '#93C5FD',
+  },
+  dockNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  dockNavBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dockNavBtnActive: {
+    backgroundColor: '#EAF2FF',
+  },
+  standaloneDockOuter: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+    backgroundColor: colors.white,
+  },
+  standaloneDockCard: {
+    backgroundColor: colors.white,
+    borderRadius: 26,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E5ECF6',
   },
 });
 
