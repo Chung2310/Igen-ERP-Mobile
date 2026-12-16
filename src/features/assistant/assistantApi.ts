@@ -586,10 +586,22 @@ export async function editStudioImage(input: {
 }
 
 export async function extractStudioSpeechDocument(
-  file: UploadFile,
+  file: { uri: string; name: string; mimeType?: string | null; file?: Blob },
 ): Promise<{ text: string; fileName: string }> {
   const form = new FormData();
-  await appendUploadFile(form, 'document', file, 'application/octet-stream');
+  if (Platform.OS === 'web') {
+    const blob = file.file ?? (await (await fetch(file.uri)).blob());
+    form.append('document', blob, file.name);
+  } else {
+    form.append(
+      'document',
+      (file.file ?? {
+        uri: file.uri,
+        name: file.name,
+        type: file.mimeType || 'application/octet-stream',
+      }) as unknown as Blob,
+    );
+  }
   const res = await apiRequest<{ data?: { text?: string; fileName?: string } }>(
     '/chatbot/assistant/speech/document',
     { method: 'POST', body: form },
