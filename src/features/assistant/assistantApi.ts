@@ -589,16 +589,13 @@ export async function extractStudioSpeechDocument(
   file: { uri: string; name: string; mimeType?: string | null; file?: Blob },
 ): Promise<{ text: string; fileName: string }> {
   const form = new FormData();
-  if (Platform.OS === 'web') {
-    const blob = file.file ?? (await (await fetch(file.uri)).blob());
-    form.append('document', blob, file.name);
+  if (file.file) {
+    form.append('document', file.file, file.name);
   } else {
-    const expoFile = new ExpoFile(file.uri);
-    form.append('document', {
-      name: file.name,
-      type: file.mimeType || expoFile.type || 'application/octet-stream',
-      bytes: () => expoFile.bytes(),
-    } as unknown as Blob);
+    const localFile = await fetch(file.uri);
+    if (!localFile.ok) throw new Error('Không đọc được tệp đã chọn trên thiết bị.');
+    const blob = await localFile.blob();
+    form.append('document', blob, file.name);
   }
   const res = await apiRequest<{ data?: { text?: string; fileName?: string } }>(
     '/chatbot/assistant/speech/document',
