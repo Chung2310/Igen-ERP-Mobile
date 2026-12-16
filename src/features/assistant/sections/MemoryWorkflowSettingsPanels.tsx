@@ -5,6 +5,7 @@ import { studioSamples, studioTools, type StudioAspectRatio, type StudioSample, 
 import { StudioAssetEditor } from './StudioAssetEditor';
 import { StudioVideoPanel } from './StudioVideoPanel';
 import { StudioSlidePanel } from './StudioSlidePanel';
+import { StudioTranscribePanel } from './StudioTranscribePanel';
 import {
   FlowDoubleChevronIcon,
   GoogleGLogo,
@@ -1477,7 +1478,9 @@ function StudioWorkspace({
       if (!isConversationalTool) {
         setPrompt('');
         setFile(null);
-        Alert.alert('Đã hoàn tất', 'Sản phẩm AI đã được tạo.');
+        if (tool !== 'transcribe') {
+          Alert.alert('Đã hoàn tất', 'Sản phẩm AI đã được tạo.');
+        }
       } else if (tool !== 'editImage') {
         setFile(null);
       }
@@ -2378,96 +2381,23 @@ function StudioWorkspace({
     );
   }
 
-  // --- Dedicated UI: Giọng nói » Văn bản (matching reference Image 1) ---
+  // --- Dedicated UI: Giọng nói » Văn bản (matching MISA reference in iGen blue, without Tóm tắt) ---
   if (tool === 'transcribe') {
     return (
-      <View style={styles.studioFullRoot}>
-        <View style={styles.studioTopBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại AI Studio"
-            disabled={creating}
-            onPress={onBack}
-            style={({ pressed }) => [styles.studioCircleBtn, pressed && styles.studioPressed]}
-          >
-            <ArrowLeft size={20} strokeWidth={1.9} color={colors.ink} />
-          </Pressable>
-          <View style={styles.studioFlowTitleRow}>
-            <Text style={styles.studioFlowTitle}>Giọng nói</Text>
-            <FlowDoubleChevronIcon size={18} color={colors.primary} />
-            <Text style={styles.studioFlowTitle}>Văn bản</Text>
-          </View>
-          <StudioUserAvatar initial={userInitial} />
-        </View>
-
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={styles.studioFlowBody}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.studioUploadCard}>
-            <View style={styles.studioUploadInfoRow}>
-              <UploadInboxIcon size={58} />
-              <View style={styles.studioUploadSpecs}>
-                <Text style={styles.studioUploadSpecLine}>
-                  Định dạng: <Text style={styles.studioUploadSpecBold}>mp3, m4a, wav, ogg, flac</Text>
-                </Text>
-                <Text style={styles.studioUploadSpecLine}>
-                  Dung lượng tối đa: <Text style={styles.studioUploadSpecBold}>20MB</Text>
-                </Text>
-              </View>
-            </View>
-
-            {file ? (
-              <View style={styles.studioPickedFileChip}>
-                <Mic size={16} color={colors.primary} />
-                <Text numberOfLines={1} style={styles.studioPickedFileName}>{file.name}</Text>
-                <Pressable accessibilityLabel="Bỏ tệp âm thanh" onPress={() => setFile(null)} hitSlop={8}>
-                  <X size={16} color="#64748B" />
-                </Pressable>
-              </View>
-            ) : null}
-
-            <Pressable
-              accessibilityRole="button"
-              disabled={creating}
-              onPress={() => {
-                if (file) void onCreate();
-                else void onPickFile();
-              }}
-              style={({ pressed }) => [
-                styles.studioBigCtaBtn,
-                creating && styles.disabled,
-                pressed && styles.studioPressed,
-              ]}
-            >
-              {creating ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <Text style={styles.studioBigCtaText}>
-                  {file ? 'Chuyển đổi ngay' : 'Chọn tệp'}
-                </Text>
-              )}
-            </Pressable>
-
-            {file && !creating ? (
-              <Pressable onPress={() => void onPickFile()} style={styles.studioSecondaryLinkBtn}>
-                <Text style={styles.studioSecondaryLinkText}>Chọn tệp âm thanh khác</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          {latestResult ? <Text style={styles.successText}>{latestResult}</Text> : null}
-
-          {latestTranscript ? (
-            <View style={styles.studioTranscriptBox}>
-              <Text style={styles.studioTranscriptHeading}>{latestTranscript.fileName}</Text>
-              <Text selectable style={styles.studioTranscriptBody}>{latestTranscript.text}</Text>
-            </View>
-          ) : null}
-        </ScrollView>
-      </View>
+      <StudioTranscribePanel
+        file={file}
+        creating={creating}
+        latestTranscript={latestTranscript}
+        userInitial={userInitial}
+        onBack={onBack}
+        onPickFile={() => void onPickFile()}
+        onClearFile={() => setFile(null)}
+        onConvert={() => void onCreate()}
+        onClearTranscript={() => {
+          setLatestTranscript(null);
+          setLatestResult('');
+        }}
+      />
     );
   }
 
