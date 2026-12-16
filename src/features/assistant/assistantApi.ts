@@ -576,6 +576,11 @@ export async function transcribeStudioAudio(asset: {
   mimeType?: string | null;
   file?: Blob;
 }): Promise<AssistantStudioTranscript> {
+  type TranscriptJobResponse = AssistantStudioTranscript & {
+    status?: 'processing' | 'completed' | 'failed';
+    error?: string;
+  };
+
   const existingIds = new Set<string>();
   try {
     const before = await apiRequest<{ data?: AssistantStudioTranscript[] }>(
@@ -592,11 +597,39 @@ export async function transcribeStudioAudio(asset: {
   const form = new FormData();
   await appendPickedFile(form, 'audio', asset, 'audio/mpeg');
   try {
-    const res = await apiRequest<{ data: AssistantStudioTranscript }>(
+    const res = await apiRequest<{ data: TranscriptJobResponse }>(
       '/chatbot/assistant/studio/transcriptions',
       { method: 'POST', body: form },
     );
-    return res.data;
+    const initial = res.data;
+    if (initial.status !== 'processing' || !initial.id) {
+      if (initial.status === 'failed') {
+        throw new Error(initial.error || 'Hệ thống đang quá tải, vui lòng thử lại sau.');
+      }
+      return initial;
+    }
+
+    // Async STT job: poll status endpoint until Vbee/OpenRouter completes (never hits proxy 504).
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        const pollRes = await apiRequest<{ data?: TranscriptJobResponse }>(
+          `/chatbot/assistant/studio/transcriptions/${encodeURIComponent(initial.id)}`,
+        );
+        const item = pollRes?.data;
+        if (!item) continue;
+        if (item.status === 'completed' || (!item.status && item.text)) return item;
+        if (item.status === 'failed') {
+          throw new Error(item.error || 'Hệ thống đang quá tải, vui lòng thử lại sau.');
+        }
+      } catch (pollErr) {
+        if (pollErr instanceof Error && !(pollErr instanceof ApiError && (pollErr.status >= 500 || pollErr.status === 429))) {
+          // If it's a terminal failure thrown above, rethrow; otherwise keep polling transient errors.
+          if (!/network|timeout|timed out|quá tải/i.test(pollErr.message)) throw pollErr;
+        }
+      }
+    }
+    throw new Error('Hệ thống đang quá tải, vui lòng thử lại sau.');
   } catch (err) {
     const isProxyTimeout =
       (err instanceof ApiError && (err.status === 504 || err.status === 502 || err.status === 524)) ||
@@ -604,8 +637,7 @@ export async function transcribeStudioAudio(asset: {
 
     if (!isProxyTimeout) throw err;
 
-    // Nginx proxy may time out at 60s while the ERP server continues transcribing
-    // and saves the completed transcript to MongoDB. Poll history to recover it seamlessly.
+    // Fallback recovery if backend is running an older synchronous version that hit proxy timeout.
     for (let attempt = 0; attempt < 25; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 3000));
       try {
