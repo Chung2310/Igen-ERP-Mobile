@@ -1,5 +1,5 @@
 import * as LegacyFS from 'expo-file-system/legacy';
-import { apiRequest } from '@/core/network/apiClient';
+import { ApiError, apiRequest } from '@/core/network/apiClient';
 import type {
   AgentChatMessage,
   AssistantChartHistoryItem,
@@ -576,13 +576,60 @@ export async function transcribeStudioAudio(asset: {
   mimeType?: string | null;
   file?: Blob;
 }): Promise<AssistantStudioTranscript> {
+  const existingIds = new Set<string>();
+  try {
+    const before = await apiRequest<{ data?: AssistantStudioTranscript[] }>(
+      '/chatbot/assistant/studio/transcriptions',
+    );
+    for (const item of before?.data ?? []) {
+      if (item.id) existingIds.add(item.id);
+    }
+  } catch {
+    // Non-fatal: continue with upload even if pre-check fails.
+  }
+
+  const startedAt = Date.now();
   const form = new FormData();
   await appendPickedFile(form, 'audio', asset, 'audio/mpeg');
-  const res = await apiRequest<{ data: AssistantStudioTranscript }>(
-    '/chatbot/assistant/studio/transcriptions',
-    { method: 'POST', body: form },
-  );
-  return res.data;
+  try {
+    const res = await apiRequest<{ data: AssistantStudioTranscript }>(
+      '/chatbot/assistant/studio/transcriptions',
+      { method: 'POST', body: form },
+    );
+    return res.data;
+  } catch (err) {
+    const isProxyTimeout =
+      (err instanceof ApiError && (err.status === 504 || err.status === 502 || err.status === 524)) ||
+      (err instanceof Error && /504|timeout|timed out|network request failed/i.test(err.message));
+
+    if (!isProxyTimeout) throw err;
+
+    // Nginx proxy may time out at 60s while the ERP server continues transcribing
+    // and saves the completed transcript to MongoDB. Poll history to recover it seamlessly.
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        const after = await apiRequest<{ data?: AssistantStudioTranscript[] }>(
+          '/chatbot/assistant/studio/transcriptions',
+        );
+        const list = after?.data ?? [];
+        const matched =
+          list.find((item) => item.id && !existingIds.has(item.id) && item.fileName === asset.name) ??
+          list.find((item) => {
+            if (!item.id || existingIds.has(item.id)) return false;
+            const created = item.createdAt ? new Date(item.createdAt).getTime() : 0;
+            return !created || created >= startedAt - 15_000;
+          });
+        if (matched) return matched;
+      } catch {
+        // Keep polling on transient error.
+      }
+    }
+
+    throw new Error(
+      'Máy chủ nhận dạng giọng nói xử lý quá thời gian chờ (504). Vui lòng kiểm tra lại trong Lịch sử Studio sau ít phút hoặc thử tệp ngắn hơn.',
+    );
+  }
 }
 
 export async function createStudioImages(input: {
