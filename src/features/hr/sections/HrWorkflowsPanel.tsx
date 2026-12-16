@@ -1319,8 +1319,8 @@ const styles = StyleSheet.create({
   },
   wfCardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600', marginTop: 3 },
-  badge: { alignSelf: 'flex-start', color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  stepCountBadge: { color: '#0E7490', backgroundColor: '#E8F7FA', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
+  badge: { alignSelf: 'flex-start', color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  stepCountBadge: { color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   stateCard: { ...HAIRLINE_CARD, padding: 22, alignItems: 'center', gap: 10 },
   errorText: { color: '#B91C1C', fontSize: 12.5, textAlign: 'center' },
@@ -1402,9 +1402,9 @@ const styles = StyleSheet.create({
   },
   chevron: { color: colors.muted, fontSize: 18 },
   stepMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 },
-  stepTagGreen: { backgroundColor: '#E9F8F1', color: '#16885A', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  stepTagAmber: { backgroundColor: '#FFF3E5', color: '#C27617', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
-  stepTagBlue: { backgroundColor: '#EAF2FF', color: colors.primary, fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
+  stepTagGreen: { backgroundColor: '#E3F9E8', color: '#1F8A4C', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  stepTagAmber: { backgroundColor: '#FEF3C7', color: '#B45309', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  stepTagBlue: { backgroundColor: '#E0F2FE', color: '#0284C7', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
 
   // Modals
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.35)', justifyContent: 'center', padding: 16 },

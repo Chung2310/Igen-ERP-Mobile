@@ -649,7 +649,7 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
   muted: { color: colors.muted, fontSize: 11, marginTop: 2 },
   subMeta: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  pillBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 99, overflow: 'hidden' },
+  pillBadge: { color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   statusTap: { flexShrink: 0 },
   primaryBtn: { backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   primaryBtnText: { color: colors.white, fontSize: 11, fontWeight: '700' },

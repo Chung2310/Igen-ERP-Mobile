@@ -53,17 +53,17 @@ const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
     borderRadius: 10,
-    paddingHorizontal: 11,
-    paddingVertical: 4.5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   badgeCompact: {
-    borderRadius: 9,
+    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   text: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontWeight: '500',
   },
   textCompact: {

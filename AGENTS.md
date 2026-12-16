@@ -4,9 +4,10 @@
 
 Được phép sử dụng nhãn màu ở các tính năng phù hợp (trạng thái đơn từ, hợp đồng, công việc, bảng lương, tuyển dụng, đào tạo, báo giá, v.v.), nhưng **bắt buộc** phải dùng component chung `StatusBadge` (`src/components/StatusBadge.tsx`) hoặc tuân thủ chính xác cùng một style pastel phẳng:
 
-- **Hình dáng**: bo góc mềm `borderRadius: 10`, padding thoáng (`paddingHorizontal: 11`, `paddingVertical: 4.5` hoặc compact `10 / 4`), `alignSelf: 'flex-start'`.
-- **Phẳng & sạch**: **không viền (`borderWidth: 0`)**, **không đổ bóng**, **không chấm tròn / icon bên trong**.
-- **Chữ**: `fontSize: 12` (compact `11.5`), `fontWeight: '500'`, 1 dòng (`numberOfLines={1}`).
+- **Kích thước đồng bộ duy nhất** (mọi nhãn trạng thái / ưu tiên / phân loại phải cùng 1 kích thước, không dùng cái to cái nhỏ):
+  - `borderRadius: 10`, `paddingHorizontal: 10`, `paddingVertical: 4`, `alignSelf: 'flex-start'`.
+  - **Phẳng & sạch**: **không viền (`borderWidth: 0`)**, **không đổ bóng**, **không chấm tròn / icon bên trong**.
+  - **Chữ**: `fontSize: 11.5`, `lineHeight: 15`, `fontWeight: '500'`, 1 dòng (`numberOfLines={1}`).
 - **Bảng màu pastel chuẩn** (nền pastel nhẹ + chữ cùng tông đậm rõ nét):
   - `success` (Đã hoàn thành, Đã duyệt, Còn hiệu lực, Đạt, Đã thanh toán): nền `#E3F9E8`, chữ `#1F8A4C`
   - `info` (Đang thực hiện, Đang làm, Đang xử lý, Đang mở): nền `#E0F2FE`, chữ `#0284C7`

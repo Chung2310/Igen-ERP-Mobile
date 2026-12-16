@@ -1382,7 +1382,7 @@ const styles = StyleSheet.create({
   },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  kindBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
+  kindBadge: { color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   statusPendingText: { color: '#B45309' },
   statusApprovedText: { color: '#16885A' },
   statusRejectedText: { color: '#B91C1C' },

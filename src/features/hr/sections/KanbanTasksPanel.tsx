@@ -2280,7 +2280,7 @@ const styles = StyleSheet.create({
   groupTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   groupPercent: { color: colors.primary, fontSize: 12, fontWeight: '600', flexShrink: 0 },
   groupSubDue: { color: '#6B7280', fontSize: 11.5, flexShrink: 0, marginTop: 2 },
-  priorityTag: { fontSize: 10, fontWeight: '400', paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 8, overflow: 'hidden' },
+  priorityTag: { fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   taskProgressSummary: { gap: 2, marginTop: 1 },
   progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   taskProgressLabel: { color: '#6B7280', fontSize: 10.5, fontWeight: '500' },
