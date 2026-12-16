@@ -593,14 +593,12 @@ export async function extractStudioSpeechDocument(
     const blob = file.file ?? (await (await fetch(file.uri)).blob());
     form.append('document', blob, file.name);
   } else {
-    form.append(
-      'document',
-      (file.file ?? {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType || 'application/octet-stream',
-      }) as unknown as Blob,
-    );
+    const expoFile = new ExpoFile(file.uri);
+    form.append('document', {
+      name: file.name,
+      type: file.mimeType || expoFile.type || 'application/octet-stream',
+      bytes: () => expoFile.bytes(),
+    } as unknown as Blob);
   }
   const res = await apiRequest<{ data?: { text?: string; fileName?: string } }>(
     '/chatbot/assistant/speech/document',
