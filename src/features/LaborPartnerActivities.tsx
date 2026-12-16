@@ -1111,14 +1111,14 @@ export function LaborPartnerActivities({
                           <Text style={styles.rowKindMuted}> · {row.partner.code}</Text>
                         </Text>
                         <Text numberOfLines={1} style={styles.subMeta}>
-                          Chỉ tiêu: {row.targetReferrals} · Thực tế: {row.actualReferrals} · Thiếu:{' '}
-                          {row.remainingReferrals ?? '—'}
+                          Chỉ tiêu: {row.targetReferrals} · Thực tế: {row.actualReferrals}
+                          {row.remainingReferrals != null ? ` · Thiếu: ${row.remainingReferrals}` : ''}
                         </Text>
                         <StatusBadge label={stLabel} tone={toneFromColor(stColor)} style={{ marginTop: 4 }} />
                       </View>
-                      <Text style={styles.rateText}>
-                        {row.completionRate == null ? '—' : `${row.completionRate}%`}
-                      </Text>
+                      {row.completionRate != null ? (
+                        <Text style={styles.rateText}>{row.completionRate}%</Text>
+                      ) : null}
                     </Pressable>
                   );
                 })}
