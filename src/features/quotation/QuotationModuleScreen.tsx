@@ -969,6 +969,15 @@ function QuoteDetail({
     } catch (cause) { setExportError(errorMessage(cause)); }
     finally { setExportBusy(false); }
   }
+  const extraSupplementals = supplementalProducts
+    .map((item, supplementalIndex) => ({ item, supplementalIndex }))
+    .filter(
+      ({ item }) =>
+        !quote.lines?.some(
+          (line) => line.source === 'supplemental' && line.catalogItemId === item.id,
+        ),
+    );
+
   const hasAnyAction = Boolean(
     editable ||
       (quote.kind === 'customer' && canManage && canUseAi) ||
@@ -1107,7 +1116,7 @@ function QuoteDetail({
     ) : null}
 
     <View style={styles.flatSectionHeaderRow}>
-      <Text style={styles.flatSectionHeading}>Hạng mục ({quote.lines?.length ?? 0})</Text>
+      <Text style={styles.flatSectionHeading}>Hạng mục ({(quote.lines?.length ?? 0) + extraSupplementals.length})</Text>
       {editable ? (
         <Pressable
           onPress={() => setSupplementalProducts((current) => [...current, { id: `new-${Date.now()}`, name: '', description: '', unit: '', quantity: '1', unitPrice: '' }])}
@@ -1121,12 +1130,60 @@ function QuoteDetail({
     </View>
 
     <View style={styles.flatLinesWrap}>
-      {quote.lines?.length ? quote.lines.map((line, index) => {
-        const supplementalIndex = supplementalProducts.findIndex((item) => item.id === line.catalogItemId);
-        if (editable && line.source === 'supplemental' && supplementalIndex >= 0) {
-          const item = supplementalProducts[supplementalIndex];
-          return (
-            <View key={`${line.catalogItemId}-${index}`} style={[styles.lineEditCard, index > 0 && styles.lineBorder]}>
+      {quote.lines?.length || extraSupplementals.length ? (
+        <>
+          {quote.lines?.map((line, index) => {
+            const supplementalIndex = supplementalProducts.findIndex((item) => item.id === line.catalogItemId);
+            if (editable && line.source === 'supplemental' && supplementalIndex >= 0) {
+              const item = supplementalProducts[supplementalIndex];
+              return (
+                <View key={`${line.catalogItemId}-${index}`} style={[styles.lineEditCard, index > 0 && styles.lineBorder]}>
+                  <View style={styles.editLineHeader}>
+                    <Text style={styles.lineName}>{item.informationField || 'Hạng mục bổ sung'}</Text>
+                    <Pressable onPress={() => setSupplementalProducts((current) => current.filter((_, itemIndex) => itemIndex !== supplementalIndex))} hitSlop={8}>
+                      <X size={16} color="#DC2626" />
+                    </Pressable>
+                  </View>
+                  <TextInput value={item.name} onChangeText={(value) => updateSupplemental(supplementalIndex, { name: value })} style={styles.flatInlineInput} placeholder="Tên sản phẩm *" placeholderTextColor="#9CA3AF" />
+                  <View style={styles.twoInputs}>
+                    <TextInput value={item.unit} onChangeText={(value) => updateSupplemental(supplementalIndex, { unit: value })} style={[styles.flatInlineInput, styles.halfInput]} placeholder="Đơn vị *" placeholderTextColor="#9CA3AF" />
+                    <TextInput value={item.quantity} onChangeText={(value) => updateSupplemental(supplementalIndex, { quantity: value })} style={[styles.flatInlineInput, styles.halfInput]} keyboardType="decimal-pad" placeholder="Số lượng *" placeholderTextColor="#9CA3AF" />
+                  </View>
+                  <View style={styles.twoInputs}>
+                    <TextInput value={item.unitPrice} onChangeText={(value) => updateSupplemental(supplementalIndex, { unitPrice: value, priceUnavailable: false })} style={[styles.flatInlineInput, styles.halfInput]} keyboardType="decimal-pad" placeholder="Đơn giá *" placeholderTextColor="#9CA3AF" />
+                    <Text style={[styles.lineAmount, styles.halfInput, { alignSelf: 'center' }]}>{item.unitPrice ? formatMoney(Number(item.unitPrice) * Number(item.quantity), quote.currency) : 'Chưa có giá'}</Text>
+                  </View>
+                </View>
+              );
+            }
+            const quantity = quantities[line.catalogItemId] ?? String(line.quantity);
+            return (
+              <View key={`${line.catalogItemId}-${index}`} style={[styles.lineRow, index > 0 && styles.lineBorder]}>
+                <View style={styles.lineCopy}>
+                  <Text style={styles.lineName}>{line.name}</Text>
+                  <Text style={styles.lineMeta}>{line.sku} · {quantity} {line.unit} · {formatMoney(line.unitPrice, line.currency)}</Text>
+                </View>
+                {editable && line.source !== 'supplemental' ? (
+                  <View style={styles.quantityAmount}>
+                    <TextInput
+                      value={quantity}
+                      onChangeText={(value) => setQuantities((current) => ({ ...current, [line.catalogItemId]: value }))}
+                      style={styles.quantityInput}
+                      keyboardType="decimal-pad"
+                    />
+                    <Text style={styles.lineAmount}>{formatMoney((Number(quantity) || 0) * line.unitPrice, line.currency)}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.lineAmount}>{formatMoney(line.lineTotal, line.currency)}</Text>
+                )}
+              </View>
+            );
+          })}
+          {editable ? extraSupplementals.map(({ item, supplementalIndex }, extraIndex) => (
+            <View
+              key={item.id || `extra-${extraIndex}`}
+              style={[styles.lineEditCard, ((quote.lines?.length ?? 0) > 0 || extraIndex > 0) && styles.lineBorder]}
+            >
               <View style={styles.editLineHeader}>
                 <Text style={styles.lineName}>{item.informationField || 'Hạng mục bổ sung'}</Text>
                 <Pressable onPress={() => setSupplementalProducts((current) => current.filter((_, itemIndex) => itemIndex !== supplementalIndex))} hitSlop={8}>
@@ -1143,31 +1200,9 @@ function QuoteDetail({
                 <Text style={[styles.lineAmount, styles.halfInput, { alignSelf: 'center' }]}>{item.unitPrice ? formatMoney(Number(item.unitPrice) * Number(item.quantity), quote.currency) : 'Chưa có giá'}</Text>
               </View>
             </View>
-          );
-        }
-        const quantity = quantities[line.catalogItemId] ?? String(line.quantity);
-        return (
-          <View key={`${line.catalogItemId}-${index}`} style={[styles.lineRow, index > 0 && styles.lineBorder]}>
-            <View style={styles.lineCopy}>
-              <Text style={styles.lineName}>{line.name}</Text>
-              <Text style={styles.lineMeta}>{line.sku} · {quantity} {line.unit} · {formatMoney(line.unitPrice, line.currency)}</Text>
-            </View>
-            {editable && line.source !== 'supplemental' ? (
-              <View style={styles.quantityAmount}>
-                <TextInput
-                  value={quantity}
-                  onChangeText={(value) => setQuantities((current) => ({ ...current, [line.catalogItemId]: value }))}
-                  style={styles.quantityInput}
-                  keyboardType="decimal-pad"
-                />
-                <Text style={styles.lineAmount}>{formatMoney((Number(quantity) || 0) * line.unitPrice, line.currency)}</Text>
-              </View>
-            ) : (
-              <Text style={styles.lineAmount}>{formatMoney(line.lineTotal, line.currency)}</Text>
-            )}
-          </View>
-        );
-      }) : <Text style={styles.emptyLine}>Chưa có dòng hàng trong báo giá.</Text>}
+          )) : null}
+        </>
+      ) : <Text style={styles.emptyLine}>Chưa có dòng hàng trong báo giá.</Text>}
 
       <View style={styles.totalLine}>
         <Text style={styles.totalLabel}>Tạm tính</Text>
