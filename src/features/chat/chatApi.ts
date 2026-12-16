@@ -170,6 +170,23 @@ function normalizeChatMimeType(mimeType?: string, fileName?: string): string {
   }
 }
 
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được dữ liệu tệp trên thiết bị.'));
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? '');
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx < 0) {
+        reject(new Error('Không đọc được dữ liệu tệp trên thiết bị.'));
+      } else {
+        resolve(dataUrl.slice(commaIdx + 1));
+      }
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
 async function uriToDataUrl(
   uri: string,
   mimeType: string,
@@ -185,19 +202,42 @@ async function uriToDataUrl(
   }
 
   let knownSize = 0;
-  const localFile = new ExpoFile(uri);
   try {
+    const localFile = new ExpoFile(uri);
     if (localFile.exists && typeof localFile.size === 'number' && localFile.size > 0) {
       knownSize = localFile.size;
     }
   } catch {
-    // Ignore stat errors on provider-backed URIs; base64 length will be checked below.
+    // Ignore stat errors on provider-backed URIs; size will be checked below.
   }
   if (knownSize > MAX_CHAT_UPLOAD_BYTES) {
     throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
   }
 
-  const base64 = await localFile.base64();
+  let base64 = '';
+  try {
+    const response = await fetch(uri);
+    if (response.ok) {
+      const blob = await response.blob();
+      if (blob.size > MAX_CHAT_UPLOAD_BYTES) {
+        throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
+      }
+      if (!knownSize && blob.size > 0) {
+        knownSize = blob.size;
+      }
+      base64 = await blobToBase64(blob);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('25 MB')) {
+      throw err;
+    }
+    // Fall back to ExpoFile below if fetch is unsupported for this URI.
+  }
+
+  if (!base64) {
+    const localFile = new ExpoFile(uri);
+    base64 = await localFile.base64();
+  }
   if (!base64) {
     throw new Error('Không đọc được dữ liệu tệp trên thiết bị.');
   }

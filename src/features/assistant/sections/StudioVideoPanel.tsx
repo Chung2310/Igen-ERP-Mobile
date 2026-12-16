@@ -35,6 +35,7 @@ import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { apiRequest } from '@/core/network/apiClient';
 import { SendPaperPlaneIcon } from '@/features/assistant/components/AssistantIcons';
+import { ComposerAttachmentPreview } from './ComposerAttachmentPreview';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
 
@@ -358,12 +359,32 @@ function VideoWorkspace({
   }
 
   const attachedChips = useMemo(() => {
-    const list: Array<{ kind: MediaKind; index: number; label: string }> = [];
+    const list: Array<{
+      kind: MediaKind;
+      index: number;
+      uri: string;
+      name: string;
+      mimeType?: string;
+      forceImage?: boolean;
+    }> = [];
     (media.referenceImages ?? []).forEach((f, idx) =>
-      list.push({ kind: 'referenceImages', index: idx, label: `Ảnh: ${f.name}` }),
+      list.push({
+        kind: 'referenceImages',
+        index: idx,
+        uri: f.uri,
+        name: f.name,
+        mimeType: f.mimeType,
+        forceImage: true,
+      }),
     );
     (media.referenceVideos ?? []).forEach((f, idx) =>
-      list.push({ kind: 'referenceVideos', index: idx, label: `Video: ${f.name}` }),
+      list.push({
+        kind: 'referenceVideos',
+        index: idx,
+        uri: f.uri,
+        name: f.name,
+        mimeType: f.mimeType,
+      }),
     );
     return list;
   }, [media]);
@@ -694,28 +715,22 @@ function VideoWorkspace({
           </View>
         ) : null}
 
-        {attachedChips.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.attachedRow}
-            keyboardShouldPersistTaps="handled"
-          >
-            {attachedChips.map((chip) => (
-              <Pressable
-                key={`${chip.kind}-${chip.index}`}
-                onPress={() => removeAttachment(chip.kind, chip.index)}
-                style={styles.attachedChip}
-              >
-                <Text numberOfLines={1} style={styles.attachedChipText}>{chip.label}</Text>
-                <X size={12} color="#475569" />
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
         {/* 2-Row Prompt Input Box (synced with Tạo ảnh, no magic wand) */}
         <View style={styles.promptBox}>
+          {attachedChips.length > 0 ? (
+            <ComposerAttachmentPreview
+              items={attachedChips.map((chip) => ({
+                uri: chip.uri,
+                name: chip.name,
+                mimeType: chip.mimeType,
+                forceImage: chip.forceImage,
+              }))}
+              onRemove={(idx) => {
+                const target = attachedChips[idx];
+                if (target) removeAttachment(target.kind, target.index);
+              }}
+            />
+          ) : null}
           <TextInput
             accessibilityLabel="Mô tả video của bạn"
             multiline

@@ -174,7 +174,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
     const invalidation = sessionInvalidationFrom(result);
     if (invalidation) notifySessionInvalidation(invalidation);
-    throw new ApiError(messageFrom(result, `ERP API trả về lỗi (${response.status})`), response.status, result);
+    const isOverloadStatus = response.status >= 500 || response.status === 429;
+    const errorMessage = isOverloadStatus
+      ? 'Hệ thống đang quá tải, vui lòng thử lại sau.'
+      : messageFrom(result, 'Không thể xử lý yêu cầu, vui lòng thử lại sau.');
+    throw new ApiError(errorMessage, response.status, result);
   }
 
   if (responseType === 'blob') return await response.blob() as T;

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Tabs, useRouter, type Href } from 'expo-router';
 import {
   type Animated,
@@ -7,6 +7,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  TextInput,
   useWindowDimensions,
   View,
   type PressableProps,
@@ -85,6 +86,22 @@ export default function TabLayout() {
   const screenWidthRef = useRef(screenWidth);
   screenWidthRef.current = screenWidth;
   const swipedInGestureRef = useRef(false);
+  const keyboardVisibleRef = useRef(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => {
+      keyboardVisibleRef.current = true;
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      keyboardVisibleRef.current = false;
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const navigateByDelta = (delta: -1 | 1) => {
     const active = currentTabRef.current;
@@ -109,6 +126,9 @@ export default function TabLayout() {
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => {
+        if (keyboardVisibleRef.current || TextInput.State?.currentlyFocusedInput?.() != null) {
+          return false;
+        }
         const active = currentTabRef.current;
         const routes = visibleTabRoutesRef.current;
         if (!active || routes.length <= 1) return false;

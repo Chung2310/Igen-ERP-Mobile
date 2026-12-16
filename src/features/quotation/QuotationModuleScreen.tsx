@@ -11,7 +11,13 @@ import { BranchAppIcon } from '@/components/OverviewTabIcons';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { PopupError } from '@/components/PopupError';
 import { HrFab } from '@/features/hr/components/HrFab';
-import { HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
+import {
+  HrFormDateRow,
+  HrFormInputRow,
+  HrFormSectionTitle,
+  HrFormSelectRow,
+  HrFormSwitchRow,
+} from '@/features/hr/components/HrFormFields';
 import { DEFAULT_LOAD_MORE_LIMIT, isCloseToBottom } from '@/utils/scrollLoadMore';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -42,6 +48,7 @@ import {
   CircleAlert,
   CircleDollarSign,
   Clock3,
+  Ellipsis,
   FileText,
   Files,
   Mail,
@@ -667,12 +674,21 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         />
       ) : null}
 
-      <FullScreenFormModal visible={creating} title={kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá khách'} onClose={() => setCreating(false)} scrollable={false}>
-        <NewQuoteSheet kind={kind} scope={scope} canSelectErpCustomers={canSelectErpCustomers} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setPage(1); setReloadKey((value) => value + 1); }} />
-      </FullScreenFormModal>
+      <NewQuoteSheet
+        visible={creating}
+        kind={kind}
+        scope={scope}
+        canSelectErpCustomers={canSelectErpCustomers}
+        onClose={() => setCreating(false)}
+        onCreated={() => {
+          setCreating(false);
+          setPage(1);
+          setReloadKey((value) => value + 1);
+        }}
+      />
 
-      <FullScreenFormModal visible={Boolean(selectedId)} title="Chi tiết báo giá" onClose={() => setSelectedId(null)} scrollable={false}>
-        <View style={{ flex: 1, paddingHorizontal: 16 }}>
+      <FullScreenFormModal visible={Boolean(selectedId)} title={kind === 'customer' ? 'Chi tiết báo giá' : 'Chi tiết dự toán'} onClose={() => setSelectedId(null)} scrollable={false}>
+        <View style={{ flex: 1 }}>
           {detailLoading || !detailQuote ? <BrandLoader size={42} style={styles.loading} /> : <QuoteDetail
             quote={detailQuote}
             scope={scope}
@@ -773,6 +789,8 @@ function QuoteDetail({
   const [exportError, setExportError] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
   const [exportRefresh, setExportRefresh] = useState(0);
+  const [actionSheetOpen, setActionSheetOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const badge = statusColor(quote.status);
   const canApproveThis = canApprove && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || (quote.kind === 'customer' && quote.status === 'rejected'));
   const editable = canManage && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || quote.status === 'rejected');
@@ -946,11 +964,34 @@ function QuoteDetail({
     } catch (cause) { setExportError(errorMessage(cause)); }
     finally { setExportBusy(false); }
   }
-  return <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+  const extraSupplementals = supplementalProducts
+    .map((item, supplementalIndex) => ({ item, supplementalIndex }))
+    .filter(
+      ({ item }) =>
+        !quote.lines?.some(
+          (line) => line.source === 'supplemental' && line.catalogItemId === item.id,
+        ),
+    );
+
+  const hasAnyAction = Boolean(
+    editable ||
+      (quote.kind === 'customer' && canManage && canUseAi) ||
+      (quote.status === 'approved' && quote.kind !== 'customer' && canManageContract) ||
+      (canManage && quote.status === 'draft') ||
+      canApproveThis ||
+      (canApprove && quote.status === 'pending_review') ||
+      (canManage && quote.status !== 'approved'),
+  );
+
+  return <View style={{ flex: 1 }}>
+  <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailContentFlat} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
     <HrFormSectionTitle title="Thông tin chung" />
     <View style={styles.detailInfoList}>
       <InfoLine label="Số chứng từ" value={quote.quoteNumber} />
-      <InfoLine label="Trạng thái" value={statusLabel(quote.status)} />
+      <View style={styles.infoLine}>
+        <Text style={styles.infoLabel}>Trạng thái</Text>
+        <Text style={[styles.infoValue, { color: statusTextColor(quote.status) }]}>{statusLabel(quote.status)}</Text>
+      </View>
       <InfoLine label="Khách hàng" value={quote.customerName || 'Chưa xác định'} />
       <InfoLine label="Email" value={quote.customerEmail || 'Chưa cập nhật'} />
       <InfoLine label="Điện thoại" value={quote.customerPhone || 'Chưa cập nhật'} />
@@ -958,58 +999,443 @@ function QuoteDetail({
       <InfoLine label="Cập nhật" value={formatDate(quote.updatedAt)} />
       {quote.sourceQuote ? <InfoLine label="Từ báo giá khách" value={quote.sourceQuote.quoteNumber} /> : null}
     </View>
-    {editable && <Card style={styles.editCard}>
-      <Text style={styles.sectionTitle}>Thông tin có thể chỉnh sửa</Text>
-      <Text style={styles.fieldLabel}>Khách hàng</Text><TextInput editable={!busy} value={customerName} onChangeText={setCustomerName} style={styles.input} placeholder="Tên khách hàng *" placeholderTextColor={colors.muted} />
-      <View style={styles.twoInputs}><TextInput editable={!busy} value={customerEmail} onChangeText={setCustomerEmail} style={[styles.input, styles.halfInput]} placeholder="Email" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" /><TextInput editable={!busy} value={customerPhone} onChangeText={setCustomerPhone} style={[styles.input, styles.halfInput]} placeholder="Điện thoại" placeholderTextColor={colors.muted} keyboardType="phone-pad" /></View>
-      <Text style={styles.fieldLabel}>VAT (%)</Text><View style={styles.twoInputs}><TextInput editable={!busy} value={taxRate} onChangeText={setTaxRate} style={[styles.input, styles.halfInput]} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={colors.muted} /><Pressable onPress={() => setTaxConfirmed((value) => !value)} style={[styles.confirmChip, taxConfirmed && styles.confirmChipActive]}><Check size={13} color={taxConfirmed ? '#16885A' : colors.muted} /><Text style={styles.confirmChipText}>{taxConfirmed ? 'Đã xác nhận' : 'Cần xác nhận'}</Text></Pressable></View>
-      <Text style={styles.fieldLabel}>Vận chuyển</Text><View style={styles.customerModeTabs}><Pressable onPress={() => setShippingMode('unconfirmed')} style={[styles.customerModeTab, shippingMode === 'unconfirmed' && styles.customerModeTabActive]}><Text style={styles.customerModeText}>Chưa chốt</Text></Pressable><Pressable onPress={() => setShippingMode('free')} style={[styles.customerModeTab, shippingMode === 'free' && styles.customerModeTabActive]}><Text style={styles.customerModeText}>Miễn phí</Text></Pressable><Pressable onPress={() => setShippingMode('paid')} style={[styles.customerModeTab, shippingMode === 'paid' && styles.customerModeTabActive]}><Text style={styles.customerModeText}>Có phí</Text></Pressable></View>
-      {shippingMode === 'paid' && <TextInput editable={!busy} value={shippingFee} onChangeText={setShippingFee} style={[styles.input, styles.topInput]} keyboardType="decimal-pad" placeholder="Phí vận chuyển" placeholderTextColor={colors.muted} />}
-      <View style={styles.twoInputs}><View style={styles.halfInput}><Text style={styles.fieldLabel}>Hiệu lực (ngày)</Text><TextInput editable={!busy} value={validityDays} onChangeText={setValidityDays} style={styles.input} keyboardType="number-pad" placeholder="Không giới hạn" placeholderTextColor={colors.muted} /></View><View style={styles.halfInput}><Text style={styles.fieldLabel}>Ngày hoàn thành</Text><DateTimeField mode="date" value={completionDate} onChange={setCompletionDate} disabled={busy} allowClear placeholder="Chọn ngày" /></View></View>
-      {!!editableInformationFields.length && <View style={styles.subSection}><Text style={styles.sectionTitle}>Thông tin còn thiếu hoặc cần xác nhận</Text>{editableInformationFields.map((field) => <View key={field}><Text style={styles.mutedText}>{field}</Text><TextInput editable={!busy} value={additionalInformation[field] ?? ''} onChangeText={(value) => setAdditionalInformation((current) => ({ ...current, [field]: value }))} style={styles.input} placeholder="Nhập thông tin bổ sung" placeholderTextColor={colors.muted} /></View>)}</View>}
-      {quote.kind !== 'customer' && <><Text style={styles.fieldLabel}>Yêu cầu chỉnh sửa để AI tính lại</Text><TextInput editable={!busy} value={revisionRequirements} onChangeText={setRevisionRequirements} style={[styles.input, styles.multilineInput]} placeholder="Mô tả thay đổi về quy cách, số lượng, thời gian hoặc phạm vi..." placeholderTextColor={colors.muted} multiline maxLength={10000} /></>}
-    </Card>}
 
-    <View style={styles.sectionHeading}><Package size={16} color={colors.primary} /><Text style={styles.sectionTitle}>Hạng mục ({quote.lines?.length ?? 0})</Text></View>
-    <Card style={styles.linesCard}>{quote.lines?.length ? quote.lines.map((line, index) => {
-      const supplementalIndex = supplementalProducts.findIndex((item) => item.id === line.catalogItemId);
-      if (editable && line.source === 'supplemental' && supplementalIndex >= 0) {
-        const item = supplementalProducts[supplementalIndex];
-        return <View key={`${line.catalogItemId}-${index}`} style={[styles.lineEditCard, index > 0 && styles.lineBorder]}><View style={styles.editLineHeader}><Text style={styles.lineName}>{item.informationField || 'Hạng mục bổ sung'}</Text><Pressable onPress={() => setSupplementalProducts((current) => current.filter((_, itemIndex) => itemIndex !== supplementalIndex))}><X size={15} color="#B54745" /></Pressable></View><TextInput value={item.name} onChangeText={(value) => updateSupplemental(supplementalIndex, { name: value })} style={styles.input} placeholder="Tên sản phẩm *" placeholderTextColor={colors.muted} /><View style={styles.twoInputs}><TextInput value={item.unit} onChangeText={(value) => updateSupplemental(supplementalIndex, { unit: value })} style={[styles.input, styles.halfInput]} placeholder="Đơn vị *" placeholderTextColor={colors.muted} /><TextInput value={item.quantity} onChangeText={(value) => updateSupplemental(supplementalIndex, { quantity: value })} style={[styles.input, styles.halfInput]} keyboardType="decimal-pad" placeholder="Số lượng *" placeholderTextColor={colors.muted} /></View><View style={styles.twoInputs}><TextInput value={item.unitPrice} onChangeText={(value) => updateSupplemental(supplementalIndex, { unitPrice: value, priceUnavailable: false })} style={[styles.input, styles.halfInput]} keyboardType="decimal-pad" placeholder="Đơn giá *" placeholderTextColor={colors.muted} /><Text style={[styles.lineAmount, styles.halfInput]}>{item.unitPrice ? formatMoney(Number(item.unitPrice) * Number(item.quantity), quote.currency) : 'Chưa có giá'}</Text></View></View>;
-      }
-      const quantity = quantities[line.catalogItemId] ?? String(line.quantity);
-      return <View key={`${line.catalogItemId}-${index}`} style={[styles.lineRow, index > 0 && styles.lineBorder]}><View style={styles.lineCopy}><Text style={styles.lineName}>{line.name}</Text><Text style={styles.lineMeta}>{line.sku} · {quantity} {line.unit} · {formatMoney(line.unitPrice, line.currency)}</Text></View>{editable && line.source !== 'supplemental' ? <View style={styles.quantityAmount}><TextInput value={quantity} onChangeText={(value) => setQuantities((current) => ({ ...current, [line.catalogItemId]: value }))} style={styles.quantityInput} keyboardType="decimal-pad" /><Text style={styles.lineAmount}>{formatMoney((Number(quantity) || 0) * line.unitPrice, line.currency)}</Text></View> : <Text style={styles.lineAmount}>{formatMoney(line.lineTotal, line.currency)}</Text>}</View>;
-    }) : <Text style={styles.emptyLine}>Chưa có dòng hàng trong báo giá.</Text>}
-      {editable && <Pressable onPress={() => setSupplementalProducts((current) => [...current, { id: `new-${Date.now()}`, name: '', description: '', unit: '', quantity: '1', unitPrice: '' }])} style={styles.addSupplementalButton}><Plus size={14} color={colors.primary} /><Text style={styles.secondaryText}>Thêm hạng mục bổ sung</Text></Pressable>}
-      <View style={styles.totalLine}><Text style={styles.totalLabel}>Tạm tính</Text><Text style={styles.totalValue}>{formatMoney(liveSubtotal, quote.currency)}</Text></View>{(quote.taxAmount > 0 || Number(taxRate) > 0) && <View style={styles.totalLine}><Text style={styles.totalLabel}>Thuế</Text><Text style={styles.totalValue}>{formatMoney(liveTax, quote.currency)}</Text></View>}{(liveShipping > 0 || shippingMode === 'paid') && <View style={styles.totalLine}><Text style={styles.totalLabel}>Vận chuyển</Text><Text style={styles.totalValue}>{formatMoney(liveShipping, quote.currency)}</Text></View>}<View style={styles.grandTotal}><Text style={styles.grandTotalLabel}>Tổng cộng tạm tính</Text><Text style={styles.grandTotalValue}>{formatMoney(liveTotal, quote.currency)}</Text></View></Card>
-    {!!quote.missingProducts?.length && <Card style={styles.warningCard}><Text style={styles.warningTitle}>Sản phẩm chưa có trong bảng giá</Text>{quote.missingProducts.map((item) => <Text key={item} style={styles.warningItem}>• {item}</Text>)}</Card>}
-
-    {!!(hasUnresolvedInformation || hasIncompleteSupplementalProduct) && <Card style={styles.warningCard}><View style={styles.warningHeading}><CircleAlert size={16} color="#9A6500" /><Text style={styles.warningTitle}>{approvalBlockers || hasIncompleteSupplementalProduct ? 'Cần xác nhận trước khi duyệt' : 'Thông tin cần bổ sung'}</Text></View>{[...new Set([...approvalItems, ...unresolvedInformation.filter(isSupplementalQuestion), ...(hasIncompleteSupplementalProduct ? ['Hoàn thiện các hạng mục bổ sung'] : [])])].map((item, index) => <View key={`${item}-${index}`} style={styles.warningListItem}><CircleAlert size={12} color="#9A6500" /><Text style={styles.warningItem}>{item}</Text></View>)}{needsAiRecalculation && <Text style={styles.helperText}>Lưu và tính lại bằng AI để áp dụng các câu trả lời hoặc yêu cầu chỉnh sửa.</Text>}</Card>}
-    {!!quote.rejectionReason && <Card style={styles.rejectionCard}><Text style={styles.rejectionTitle}>Lý do trả lại</Text><Text style={styles.rejectionCopy}>{quote.rejectionReason}</Text></Card>}
-    {!!(quote.requestText || quote.requestFile) && <Card style={styles.requestCard}><Text style={styles.requestTitle}>Yêu cầu ban đầu</Text><Text style={styles.requestCopy}>{quote.requestText?.trim() || `Yêu cầu được gửi kèm file: ${quote.requestFile?.originalFilename}`}</Text></Card>}
-    {quote.kind === 'customer' && <Card style={styles.exportCard}>
-      <View style={styles.warningHeading}><Files size={15} color={colors.primary} /><Text style={styles.sectionTitle}>File báo giá theo mẫu</Text></View>
-      <Text style={styles.mutedText}>{hasUnsavedChanges ? 'Lưu thay đổi trước khi tạo hoặc tải file báo giá.' : customerExportOutdated ? 'Báo giá đã thay đổi sau lần xuất file gần nhất. Hãy tạo lại file trước khi gửi khách.' : savedExport ? `Đã lưu: ${savedExport.filename}` : exportJobStatus === 'queued' || exportJobStatus === 'running' ? 'ERP đang điền mẫu và tạo file...' : exportJobStatus === 'failed' ? 'Lần tạo file gần nhất chưa thành công.' : 'Chưa có file báo giá đã lưu.'}</Text>
-      {!!exportError && <PopupError error={exportError} title="Không xuất được tệp" />}
-      <View style={styles.actionRow}>
-        {savedExport && !customerExportOutdated && <Pressable disabled={exportBusy || hasUnsavedChanges} onPress={() => { void downloadExport(); }} style={[styles.secondaryButton, (exportBusy || hasUnsavedChanges) && styles.disabled]}>{exportBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Files size={14} color={colors.primary} />}<Text style={styles.secondaryText}>Tải / chia sẻ file</Text></Pressable>}
-        {canUseAi && <Pressable disabled={exportBusy || hasUnsavedChanges || exportJobStatus === 'queued' || exportJobStatus === 'running'} onPress={() => { void createOrRetryExport(); }} style={[styles.secondaryButton, (exportBusy || hasUnsavedChanges || exportJobStatus === 'queued' || exportJobStatus === 'running') && styles.disabled]}>{exportBusy || exportJobStatus === 'queued' || exportJobStatus === 'running' ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{hasUnsavedChanges ? 'Lưu thay đổi trước' : customerExportOutdated ? 'Tạo file mới' : savedExport ? 'Tạo lại file' : exportJobStatus === 'failed' ? 'Thử lại tạo file' : 'Tạo file báo giá'}</Text></Pressable>}
+    {editable ? (
+      <View style={styles.flatSectionBlock}>
+        <HrFormSectionTitle title="Thông tin có thể chỉnh sửa" />
+        <HrFormInputRow
+          label="Khách hàng *"
+          value={customerName}
+          onChangeText={setCustomerName}
+          placeholder="Tên khách hàng *"
+          editable={!busy}
+        />
+        <HrFormInputRow
+          label="Email"
+          value={customerEmail}
+          onChangeText={setCustomerEmail}
+          placeholder="Email"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          editable={!busy}
+        />
+        <HrFormInputRow
+          label="Điện thoại"
+          value={customerPhone}
+          onChangeText={setCustomerPhone}
+          placeholder="Điện thoại"
+          keyboardType="phone-pad"
+          editable={!busy}
+        />
+        <HrFormInputRow
+          label="VAT (%)"
+          value={taxRate}
+          onChangeText={setTaxRate}
+          placeholder="0"
+          keyboardType="decimal-pad"
+          editable={!busy}
+        />
+        <HrFormSwitchRow
+          label="Đã xác nhận VAT"
+          value={taxConfirmed}
+          onValueChange={setTaxConfirmed}
+        />
+        <HrFormSelectRow
+          label="Vận chuyển"
+          sheetTitle="Hình thức vận chuyển"
+          value={shippingMode}
+          options={[
+            { value: 'unconfirmed', label: 'Chưa chốt' },
+            { value: 'free', label: 'Miễn phí' },
+            { value: 'paid', label: 'Có phí' },
+          ]}
+          onSelect={(value) => setShippingMode(value as 'unconfirmed' | 'free' | 'paid')}
+          disabled={busy}
+        />
+        {shippingMode === 'paid' ? (
+          <HrFormInputRow
+            label="Phí vận chuyển"
+            value={shippingFee}
+            onChangeText={setShippingFee}
+            placeholder="Nhập phí vận chuyển"
+            keyboardType="decimal-pad"
+            editable={!busy}
+          />
+        ) : null}
+        <HrFormInputRow
+          label="Hiệu lực (ngày)"
+          value={validityDays}
+          onChangeText={setValidityDays}
+          placeholder="Không giới hạn"
+          keyboardType="number-pad"
+          editable={!busy}
+        />
+        <HrFormDateRow
+          label="Ngày hoàn thành"
+          value={completionDate}
+          onChange={setCompletionDate}
+          placeholder="Chọn ngày"
+          disabled={busy}
+          allowClear
+          last={!editableInformationFields.length && quote.kind === 'customer'}
+        />
+        {editableInformationFields.length ? (
+          <>
+            <HrFormSectionTitle title="Thông tin cần bổ sung" />
+            {editableInformationFields.map((field, idx) => (
+              <HrFormInputRow
+                key={field}
+                label={field}
+                value={additionalInformation[field] ?? ''}
+                onChangeText={(value) => setAdditionalInformation((current) => ({ ...current, [field]: value }))}
+                placeholder="Nhập thông tin bổ sung"
+                editable={!busy}
+                last={quote.kind === 'customer' && idx === editableInformationFields.length - 1}
+              />
+            ))}
+          </>
+        ) : null}
+        {quote.kind !== 'customer' ? (
+          <HrFormInputRow
+            label="Yêu cầu chỉnh sửa để AI tính lại"
+            value={revisionRequirements}
+            onChangeText={setRevisionRequirements}
+            placeholder="Mô tả thay đổi về quy cách, số lượng, thời gian hoặc phạm vi..."
+            multiline
+            maxLength={10000}
+            editable={!busy}
+            last
+          />
+        ) : null}
       </View>
-    </Card>}
-    {quote.kind !== 'customer' && <GeneratedFileActions scope={scope} sourceId={quote._id} kind={quote.status === 'approved' ? 'estimate' : 'estimate_draft'} updatedAt={quote.updatedAt} label="File dự toán theo mẫu" canGenerate={canUseAi} blocked={hasUnsavedChanges || needsAiRecalculation} onGenerate={() => queueEstimateExport(scope, quote._id, quote.status !== 'approved')} />}
+    ) : null}
 
-    <View style={styles.detailActions}>
-      {quote.kind === 'customer' && canManage && canUseAi && <ActionButton icon={FileText} label="Tạo dự toán" onPress={onCreateEstimate} busy={busy} />}
-      {quote.status === 'approved' && quote.kind !== 'customer' && canManageContract && <ActionButton icon={BriefcaseBusiness} label="Tạo / xem hợp đồng" onPress={onCreateContract} busy={busy} primary />}
-      {editable && <ActionButton icon={Check} label="Lưu thay đổi" onPress={() => saveEdits(false)} busy={busy} />}
-      {editable && quote.kind !== 'customer' && canUseAi && <ActionButton icon={RefreshCw} label="Tính lại bằng AI" onPress={() => saveEdits(true)} busy={busy} />}
-      {canManage && quote.status === 'draft' && <ActionButton icon={Send} label="Gửi duyệt" onPress={onSubmit} busy={busy} primary />}
-      {canApproveThis && <ActionButton icon={BadgeCheck} label="Duyệt báo giá" onPress={approveCurrentQuote} busy={busy || approvalBlockers || hasIncompleteSupplementalProduct} primary />}
-      {canApprove && quote.status === 'pending_review' && <ActionButton icon={ArrowLeft} label="Trả lại" onPress={() => setRejectOpen((value) => !value)} busy={busy} />}
-      {canManage && quote.status !== 'approved' && <ActionButton icon={Trash2} label="Xóa" onPress={onDelete} busy={busy} destructive />}
+    <View style={styles.flatSectionHeaderRow}>
+      <Text style={styles.flatSectionHeading}>Hạng mục ({(quote.lines?.length ?? 0) + extraSupplementals.length})</Text>
+      {editable ? (
+        <Pressable
+          onPress={() => setSupplementalProducts((current) => [...current, { id: `new-${Date.now()}`, name: '', description: '', unit: '', quantity: '1', unitPrice: '' }])}
+          hitSlop={8}
+          style={({ pressed }) => [styles.flatAddLink, pressed && { opacity: 0.65 }]}
+        >
+          <Plus size={15} color={colors.primary} />
+          <Text style={styles.flatAddLinkText}>Thêm hạng mục</Text>
+        </Pressable>
+      ) : null}
     </View>
-    {rejectOpen && <View style={styles.rejectEditor}><Text style={styles.fieldLabel}>Lý do trả lại</Text><TextInput value={reason} onChangeText={setReason} style={[styles.input, styles.multilineInput]} placeholder="Nhập nội dung cần chỉnh sửa..." placeholderTextColor={colors.muted} multiline maxLength={1000} /><Pressable disabled={!reason.trim() || busy} onPress={() => { onReject(reason.trim()); setRejectOpen(false); }} style={[styles.secondaryAction, (!reason.trim() || busy) && styles.buttonDisabled]}><Text style={styles.secondaryActionText}>{busy ? 'Đang gửi...' : 'Gửi lý do'}</Text></Pressable></View>}
-  </ScrollView>;
+
+    <View style={styles.flatLinesWrap}>
+      {quote.lines?.length || extraSupplementals.length ? (
+        <>
+          {quote.lines?.map((line, index) => {
+            const supplementalIndex = supplementalProducts.findIndex((item) => item.id === line.catalogItemId);
+            if (editable && line.source === 'supplemental' && supplementalIndex >= 0) {
+              const item = supplementalProducts[supplementalIndex];
+              return (
+                <View key={`${line.catalogItemId}-${index}`} style={[styles.lineEditCard, index > 0 && styles.lineBorder]}>
+                  <View style={styles.editLineHeader}>
+                    <Text style={styles.lineName}>{item.informationField || 'Hạng mục bổ sung'}</Text>
+                    <Pressable onPress={() => setSupplementalProducts((current) => current.filter((_, itemIndex) => itemIndex !== supplementalIndex))} hitSlop={8}>
+                      <X size={16} color="#DC2626" />
+                    </Pressable>
+                  </View>
+                  <TextInput value={item.name} onChangeText={(value) => updateSupplemental(supplementalIndex, { name: value })} style={styles.flatInlineInput} placeholder="Tên sản phẩm *" placeholderTextColor="#9CA3AF" />
+                  <View style={styles.twoInputs}>
+                    <TextInput value={item.unit} onChangeText={(value) => updateSupplemental(supplementalIndex, { unit: value })} style={[styles.flatInlineInput, styles.halfInput]} placeholder="Đơn vị *" placeholderTextColor="#9CA3AF" />
+                    <TextInput value={item.quantity} onChangeText={(value) => updateSupplemental(supplementalIndex, { quantity: value })} style={[styles.flatInlineInput, styles.halfInput]} keyboardType="decimal-pad" placeholder="Số lượng *" placeholderTextColor="#9CA3AF" />
+                  </View>
+                  <View style={styles.twoInputs}>
+                    <TextInput value={item.unitPrice} onChangeText={(value) => updateSupplemental(supplementalIndex, { unitPrice: value, priceUnavailable: false })} style={[styles.flatInlineInput, styles.halfInput]} keyboardType="decimal-pad" placeholder="Đơn giá *" placeholderTextColor="#9CA3AF" />
+                    <Text style={[styles.lineAmount, styles.halfInput, { alignSelf: 'center' }]}>{item.unitPrice ? formatMoney(Number(item.unitPrice) * Number(item.quantity), quote.currency) : 'Chưa có giá'}</Text>
+                  </View>
+                </View>
+              );
+            }
+            const quantity = quantities[line.catalogItemId] ?? String(line.quantity);
+            return (
+              <View key={`${line.catalogItemId}-${index}`} style={[styles.lineRow, index > 0 && styles.lineBorder]}>
+                <View style={styles.lineCopy}>
+                  <Text style={styles.lineName}>{line.name}</Text>
+                  <Text style={styles.lineMeta}>{line.sku} · {quantity} {line.unit} · {formatMoney(line.unitPrice, line.currency)}</Text>
+                </View>
+                {editable && line.source !== 'supplemental' ? (
+                  <View style={styles.quantityAmount}>
+                    <TextInput
+                      value={quantity}
+                      onChangeText={(value) => setQuantities((current) => ({ ...current, [line.catalogItemId]: value }))}
+                      style={styles.quantityInput}
+                      keyboardType="decimal-pad"
+                    />
+                    <Text style={styles.lineAmount}>{formatMoney((Number(quantity) || 0) * line.unitPrice, line.currency)}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.lineAmount}>{formatMoney(line.lineTotal, line.currency)}</Text>
+                )}
+              </View>
+            );
+          })}
+          {editable ? extraSupplementals.map(({ item, supplementalIndex }, extraIndex) => (
+            <View
+              key={item.id || `extra-${extraIndex}`}
+              style={[styles.lineEditCard, ((quote.lines?.length ?? 0) > 0 || extraIndex > 0) && styles.lineBorder]}
+            >
+              <View style={styles.editLineHeader}>
+                <Text style={styles.lineName}>{item.informationField || 'Hạng mục bổ sung'}</Text>
+                <Pressable onPress={() => setSupplementalProducts((current) => current.filter((_, itemIndex) => itemIndex !== supplementalIndex))} hitSlop={8}>
+                  <X size={16} color="#DC2626" />
+                </Pressable>
+              </View>
+              <TextInput value={item.name} onChangeText={(value) => updateSupplemental(supplementalIndex, { name: value })} style={styles.flatInlineInput} placeholder="Tên sản phẩm *" placeholderTextColor="#9CA3AF" />
+              <View style={styles.twoInputs}>
+                <TextInput value={item.unit} onChangeText={(value) => updateSupplemental(supplementalIndex, { unit: value })} style={[styles.flatInlineInput, styles.halfInput]} placeholder="Đơn vị *" placeholderTextColor="#9CA3AF" />
+                <TextInput value={item.quantity} onChangeText={(value) => updateSupplemental(supplementalIndex, { quantity: value })} style={[styles.flatInlineInput, styles.halfInput]} keyboardType="decimal-pad" placeholder="Số lượng *" placeholderTextColor="#9CA3AF" />
+              </View>
+              <View style={styles.twoInputs}>
+                <TextInput value={item.unitPrice} onChangeText={(value) => updateSupplemental(supplementalIndex, { unitPrice: value, priceUnavailable: false })} style={[styles.flatInlineInput, styles.halfInput]} keyboardType="decimal-pad" placeholder="Đơn giá *" placeholderTextColor="#9CA3AF" />
+                <Text style={[styles.lineAmount, styles.halfInput, { alignSelf: 'center' }]}>{item.unitPrice ? formatMoney(Number(item.unitPrice) * Number(item.quantity), quote.currency) : 'Chưa có giá'}</Text>
+              </View>
+            </View>
+          )) : null}
+        </>
+      ) : <Text style={styles.emptyLine}>Chưa có dòng hàng trong báo giá.</Text>}
+
+      <View style={styles.totalLine}>
+        <Text style={styles.totalLabel}>Tạm tính</Text>
+        <Text style={styles.totalValue}>{formatMoney(liveSubtotal, quote.currency)}</Text>
+      </View>
+      {(quote.taxAmount > 0 || Number(taxRate) > 0) ? (
+        <View style={styles.totalLine}>
+          <Text style={styles.totalLabel}>Thuế</Text>
+          <Text style={styles.totalValue}>{formatMoney(liveTax, quote.currency)}</Text>
+        </View>
+      ) : null}
+      {(liveShipping > 0 || shippingMode === 'paid') ? (
+        <View style={styles.totalLine}>
+          <Text style={styles.totalLabel}>Vận chuyển</Text>
+          <Text style={styles.totalValue}>{formatMoney(liveShipping, quote.currency)}</Text>
+        </View>
+      ) : null}
+      <View style={styles.grandTotal}>
+        <Text style={styles.grandTotalLabel}>Tổng cộng tạm tính</Text>
+        <Text style={styles.grandTotalValue}>{formatMoney(liveTotal, quote.currency)}</Text>
+      </View>
+    </View>
+
+    {!!quote.missingProducts?.length && (
+      <View style={styles.flatNoticeWarn}>
+        <Text style={styles.warningTitle}>Sản phẩm chưa có trong bảng giá</Text>
+        {quote.missingProducts.map((item) => <Text key={item} style={styles.warningItem}>• {item}</Text>)}
+      </View>
+    )}
+
+    {!!(hasUnresolvedInformation || hasIncompleteSupplementalProduct) && (
+      <View style={styles.flatNoticeWarn}>
+        <View style={styles.warningHeading}>
+          <CircleAlert size={15} color="#B45309" />
+          <Text style={styles.warningTitle}>{approvalBlockers || hasIncompleteSupplementalProduct ? 'Cần xác nhận trước khi duyệt' : 'Thông tin cần bổ sung'}</Text>
+        </View>
+        {[...new Set([...approvalItems, ...unresolvedInformation.filter(isSupplementalQuestion), ...(hasIncompleteSupplementalProduct ? ['Hoàn thiện các hạng mục bổ sung'] : [])])].map((item, index) => (
+          <View key={`${item}-${index}`} style={styles.warningListItem}>
+            <CircleAlert size={12} color="#B45309" />
+            <Text style={styles.warningItem}>{item}</Text>
+          </View>
+        ))}
+        {needsAiRecalculation && <Text style={styles.helperText}>Lưu và tính lại bằng AI để áp dụng các câu trả lời hoặc yêu cầu chỉnh sửa.</Text>}
+      </View>
+    )}
+
+    {!!quote.rejectionReason && (
+      <View style={styles.flatNoticeDanger}>
+        <Text style={styles.rejectionTitle}>Lý do trả lại</Text>
+        <Text style={styles.rejectionCopy}>{quote.rejectionReason}</Text>
+      </View>
+    )}
+
+    {!!(quote.requestText || quote.requestFile) && (
+      <View style={styles.flatSectionBlock}>
+        <HrFormSectionTitle title="Yêu cầu ban đầu" />
+        <Text style={styles.flatBodyCopy}>
+          {quote.requestText?.trim() || `Yêu cầu được gửi kèm file: ${quote.requestFile?.originalFilename}`}
+        </Text>
+      </View>
+    )}
+
+    {quote.kind === 'customer' ? (
+      <View style={styles.flatSectionBlock}>
+        <HrFormSectionTitle title="File báo giá theo mẫu" />
+        <Text style={styles.flatBodyMuted}>
+          {hasUnsavedChanges
+            ? 'Lưu thay đổi trước khi tạo hoặc tải file báo giá.'
+            : customerExportOutdated
+              ? 'Báo giá đã thay đổi sau lần xuất file gần nhất. Hãy tạo lại file trước khi gửi khách.'
+              : savedExport
+                ? `Đã lưu: ${savedExport.filename}`
+                : exportJobStatus === 'queued' || exportJobStatus === 'running'
+                  ? 'ERP đang điền mẫu và tạo file...'
+                  : exportJobStatus === 'failed'
+                    ? 'Lần tạo file gần nhất chưa thành công.'
+                    : 'Chưa có file báo giá đã lưu.'}
+        </Text>
+        {!!exportError && <PopupError error={exportError} title="Không xuất được tệp" />}
+        <View style={styles.flatFileActions}>
+          {savedExport && !customerExportOutdated ? (
+            <Pressable
+              disabled={exportBusy || hasUnsavedChanges}
+              onPress={() => { void downloadExport(); }}
+              style={({ pressed }) => [styles.flatFileActionBtn, (exportBusy || hasUnsavedChanges) && styles.disabled, pressed && { opacity: 0.65 }]}
+            >
+              {exportBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Files size={15} color={colors.primary} />}
+              <Text style={styles.flatFileActionText}>Tải / chia sẻ file</Text>
+            </Pressable>
+          ) : null}
+          {canUseAi ? (
+            <Pressable
+              disabled={exportBusy || hasUnsavedChanges || exportJobStatus === 'queued' || exportJobStatus === 'running'}
+              onPress={() => { void createOrRetryExport(); }}
+              style={({ pressed }) => [styles.flatFileActionBtn, (exportBusy || hasUnsavedChanges || exportJobStatus === 'queued' || exportJobStatus === 'running') && styles.disabled, pressed && { opacity: 0.65 }]}
+            >
+              {exportBusy || exportJobStatus === 'queued' || exportJobStatus === 'running' ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={15} color={colors.primary} />}
+              <Text style={styles.flatFileActionText}>
+                {hasUnsavedChanges ? 'Lưu thay đổi trước' : customerExportOutdated ? 'Tạo file mới' : savedExport ? 'Tạo lại file' : exportJobStatus === 'failed' ? 'Thử lại tạo file' : 'Tạo file báo giá'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    ) : (
+      <GeneratedFileActions scope={scope} sourceId={quote._id} kind={quote.status === 'approved' ? 'estimate' : 'estimate_draft'} updatedAt={quote.updatedAt} label="File dự toán theo mẫu" canGenerate={canUseAi} blocked={hasUnsavedChanges || needsAiRecalculation} onGenerate={() => queueEstimateExport(scope, quote._id, quote.status !== 'approved')} />
+    )}
+
+    {rejectOpen ? (
+      <View style={styles.flatSectionBlock}>
+        <HrFormSectionTitle title={quote.kind === 'customer' ? 'Trả lại báo giá' : 'Trả lại dự toán'} />
+        <HrFormInputRow
+          label="Lý do trả lại *"
+          value={reason}
+          onChangeText={setReason}
+          placeholder="Nhập nội dung cần chỉnh sửa..."
+          multiline
+          maxLength={1000}
+          last
+        />
+        <Pressable
+          disabled={!reason.trim() || busy}
+          onPress={() => { onReject(reason.trim()); setRejectOpen(false); }}
+          style={[styles.primaryButton, { marginTop: 10 }, (!reason.trim() || busy) && styles.buttonDisabled]}
+        >
+          <Text style={styles.primaryButtonText}>{busy ? 'Đang gửi...' : 'Gửi lý do trả lại'}</Text>
+        </Pressable>
+      </View>
+    ) : null}
+  </ScrollView>
+
+  {hasAnyAction ? (
+    <HrFab
+      label="Tùy chọn báo giá"
+      icon={<Ellipsis size={24} strokeWidth={2.2} color={colors.white} />}
+      onPress={() => setActionSheetOpen(true)}
+    />
+  ) : null}
+
+  {actionSheetOpen ? (
+    <Pressable style={styles.inlineSheetBackdrop} onPress={() => setActionSheetOpen(false)}>
+      <Pressable
+        style={[styles.bottomSheetCard, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}
+        onPress={() => {}}
+      >
+        <View style={styles.bottomSheetHandle} />
+
+        {editable ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); saveEdits(false); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <Check size={18} strokeWidth={1.6} color={colors.ink} />
+            <Text style={styles.actionSheetRowText}>Lưu thay đổi</Text>
+          </Pressable>
+        ) : null}
+
+        {editable && quote.kind !== 'customer' && canUseAi ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); saveEdits(true); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <RefreshCw size={18} strokeWidth={1.6} color={colors.ink} />
+            <Text style={styles.actionSheetRowText}>Tính lại bằng AI</Text>
+          </Pressable>
+        ) : null}
+
+        {canManage && quote.status === 'draft' ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); onSubmit(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <Send size={18} strokeWidth={1.6} color={colors.primary} />
+            <Text style={[styles.actionSheetRowText, { color: colors.primary }]}>Gửi duyệt</Text>
+          </Pressable>
+        ) : null}
+
+        {canApproveThis ? (
+          <Pressable
+            disabled={busy || approvalBlockers || hasIncompleteSupplementalProduct}
+            onPress={() => { setActionSheetOpen(false); approveCurrentQuote(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, (busy || approvalBlockers || hasIncompleteSupplementalProduct) && styles.disabled]}
+          >
+            <BadgeCheck size={18} strokeWidth={1.6} color="#1F8A4C" />
+            <Text style={[styles.actionSheetRowText, { color: '#1F8A4C' }]}>{quote.kind === 'customer' ? 'Duyệt báo giá' : 'Duyệt dự toán'}</Text>
+          </Pressable>
+        ) : null}
+
+        {canApprove && quote.status === 'pending_review' ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); setRejectOpen((value) => !value); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <ArrowLeft size={18} strokeWidth={1.6} color={colors.ink} />
+            <Text style={styles.actionSheetRowText}>Trả lại</Text>
+          </Pressable>
+        ) : null}
+
+        {quote.kind === 'customer' && canManage && canUseAi ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); onCreateEstimate(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <FileText size={18} strokeWidth={1.6} color={colors.ink} />
+            <Text style={styles.actionSheetRowText}>Tạo dự toán</Text>
+          </Pressable>
+        ) : null}
+
+        {quote.status === 'approved' && quote.kind !== 'customer' && canManageContract ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); onCreateContract(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <BriefcaseBusiness size={18} strokeWidth={1.6} color={colors.primary} />
+            <Text style={[styles.actionSheetRowText, { color: colors.primary }]}>Tạo / xem hợp đồng</Text>
+          </Pressable>
+        ) : null}
+
+        {canManage && quote.status !== 'approved' ? (
+          <Pressable
+            disabled={busy}
+            onPress={() => { setActionSheetOpen(false); onDelete(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
+          >
+            <Trash2 size={18} strokeWidth={1.6} color="#DC2626" />
+            <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>{quote.kind === 'customer' ? 'Xóa báo giá' : 'Xóa dự toán'}</Text>
+          </Pressable>
+        ) : null}
+      </Pressable>
+    </Pressable>
+  ) : null}
+  </View>;
 }
 
 function EstimateFromCustomerQuoteSheet({ scope, quote, onClose, onCreated }: { scope: QuotationScope; quote: Quote; onClose: () => void; onCreated: () => void }) {
@@ -1064,7 +1490,7 @@ function ActionButton({ icon: Icon, label, onPress, busy, primary, destructive }
   return <Pressable disabled={busy} onPress={onPress} style={[styles.actionButton, primary && styles.actionPrimary, destructive && styles.actionDestructive, busy && styles.buttonDisabled]}><Icon size={15} color={primary ? colors.white : destructive ? '#B54745' : colors.ink} /><Text style={[styles.actionText, primary && styles.actionTextPrimary, destructive && styles.actionTextDestructive]}>{label}</Text></Pressable>;
 }
 
-function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated }: { kind: QuoteKind; scope: QuotationScope; canSelectErpCustomers: boolean; onClose: () => void; onCreated: () => void }) {
+function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, onCreated }: { visible: boolean; kind: QuoteKind; scope: QuotationScope; canSelectErpCustomers: boolean; onClose: () => void; onCreated: () => void }) {
   const [templates, setTemplates] = useState<QuoteTemplate[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [templateId, setTemplateId] = useState('');
@@ -1095,7 +1521,32 @@ function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated 
   const [selectedAnalysisItems, setSelectedAnalysisItems] = useState<AnalysisItem[]>([]);
 
   useEffect(() => {
+    if (!visible) {
+      setError('');
+      setSearch('');
+      setSelectedCatalogIds([]);
+      setCustomerMode('manual');
+      setAiSuggested(false);
+      setAiSuggestedIds([]);
+      setManualPickerOpen(false);
+      setMissingProducts([]);
+      setSuggestionNotes([]);
+      setSuggestionQuestions([]);
+      setCustomerName('');
+      setCustomerEmail('');
+      setCustomerPhone('');
+      setRequirements('');
+      setRequestFile(null);
+      setUploadedRequestFile(null);
+      setAnalysis(null);
+      setRequestId('');
+      setCandidates([]);
+      setSelectedAnalysisItems([]);
+      return;
+    }
     let active = true;
+    setTemplateLoading(true);
+    setCatalogLoading(kind === 'customer');
     void loadQuoteTemplates(scope, kind === 'estimate' ? 'estimate' : 'quote')
       .then((result) => {
         if (!active) return;
@@ -1111,7 +1562,7 @@ function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated 
         .finally(() => { if (active) setCatalogLoading(false); });
     }
     return () => { active = false; };
-  }, [kind, scope]);
+  }, [kind, scope, visible]);
 
   const visibleCatalog = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
@@ -1324,27 +1775,90 @@ function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated 
     return candidates.filter((item) => !query || `${item.sku} ${item.name} ${item.description ?? ''}`.toLocaleLowerCase('vi').includes(query)).slice(0, 100);
   }, [candidates, search]);
 
-  return <View style={{ flex: 1 }}>
-    <ScrollView style={styles.createScroll} contentContainerStyle={[styles.createContent, { paddingHorizontal: 16 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      <Text style={styles.sheetSubtitle}>Lưu trực tiếp vào ERP</Text>
-          {templateLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : <>
-            <Text style={styles.fieldLabel}>Mẫu tài liệu</Text>
-            {templates.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templateOptions}>{templates.map((template) => <Pressable key={template.id} onPress={() => { setTemplateId(template.id); invalidateAnalysis(); }} style={[styles.templateOption, templateId === template.id && styles.templateOptionActive]}><FileText size={14} color={templateId === template.id ? colors.primary : colors.muted} /><Text numberOfLines={1} style={[styles.templateText, templateId === template.id && styles.templateTextActive]}>{template.name || template.originalFilename}</Text></Pressable>)}</ScrollView> : <Text style={styles.emptyCopy}>ERP chưa có mẫu phù hợp cho loại chứng từ này.</Text>}
+  const canSaveFromHeader =
+    !templateLoading &&
+    templates.length > 0 &&
+    (kind === 'estimate' ? Boolean(analysis) : !catalogLoading);
 
-            <Text style={styles.fieldLabel}>Khách hàng</Text>
+  return (
+    <FullScreenFormModal
+      visible={visible}
+      title={kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá khách'}
+      cancelLabel="Hủy"
+      onSave={canSaveFromHeader ? () => { void (kind === 'estimate' ? saveEstimate() : saveCustomerQuote()); } : undefined}
+      saveLabel={kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá'}
+      saving={busy}
+      onClose={() => { if (!busy) onClose(); }}
+      scrollable={false}
+    >
+      <View style={{ flex: 1 }}>
+        <ScrollView style={styles.createScroll} contentContainerStyle={[styles.createContent, { paddingHorizontal: 16 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {!!error && <View style={styles.formError}><CircleAlert size={15} color="#B54745" /><PopupError error={error} /></View>}
+
+          {templateLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : <>
+            <HrFormSectionTitle title="Mẫu tài liệu" />
+            {templates.length ? (
+              <HrFormSelectRow
+                label="Mẫu tài liệu *"
+                sheetTitle="Chọn mẫu tài liệu"
+                value={templateId}
+                options={templates.map((template) => ({
+                  value: template.id,
+                  label: template.name || template.originalFilename,
+                }))}
+                onSelect={(value) => {
+                  setTemplateId(value);
+                  invalidateAnalysis();
+                }}
+                last
+              />
+            ) : (
+              <Text style={styles.emptyCopy}>ERP chưa có mẫu phù hợp cho loại chứng từ này.</Text>
+            )}
+
+            <HrFormSectionTitle title="Khách hàng" style={{ marginTop: 18 }} />
             <ErpCustomerPicker enabled={canSelectErpCustomers} disabled={busy} scope={scope} onSelect={(customer) => { setCustomerName(customer.name); setCustomerEmail(customer.email ?? ''); setCustomerPhone(customer.phone ?? ''); }} />
-            <TextInput value={customerName} onChangeText={setCustomerName} style={styles.input} placeholder="Tên khách hàng *" placeholderTextColor={colors.muted} autoCapitalize="words" />
-            <View style={styles.twoInputs}><TextInput value={customerEmail} onChangeText={setCustomerEmail} style={[styles.input, styles.halfInput]} placeholder="Email" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" /><TextInput value={customerPhone} onChangeText={setCustomerPhone} style={[styles.input, styles.halfInput]} placeholder="Điện thoại" placeholderTextColor={colors.muted} keyboardType="phone-pad" /></View>
+            <HrFormInputRow
+              label="Tên khách hàng *"
+              value={customerName}
+              onChangeText={setCustomerName}
+              placeholder="Nhập tên khách hàng"
+              autoCapitalize="words"
+            />
+            <HrFormInputRow
+              label="Email"
+              value={customerEmail}
+              onChangeText={setCustomerEmail}
+              placeholder="name@company.vn"
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+            <HrFormInputRow
+              label="Điện thoại"
+              value={customerPhone}
+              onChangeText={setCustomerPhone}
+              placeholder="Nhập số điện thoại"
+              keyboardType="phone-pad"
+              last={kind === 'customer' && customerMode === 'ai'}
+            />
 
             {kind === 'estimate' ? <>
-              <Text style={styles.fieldLabel}>Yêu cầu khách hàng</Text>
-              <TextInput value={requirements} onChangeText={(value) => { setRequirements(value); invalidateAnalysis(); }} style={[styles.input, styles.multilineInput]} placeholder="Mô tả nhu cầu, sản phẩm, số lượng và điều kiện..." placeholderTextColor={colors.muted} multiline maxLength={10000} />
+              <HrFormSectionTitle title="Yêu cầu khách hàng" style={{ marginTop: 18 }} />
+              <HrFormInputRow
+                label="Mô tả yêu cầu"
+                value={requirements}
+                onChangeText={(value) => { setRequirements(value); invalidateAnalysis(); }}
+                placeholder="Mô tả nhu cầu, sản phẩm, số lượng và điều kiện..."
+                multiline
+                maxLength={10000}
+                last
+              />
               <View style={styles.requestFileRow}>
                 <Pressable disabled={busy || Boolean(requestId)} onPress={() => { void chooseRequestFile(); }} style={[styles.secondaryButton, (busy || Boolean(requestId)) && styles.disabled]}><Paperclip size={14} color={colors.primary} /><Text style={styles.secondaryText}>{requestFile ? 'Thay file yêu cầu' : 'Đính kèm file yêu cầu'}</Text></Pressable>
                 <Text numberOfLines={1} style={styles.requestFileName}>{requestFile?.name ?? 'PDF, DOCX, TXT, XLSX, XLS, CSV · tối đa 10 MB'}</Text>
                 {!!requestFile && !requestId && <Pressable accessibilityLabel="Bỏ file yêu cầu" onPress={() => { setRequestFile(null); setUploadedRequestFile(null); }}><X size={16} color={colors.muted} /></Pressable>}
               </View>
-              {!analysis ? <Pressable disabled={busy || templateLoading || !templates.length || (!requirements.trim() && !requestFile)} onPress={() => { void analyze(); }} style={[styles.primaryButton, (busy || !templates.length || (!requirements.trim() && !requestFile)) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Search size={16} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang phân tích...' : 'Phân tích yêu cầu'}</Text></Pressable> : <>
+              {!analysis ? <Pressable disabled={busy || templateLoading || !templates.length || (!requirements.trim() && !requestFile)} onPress={() => { void analyze(); }} style={[styles.primaryButton, { marginTop: 14 }, (busy || !templates.length || (!requirements.trim() && !requestFile)) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Search size={16} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang phân tích...' : 'Phân tích yêu cầu'}</Text></Pressable> : <>
                 <View style={styles.analysisHeading}><View><Text style={styles.sectionTitle}>Sản phẩm ghép được</Text><Text style={styles.helperText}>Chọn dòng hàng và kiểm tra số lượng trước khi lưu.</Text></View><Pressable onPress={invalidateAnalysis} style={styles.reanalyzeButton}><RefreshCw size={14} color={colors.primary} /><Text style={styles.reanalyzeText}>Phân tích lại</Text></Pressable></View>
                 {!!analysis.missingFields?.length && <View style={styles.analysisNotice}><CircleAlert size={15} color="#9A6500" /><Text style={styles.analysisNoticeText}>{analysis.missingFields.join(' · ')}</Text></View>}
                 <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm trong danh mục gợi ý..." placeholderTextColor={colors.muted} /></View>
@@ -1355,15 +1869,34 @@ function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated 
                 {!visibleCandidates.length && <Text style={styles.emptyCopy}>Không có sản phẩm khớp. Bạn vẫn có thể lưu yêu cầu để bổ sung sau.</Text>}
               </>}
             </> : <>
-              {customerMode === 'manual' && <><Text style={styles.fieldLabel}>Nội dung báo giá (không bắt buộc)</Text><TextInput value={requirements} onChangeText={setRequirements} style={[styles.input, styles.requirementInput]} placeholder="Mô tả phạm vi hoặc lưu ý cho khách hàng..." placeholderTextColor={colors.muted} multiline maxLength={10000} /></>}
+              {customerMode === 'manual' && (
+                <HrFormInputRow
+                  label="Nội dung báo giá (không bắt buộc)"
+                  value={requirements}
+                  onChangeText={setRequirements}
+                  placeholder="Mô tả phạm vi hoặc lưu ý cho khách hàng..."
+                  multiline
+                  maxLength={10000}
+                  last
+                />
+              )}
+
+              <HrFormSectionTitle title="Sản phẩm báo giá" style={{ marginTop: 18 }} />
               <View style={styles.customerModeTabs}>
                 <Pressable onPress={() => setCustomerMode('manual')} style={[styles.customerModeTab, customerMode === 'manual' && styles.customerModeTabActive]}><Package size={14} color={customerMode === 'manual' ? colors.primary : colors.muted} /><Text style={[styles.customerModeText, customerMode === 'manual' && styles.customerModeTextActive]}>Chọn sản phẩm</Text></Pressable>
                 <Pressable onPress={() => setCustomerMode('ai')} style={[styles.customerModeTab, customerMode === 'ai' && styles.customerModeTabActive]}><Sparkles size={14} color={customerMode === 'ai' ? colors.primary : colors.muted} /><Text style={[styles.customerModeText, customerMode === 'ai' && styles.customerModeTextActive]}>AI gợi ý</Text></Pressable>
               </View>
               {customerMode === 'ai' ? <>
                 <View style={styles.aiSuggestionCard}>
-                  <Text style={styles.fieldLabel}>Mô tả sản phẩm khách cần</Text>
-                  <TextInput value={requirements} onChangeText={setRequirements} style={[styles.input, styles.multilineInput]} placeholder="Ví dụ: lát nền phòng khách bằng gạch porcelain, gồm vật tư và nhân công..." placeholderTextColor={colors.muted} multiline maxLength={3000} />
+                  <HrFormInputRow
+                    label="Mô tả sản phẩm khách cần"
+                    value={requirements}
+                    onChangeText={setRequirements}
+                    placeholder="Ví dụ: lát nền phòng khách bằng gạch porcelain, gồm vật tư và nhân công..."
+                    multiline
+                    maxLength={3000}
+                    last
+                  />
                   <Pressable disabled={busy || !requirements.trim()} onPress={() => { void suggestCustomerItems(); }} style={[styles.secondaryButton, (busy || !requirements.trim()) && styles.disabled]}>{busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Sparkles size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{busy ? 'AI đang gợi ý...' : 'Gợi ý hạng mục'}</Text></Pressable>
                   {!!suggestionNotes.length && <Text style={styles.helperText}>{suggestionNotes.join(' · ')}</Text>}
                   {!!suggestionQuestions.length && <View style={styles.analysisNotice}><CircleAlert size={14} color="#9A6500" /><Text style={styles.analysisNoticeText}>AI cần thêm thông tin: {suggestionQuestions.join(' · ')}</Text></View>}
@@ -1418,49 +1951,49 @@ function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated 
               </>}
             </>}
           </>}
-          {!!error && <View style={styles.formError}><CircleAlert size={15} color="#B54745" /><PopupError error={error} /></View>}
-          {(kind === 'customer' || analysis) && <View style={styles.footerActions}><Pressable onPress={onClose} disabled={busy} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={busy || templateLoading || !templates.length || (kind === 'estimate' && !analysis) || (kind === 'customer' && (catalogLoading || (!selectedCatalogIds.length && !missingProducts.length)))} onPress={() => { void (kind === 'estimate' ? saveEstimate() : saveCustomerQuote()); }} style={[styles.primaryButton, (busy || !templates.length || (kind === 'customer' && !selectedCatalogIds.length && !missingProducts.length)) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={16} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang lưu...' : kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá'}</Text></Pressable></View>}
-    </ScrollView>
-    {manualPickerOpen && (
-      <View style={styles.pickerOverlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setManualPickerOpen(false)} />
-        <View style={styles.pickerCard}>
-          <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.sheetTitle}>Thêm sản phẩm</Text>
-              <Text style={styles.sheetSubtitle}>Đã chọn {selectedCatalogIds.length} sản phẩm</Text>
-            </View>
-            <Pressable onPress={() => setManualPickerOpen(false)} style={styles.closeButton} accessibilityLabel="Đóng chọn sản phẩm">
-              <X size={18} color={colors.muted} />
-            </Pressable>
-          </View>
-          <View style={[styles.searchBox, styles.pickerSearch]}>
-            <Search size={15} color={colors.muted} />
-            <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm tên hoặc mã sản phẩm..." placeholderTextColor={colors.muted} />
-          </View>
-          <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : visibleCatalog.length ? visibleCatalog.map((item) => {
-              const chosen = selectedCatalogIds.includes(item._id);
-              return (
-                <Pressable key={item._id} onPress={() => toggleCatalogItem(item)} style={styles.catalogRow}>
-                  <View style={[styles.checkbox, chosen && styles.checkboxActive]}>{chosen && <Check size={13} color={colors.white} />}</View>
-                  <View style={styles.catalogCopy}>
-                    <Text style={styles.catalogName}>{item.name}</Text>
-                    <Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text>
-                  </View>
-                  {chosen && <Check size={14} color={colors.primary} />}
+        </ScrollView>
+        {manualPickerOpen && (
+          <View style={styles.pickerOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setManualPickerOpen(false)} />
+            <View style={styles.pickerCard}>
+              <View style={styles.sheetHeader}>
+                <View>
+                  <Text style={styles.sheetTitle}>Thêm sản phẩm</Text>
+                  <Text style={styles.sheetSubtitle}>Đã chọn {selectedCatalogIds.length} sản phẩm</Text>
+                </View>
+                <Pressable onPress={() => setManualPickerOpen(false)} style={styles.closeButton} accessibilityLabel="Đóng chọn sản phẩm">
+                  <X size={18} color={colors.muted} />
                 </Pressable>
-              );
-            }) : <Text style={styles.emptyCopy}>Không tìm thấy sản phẩm phù hợp.</Text>}
-          </ScrollView>
-          <Pressable onPress={() => setManualPickerOpen(false)} style={styles.pickerDoneButton}>
-            <Check size={15} color={colors.white} />
-            <Text style={styles.primaryButtonText}>Xong ({selectedCatalogIds.length})</Text>
-          </Pressable>
-        </View>
+              </View>
+              <View style={[styles.searchBox, styles.pickerSearch]}>
+                <Search size={15} color={colors.muted} />
+                <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm tên hoặc mã sản phẩm..." placeholderTextColor={colors.muted} />
+              </View>
+              <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : visibleCatalog.length ? visibleCatalog.map((item) => {
+                  const chosen = selectedCatalogIds.includes(item._id);
+                  return (
+                    <Pressable key={item._id} onPress={() => toggleCatalogItem(item)} style={styles.catalogRow}>
+                      <View style={[styles.checkbox, chosen && styles.checkboxActive]}>{chosen && <Check size={13} color={colors.white} />}</View>
+                      <View style={styles.catalogCopy}>
+                        <Text style={styles.catalogName}>{item.name}</Text>
+                        <Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text>
+                      </View>
+                      {chosen && <Check size={14} color={colors.primary} />}
+                    </Pressable>
+                  );
+                }) : <Text style={styles.emptyCopy}>Không tìm thấy sản phẩm phù hợp.</Text>}
+              </ScrollView>
+              <Pressable onPress={() => setManualPickerOpen(false)} style={styles.pickerDoneButton}>
+                <Check size={15} color={colors.white} />
+                <Text style={styles.primaryButtonText}>Xong ({selectedCatalogIds.length})</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
       </View>
-    )}
-  </View>;
+    </FullScreenFormModal>
+  );
 }
 
 function ErpCustomerPicker({ enabled, disabled, scope, onSelect }: { enabled: boolean; disabled: boolean; scope: QuotationScope; onSelect: (customer: { _id: string; customerCode: string; name: string; phone: string; email?: string }) => void }) {
@@ -1542,9 +2075,9 @@ const styles = StyleSheet.create({
   cleanSubMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
   cleanRowMoney: { color: '#111827', fontSize: 12.5, fontWeight: '500' },
   cleanStatusText: { fontSize: 12, fontWeight: '400', marginTop: 1 },
-  customerPicker: { marginBottom: 8 },
-  customerPickerToggle: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 12, backgroundColor: '#F6F9FF' },
-  customerPickerToggleText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '500' },
+  customerPicker: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  customerPickerToggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+  customerPickerToggleText: { flex: 1, color: colors.primary, fontSize: 14, fontWeight: '500' },
   customerPickerChevronOpen: { transform: [{ rotate: '90deg' }] },
   customerPickerMenu: { marginTop: 6, padding: 10, borderWidth: 1, borderColor: '#EEF2F7', borderRadius: 12, backgroundColor: colors.white, gap: 6 },
   customerResult: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
@@ -1566,7 +2099,7 @@ const styles = StyleSheet.create({
   detailInfoList: { marginBottom: 4 },
   infoLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
   infoLabel: { color: '#64748B', fontSize: 13, fontWeight: '400' },
-  infoValue: { flex: 1, color: '#111827', fontSize: 13.5, fontWeight: '500', textAlign: 'right' },
+  infoValue: { flex: 1, color: '#111827', fontSize: 13.5, fontWeight: '400', textAlign: 'right' },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 18, marginBottom: 8 },
   sectionTitle: { color: '#0F172A', fontSize: 14, fontWeight: '600' },
   linesCard: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12, borderRadius: 14, borderColor: '#EEF2F7' },
@@ -1574,16 +2107,16 @@ const styles = StyleSheet.create({
   quantityAmount: { alignItems: 'flex-end', gap: 5 },
   lineBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EEF2F7' },
   lineCopy: { flex: 1 },
-  lineName: { color: '#0F172A', fontSize: 13.5, fontWeight: '500' },
+  lineName: { color: '#0F172A', fontSize: 13.5, fontWeight: '400' },
   lineMeta: { color: '#64748B', fontSize: 12, marginTop: 3 },
-  lineAmount: { color: '#111827', fontSize: 13, fontWeight: '600' },
+  lineAmount: { color: '#111827', fontSize: 13, fontWeight: '400' },
   emptyLine: { color: '#64748B', fontSize: 13, paddingVertical: 12 },
   totalLine: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8 },
   totalLabel: { color: '#64748B', fontSize: 13 },
-  totalValue: { color: '#111827', fontSize: 13, fontWeight: '500' },
+  totalValue: { color: '#111827', fontSize: 13, fontWeight: '400' },
   grandTotal: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E2E8F0' },
-  grandTotalLabel: { color: '#0F172A', fontSize: 14, fontWeight: '600' },
-  grandTotalValue: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+  grandTotalLabel: { color: '#0F172A', fontSize: 14, fontWeight: '500' },
+  grandTotalValue: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   warningCard: { padding: 13, marginTop: 10, borderColor: '#FDE68A', backgroundColor: '#FFFBEB', borderRadius: 14 },
   warningHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   warningTitle: { color: '#92400E', fontSize: 13, fontWeight: '600' },
@@ -1648,7 +2181,7 @@ const styles = StyleSheet.create({
   reanalyzeText: { color: colors.primary, fontSize: 12.5, fontWeight: '500' },
   analysisNotice: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, marginBottom: 8, borderRadius: 10, backgroundColor: '#FFFBEB' },
   analysisNoticeText: { flex: 1, color: '#92400E', fontSize: 12.5, lineHeight: 18 },
-  catalogRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 6, borderRadius: 12, borderWidth: 1, borderColor: '#EEF2F7', backgroundColor: colors.white },
+  catalogRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', backgroundColor: colors.white },
   checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 1, borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center' },
   checkboxActive: { borderColor: colors.primary, backgroundColor: colors.primary },
   catalogCopy: { flex: 1 },
@@ -1676,4 +2209,86 @@ const styles = StyleSheet.create({
   pickerSearch: { marginTop: 10, marginBottom: 6 },
   pickerList: { maxHeight: 380 },
   pickerDoneButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, borderRadius: 12, backgroundColor: colors.primary },
+  detailContentFlat: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 108, backgroundColor: colors.white },
+  flatSectionBlock: { marginTop: 12 },
+  flatSectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 18,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EEF2F7',
+  },
+  flatSectionHeading: { color: '#111827', fontSize: 15, fontWeight: '600' },
+  flatAddLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
+  flatAddLinkText: { color: colors.primary, fontSize: 13.5, fontWeight: '500' },
+  flatLinesWrap: { paddingTop: 2 },
+  flatInlineInput: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#DCE5F2',
+    paddingVertical: 8,
+    fontSize: 14,
+    color: '#111827',
+  },
+  flatBodyCopy: { color: '#374151', fontSize: 14, lineHeight: 21, paddingVertical: 8 },
+  flatBodyMuted: { color: '#64748B', fontSize: 13, lineHeight: 19, paddingVertical: 6 },
+  flatFileActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingTop: 6, paddingBottom: 4 },
+  flatFileActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
+  flatFileActionText: { color: colors.primary, fontSize: 13.5, fontWeight: '500' },
+  flatNoticeWarn: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#FFFBEB',
+    gap: 4,
+  },
+  flatNoticeDanger: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    gap: 4,
+  },
+  inlineSheetBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 50,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+  },
+  bottomSheetCard: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  bottomSheetHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    marginBottom: 12,
+  },
+  actionSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  actionSheetRowPressed: {
+    backgroundColor: '#F8FAFC',
+  },
+  actionSheetRowText: {
+    color: colors.ink,
+    fontSize: 14.5,
+    fontWeight: '400',
+  },
 });

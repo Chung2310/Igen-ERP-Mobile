@@ -9,6 +9,7 @@ import {
 } from '@/components/ModuleSectionSwitcher';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { PopupError } from '@/components/PopupError';
+import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
 import {
@@ -32,7 +33,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Stack } from 'expo-router';
-import { Pencil, Plus, Search, Trash2, UsersRound, X } from 'lucide-react-native';
+import { PauseCircle, PlayCircle, Plus, Search, UsersRound, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import { colors } from '@/theme/colors';
@@ -272,10 +273,12 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [formOpen, setFormOpen] = useState(false);
+  const [detail, setDetail] = useState<LaborPartner | null>(null);
   const [editing, setEditing] = useState<LaborPartner | null>(null);
   const [form, setForm] = useState<PartnerForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [policyFormOpen, setPolicyFormOpen] = useState(false);
+  const [detailPolicy, setDetailPolicy] = useState<LaborCommissionPolicy | null>(null);
   const [policyForm, setPolicyForm] = useState<PolicyForm>(emptyPolicyForm);
   const [editingPolicy, setEditingPolicy] = useState<LaborCommissionPolicy | null>(null);
   const [savingPolicy, setSavingPolicy] = useState(false);
@@ -516,6 +519,7 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
         if (!scope) return;
         try {
           await removeLaborCommissionPolicy(scope, policy._id);
+          setDetailPolicy((current) => (current?._id === policy._id ? null : current));
           await load(false);
         } catch (cause) {
           showAppAlert({ title: 'Không xóa được chính sách', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
@@ -535,6 +539,11 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
         if (!scope) return;
         try {
           await setLaborCommissionPolicyStatus(scope, policy._id, action);
+          setDetailPolicy((current) =>
+            current?._id === policy._id
+              ? { ...current, status: action === 'retire' ? 'retired' : 'active' }
+              : current,
+          );
           await load(false);
         } catch (cause) {
           showAppAlert({ title: 'Không cập nhật được', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
@@ -552,6 +561,7 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
         if (!scope) return;
         try {
           await removeLaborPartner(scope, partner._id);
+          setDetail((current) => (current?._id === partner._id ? null : current));
           await load(false);
         } catch (cause) {
           showAppAlert({ title: 'Không xóa được', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
@@ -685,8 +695,8 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                         return (
                           <Pressable
                             key={partner._id}
-                            onPress={() => { if (canManage) openEdit(partner); }}
-                            style={({ pressed }) => [styles.cleanRow, pressed && canManage && styles.cleanRowPressed]}
+                            onPress={() => setDetail(partner)}
+                            style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}
                           >
                             <View style={styles.avatarCircle}>
                               <Text style={styles.avatarCircleText}>{getInitials(partner.name)}</Text>
@@ -708,16 +718,6 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                                 {partner.status === 'active' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                               </Text>
                             </View>
-                            {canManage ? (
-                              <View style={styles.rowActions}>
-                                <Pressable onPress={() => openEdit(partner)} style={styles.iconBtn} hitSlop={6}>
-                                  <Pencil size={15} color="#475569" />
-                                </Pressable>
-                                <Pressable onPress={() => confirmRemove(partner)} style={styles.iconBtn} hitSlop={6}>
-                                  <Trash2 size={15} color="#DC2626" />
-                                </Pressable>
-                              </View>
-                            ) : null}
                           </Pressable>
                         );
                       })}
@@ -742,8 +742,8 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                       return (
                         <Pressable
                           key={policy._id}
-                          onPress={() => { if (canManagePolicies) openPolicyEdit(policy); }}
-                          style={({ pressed }) => [styles.cleanRow, pressed && canManagePolicies && styles.cleanRowPressed]}
+                          onPress={() => setDetailPolicy(policy)}
+                          style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}
                         >
                           <View style={styles.cleanRowBody}>
                             <Text numberOfLines={1} style={styles.cleanTitleLine}>
@@ -753,25 +753,7 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                             <Text numberOfLines={1} style={styles.subMeta}>
                               Hiệu lực từ {policy.effectiveFrom.slice(0, 10)} · {policy.official.enabled ? 'Chính thức' : ''}{policy.official.enabled && policy.seasonal.enabled ? ' & ' : ''}{policy.seasonal.enabled ? 'Thời vụ' : ''}
                             </Text>
-                            <View style={styles.policyBottomRow}>
-                              <Text style={[styles.cleanStatusText, { color: stColor }]}>{stLabel}</Text>
-                              {canManagePolicies ? (
-                                <View style={styles.policyQuickActions}>
-                                  {policy.status === 'active' ? (
-                                    <Pressable onPress={() => changePolicyStatus(policy, 'retire')} hitSlop={6}>
-                                      <Text style={styles.policyActionMuted}>Ngừng</Text>
-                                    </Pressable>
-                                  ) : (
-                                    <Pressable onPress={() => changePolicyStatus(policy, 'activate')} hitSlop={6}>
-                                      <Text style={styles.policyActionPrimary}>{policy.status === 'retired' ? 'Dùng lại' : 'Kích hoạt'}</Text>
-                                    </Pressable>
-                                  )}
-                                  <Pressable onPress={() => confirmRemovePolicy(policy)} hitSlop={6}>
-                                    <Text style={styles.policyActionDanger}>Xóa</Text>
-                                  </Pressable>
-                                </View>
-                              ) : null}
-                            </View>
+                            <Text style={[styles.cleanStatusText, { color: stColor }]}>{stLabel}</Text>
                           </View>
                         </Pressable>
                       );
@@ -809,6 +791,81 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
           label="Tạo chính sách"
         />
       ) : null}
+
+      <FullScreenFormModal
+        visible={Boolean(detail)}
+        title={detail?.name || 'Hồ sơ đối tác'}
+        onClose={() => setDetail(null)}
+        menuItems={
+          detail && canManage
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa đối tác',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: () => {
+                    const target = detail;
+                    setDetail(null);
+                    openEdit(target);
+                  },
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa đối tác',
+                  icon: <HrTrashIcon size={20} />,
+                  destructive: true,
+                  onPress: () => confirmRemove(detail),
+                },
+              ]
+            : undefined
+        }
+      >
+        {detail ? (
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin đối tác" />
+            <InfoRow label="Mã đối tác" value={detail.code || '—'} />
+            <InfoRow label="Trạng thái" value={detail.status === 'active' ? 'Đang hoạt động' : 'Ngừng hoạt động'} />
+            <InfoRow label="Số điện thoại" value={detail.phone || '—'} />
+            {detail.email ? <InfoRow label="Email" value={detail.email} /> : null}
+            {detail.taxCode ? <InfoRow label="Mã số thuế" value={detail.taxCode} /> : null}
+            {detail.representative ? <InfoRow label="Người đại diện" value={detail.representative} /> : null}
+            {detail.address ? <InfoRow label="Địa chỉ" value={detail.address} /> : null}
+
+            <HrFormSectionTitle title="Chính sách mặc định" style={{ marginTop: 18 }} />
+            <InfoRow
+              label="Chính sách chính thức"
+              value={policyLabelById(detail.defaultOfficialPolicyId) || policyLabelById(detail.defaultPolicyId) || 'Chưa gắn'}
+            />
+            <InfoRow
+              label="Chính sách thời vụ"
+              value={policyLabelById(detail.defaultSeasonalPolicyId) || policyLabelById(detail.defaultPolicyId) || 'Chưa gắn'}
+            />
+
+            {detail.bankName || detail.bankAccountNo || detail.bankAccountName ? (
+              <>
+                <HrFormSectionTitle title="Tài khoản nhận chi trả" style={{ marginTop: 18 }} />
+                {detail.bankName ? <InfoRow label="Ngân hàng" value={detail.bankName} /> : null}
+                {detail.bankAccountNo ? <InfoRow label="Số tài khoản" value={detail.bankAccountNo} /> : null}
+                {detail.bankAccountName ? <InfoRow label="Tên chủ tài khoản" value={detail.bankAccountName} /> : null}
+              </>
+            ) : null}
+
+            <HrFormSectionTitle title="Nguồn giới thiệu" style={{ marginTop: 18 }} />
+            <InfoRow label="Đang hiệu lực" value={String(detail.referralSummary?.active || 0)} />
+            {typeof detail.referralSummary?.pending === 'number' ? (
+              <InfoRow label="Đang chờ" value={String(detail.referralSummary.pending)} />
+            ) : null}
+            <InfoRow label="Tổng nguồn" value={String(detail.referralSummary?.total || 0)} />
+
+            {detail.note ? (
+              <>
+                <HrFormSectionTitle title="Ghi chú" style={{ marginTop: 18 }} />
+                <Text style={styles.detailNote}>{detail.note}</Text>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+      </FullScreenFormModal>
 
       <FullScreenFormModal
         visible={formOpen}
@@ -932,6 +989,123 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
             last
           />
         </View>
+      </FullScreenFormModal>
+
+      <FullScreenFormModal
+        visible={Boolean(detailPolicy)}
+        title={detailPolicy?.name || 'Chi tiết chính sách'}
+        onClose={() => setDetailPolicy(null)}
+        menuItems={
+          detailPolicy && canManagePolicies
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa chính sách',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: () => {
+                    const target = detailPolicy;
+                    setDetailPolicy(null);
+                    openPolicyEdit(target);
+                  },
+                },
+                {
+                  key: 'toggle-status',
+                  label:
+                    detailPolicy.status === 'active'
+                      ? 'Ngừng áp dụng'
+                      : detailPolicy.status === 'retired'
+                        ? 'Dùng lại'
+                        : 'Kích hoạt',
+                  icon:
+                    detailPolicy.status === 'active' ? (
+                      <PauseCircle size={19} color="#64748B" />
+                    ) : (
+                      <PlayCircle size={19} color="#16885A" />
+                    ),
+                  onPress: () =>
+                    changePolicyStatus(
+                      detailPolicy,
+                      detailPolicy.status === 'active' ? 'retire' : 'activate',
+                    ),
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa chính sách',
+                  icon: <HrTrashIcon size={20} />,
+                  destructive: true,
+                  onPress: () => confirmRemovePolicy(detailPolicy),
+                },
+              ]
+            : undefined
+        }
+      >
+        {detailPolicy ? (
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin chung" />
+            <InfoRow label="Phiên bản" value={`v${detailPolicy.version}`} />
+            <InfoRow
+              label="Trạng thái"
+              value={
+                detailPolicy.status === 'active'
+                  ? 'Đang dùng'
+                  : detailPolicy.status === 'draft'
+                    ? 'Bản nháp'
+                    : 'Đã ngừng'
+              }
+            />
+            <InfoRow label="Hiệu lực từ" value={detailPolicy.effectiveFrom.slice(0, 10)} />
+            <InfoRow
+              label="Chu kỳ chốt"
+              value={
+                detailPolicy.settlementCycle?.type === 'cutoff_day'
+                  ? `Chốt ngày ${detailPolicy.settlementCycle.cutoffDay || 25}`
+                  : 'Theo tháng dương lịch'
+              }
+            />
+
+            {detailPolicy.official.enabled ? (
+              <>
+                <HrFormSectionTitle title="Hoa hồng chính thức" style={{ marginTop: 18 }} />
+                <InfoRow
+                  label="Số tháng tối đa"
+                  value={`${detailPolicy.official.maxMonths || detailPolicy.official.milestones?.length || 1} tháng`}
+                />
+                {(detailPolicy.official.milestones || []).map((m) => (
+                  <InfoRow
+                    key={m.month}
+                    label={`Mốc tháng ${m.month}`}
+                    value={`${formatVndInput(m.amount)} đ`}
+                  />
+                ))}
+              </>
+            ) : null}
+
+            {detailPolicy.seasonal.enabled ? (
+              <>
+                <HrFormSectionTitle title="Hoa hồng thời vụ" style={{ marginTop: 18 }} />
+                <InfoRow
+                  label="Kiểu tính bậc"
+                  value={detailPolicy.seasonal.tierMode === 'progressive' ? 'Lũy tiến' : 'Đồng giá theo bậc'}
+                />
+                <InfoRow
+                  label="Phạm vi gom giờ"
+                  value={
+                    detailPolicy.seasonal.aggregationScope === 'partner_project_period'
+                      ? 'Theo đối tác & dự án'
+                      : 'Theo đối tác trong kỳ'
+                  }
+                />
+                {(detailPolicy.seasonal.tiers || []).map((tier, idx) => (
+                  <InfoRow
+                    key={`${tier.minHours}-${idx}`}
+                    label={`${tier.minHours} - ${tier.maxHours ?? 'trở lên'} giờ`}
+                    value={`${formatVndInput(tier.hourlyRate)} đ/giờ`}
+                  />
+                ))}
+              </>
+            ) : null}
+          </View>
+        ) : null}
       </FullScreenFormModal>
 
       <FullScreenFormModal
@@ -1210,6 +1384,15 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
   );
 }
 
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.white },
   topZoneBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 96, overflow: 'hidden' },
@@ -1232,8 +1415,10 @@ const styles = StyleSheet.create({
   rowKindMuted: { color: '#64748B', fontSize: 13, fontWeight: '400' },
   subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
   cleanStatusText: { fontSize: 12, fontWeight: '400', marginTop: 1 },
-  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  iconBtn: { padding: 7 },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
+  infoLabel: { color: '#64748B', fontSize: 13.5, fontWeight: '400' },
+  infoValue: { flex: 1, textAlign: 'right', color: '#0F172A', fontSize: 13.5, fontWeight: '500' },
+  detailNote: { color: '#334155', fontSize: 13.5, lineHeight: 20, paddingVertical: 10 },
   policyBottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
   policyQuickActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   policyActionPrimary: { color: colors.primary, fontSize: 12.5, fontWeight: '400' },

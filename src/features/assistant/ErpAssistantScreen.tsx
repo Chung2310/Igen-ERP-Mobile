@@ -8,6 +8,7 @@ import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { ErpTurnForms } from './sections/ErpTurnForms';
 import { ConversationDetails } from './sections/ConversationDetails';
+import { ComposerAttachmentPreview } from './sections/ComposerAttachmentPreview';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -176,6 +177,46 @@ const CHAT_QUICK_ACTIONS: ChatQuickAction[] = [
     studioTool: 'speech',
   },
 ];
+
+function GradientBorderPill({
+  id,
+  onPress,
+  children,
+}: {
+  id: string;
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  const gradId = `quick-pill-grad-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={styles.quickActionPillOuter}
+    >
+      {({ pressed }) => (
+        <>
+          <View pointerEvents="none" style={styles.quickActionPillBorderBg}>
+            <Svg width="100%" height="100%" preserveAspectRatio="none">
+              <Defs>
+                <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <Stop offset="0%" stopColor="#38BDF8" />
+                  <Stop offset="35%" stopColor="#3B82F6" />
+                  <Stop offset="70%" stopColor="#A855F7" />
+                  <Stop offset="100%" stopColor="#EC4899" />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradId})`} />
+            </Svg>
+          </View>
+          <View style={[styles.quickActionPill, pressed && styles.quickActionPillPressed]}>
+            {children}
+          </View>
+        </>
+      )}
+    </Pressable>
+  );
+}
 
 const ACTION_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon; iconColor: string }> = [
   { text: 'Tạo phiếu nhập hàng', Icon: PackagePlus, iconColor: '#2463EB' },
@@ -1012,7 +1053,6 @@ export function ErpAssistantScreen({
       style={[
         styles.root,
         styles.rootChat,
-        Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
       ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? (chatOnly ? 0 : 84) : 0}
@@ -1194,24 +1234,20 @@ export function ErpAssistantScreen({
           {assistantSettings?.showSuggestions !== false ? (
             <View style={styles.quickActionPillList}>
               {activeTab === 'erp'
-                ? ACTION_SUGGESTIONS.map(({ text, Icon, iconColor }) => (
-                    <Pressable
+                ? ACTION_SUGGESTIONS.map(({ text, Icon, iconColor }, idx) => (
+                    <GradientBorderPill
                       key={text}
-                      accessibilityRole="button"
+                      id={`erp-${idx}`}
                       onPress={() => onSendText(text)}
-                      style={({ pressed }) => [
-                        styles.quickActionPill,
-                        pressed && styles.quickActionPillPressed,
-                      ]}
                     >
                       <Icon size={19} strokeWidth={1.8} color={iconColor} />
                       <Text style={styles.quickActionPillText}>{text}</Text>
-                    </Pressable>
+                    </GradientBorderPill>
                   ))
                 : CHAT_QUICK_ACTIONS.map(({ key, label, renderIcon, studioTool, prompt }) => (
-                    <Pressable
+                    <GradientBorderPill
                       key={key}
-                      accessibilityRole="button"
+                      id={key}
                       onPress={() => {
                         if (studioTool && !chatOnly) {
                           openStudioTool(studioTool);
@@ -1221,14 +1257,10 @@ export function ErpAssistantScreen({
                           onSendText(label);
                         }
                       }}
-                      style={({ pressed }) => [
-                        styles.quickActionPill,
-                        pressed && styles.quickActionPillPressed,
-                      ]}
                     >
                       {renderIcon()}
                       <Text style={styles.quickActionPillText}>{label}</Text>
-                    </Pressable>
+                    </GradientBorderPill>
                   ))}
             </View>
           ) : null}
@@ -1404,25 +1436,16 @@ export function ErpAssistantScreen({
       {/* Unified Floating Card Dock: Composer Pill + 4-Icon Bottom Nav */}
       <View style={[styles.floatingDockOuter, keyboardVisible && styles.floatingDockOuterKeyboard]}>
         {detail && <ConversationDetails key={conversationId} detail={detail} id={conversationId} branchId={branchId} close={() => setDetail(null)} />}
-        {attachments.length > 0 ? (
-          <ScrollView horizontal style={styles.attachmentsRow} contentContainerStyle={styles.attachmentsContent} keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
-            {attachments.map((asset, index) => (
-              <Pressable
-                accessibilityLabel={'Bỏ tệp ' + asset.name}
-                key={asset.uri + index}
-                onPress={() => setAttachments((prev) => prev.filter((_, i) => i !== index))}
-                style={styles.attachmentChip}
-              >
-                <Text numberOfLines={1} style={styles.attachmentChipText}>{asset.name} ×</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
         <View style={styles.floatingDockCard}>
           {/* Rounded Gray Composer Pill (2-row layout when Deep Research is active) */}
           {deepResearch && activeTab === 'chat' ? (
             <View style={styles.composerResearchBox}>
+              {attachments.length > 0 ? (
+                <ComposerAttachmentPreview
+                  items={attachments.map((asset) => ({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType }))}
+                  onRemove={(idx) => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                />
+              ) : null}
               <TextInput
                 maxLength={6000}
                 value={draft}
@@ -1543,6 +1566,15 @@ export function ErpAssistantScreen({
                 }
               />
             ) : null}
+            {attachments.length > 0 ? (
+              <View style={styles.composerAttachmentsInline}>
+                <ComposerAttachmentPreview
+                  items={attachments.map((asset) => ({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType }))}
+                  onRemove={(idx) => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                />
+              </View>
+            ) : null}
+            <View style={styles.composerPillRow}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tùy chọn & đính kèm"
@@ -1656,6 +1688,7 @@ export function ErpAssistantScreen({
                 <VoiceLiveWaveIcon size={20} color="#0F172A" />
               </Pressable>
             )}
+            </View>
           </View>
           )}
 
@@ -1760,21 +1793,6 @@ export function ErpAssistantScreen({
                     <View style={styles.plusToolCopy}>
                       <Text style={styles.plusToolTitle}>Tạo video</Text>
                       <Text style={styles.plusToolSub}>Hiện thực hóa ý tưởng</Text>
-                    </View>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Tạo slide thuyết trình"
-                    onPress={() => {
-                      setComposerMenuOpen(false);
-                      openStudioTool('slide');
-                    }}
-                    style={({ pressed }) => [styles.plusToolRow, pressed && styles.plusToolRowPressed]}
-                  >
-                    <FileText size={21} strokeWidth={1.75} color={colors.ink} />
-                    <View style={styles.plusToolCopy}>
-                      <Text style={styles.plusToolTitle}>Tạo slide</Text>
-                      <Text style={styles.plusToolSub}>Tạo trang trình bày nhanh</Text>
                     </View>
                   </Pressable>
                 </>
@@ -2896,20 +2914,30 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'flex-start',
   },
+  quickActionPillOuter: {
+    borderRadius: 99,
+    padding: 1.4,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  quickActionPillBorderBg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   quickActionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.white,
     borderRadius: 99,
-    borderWidth: 1,
-    borderColor: '#DCE5F5',
     paddingHorizontal: 18,
     paddingVertical: 13,
   },
   quickActionPillPressed: {
     backgroundColor: '#F4F8FF',
-    borderColor: '#BFDBFE',
   },
   quickActionPillText: {
     fontSize: 15,
@@ -2956,8 +2984,6 @@ const styles = StyleSheet.create({
     borderColor: '#E5ECF6',
   },
   composerPillInner: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
     backgroundColor: '#F3F5F9',
     borderRadius: 24,
     paddingLeft: 8,
@@ -2965,6 +2991,16 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     gap: 6,
     position: 'relative',
+  },
+  composerAttachmentsInline: {
+    paddingLeft: 4,
+    paddingRight: 4,
+    paddingTop: 4,
+  },
+  composerPillRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
   },
   composerPillVoiceGlow: {
     backgroundColor: '#FFFFFF',

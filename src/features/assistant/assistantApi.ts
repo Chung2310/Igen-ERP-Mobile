@@ -1,6 +1,5 @@
-import { File as ExpoFile } from 'expo-file-system';
-import { Platform } from 'react-native';
-import { apiRequest } from '@/core/network/apiClient';
+import * as LegacyFS from 'expo-file-system/legacy';
+import { ApiError, apiRequest } from '@/core/network/apiClient';
 import type {
   AgentChatMessage,
   AssistantChartHistoryItem,
@@ -533,29 +532,134 @@ export async function createStudioChart(input: {
   return res?.data ?? {};
 }
 
+async function appendPickedFile(
+  form: FormData,
+  fieldName: string,
+  asset: { uri: string; name: string; mimeType?: string | null; file?: Blob },
+  fallbackMime: string,
+): Promise<void> {
+  if (asset.file) {
+    form.append(fieldName, asset.file, asset.name);
+    return;
+  }
+  const mime = asset.mimeType || fallbackMime;
+  try {
+    const res = await fetch(asset.uri);
+    if (res.ok || res.status === 0) {
+      const blob = await res.blob();
+      if (blob && blob.size > 0) {
+        form.append(fieldName, blob, asset.name);
+        return;
+      }
+    }
+  } catch {
+    // Fallback to LegacyFS base64 read below.
+  }
+  const base64 = await LegacyFS.readAsStringAsync(asset.uri, {
+    encoding: LegacyFS.EncodingType.Base64,
+  });
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  form.append(fieldName, {
+    name: asset.name,
+    type: mime,
+    bytes: async () => bytes,
+  } as unknown as Blob);
+}
+
 export async function transcribeStudioAudio(asset: {
   uri: string;
   name: string;
   mimeType?: string | null;
   file?: Blob;
 }): Promise<AssistantStudioTranscript> {
-  const form = new FormData();
-  if (Platform.OS === 'web') {
-    const file = asset.file ?? await (await fetch(asset.uri)).blob();
-    form.append('audio', file, asset.name);
-  } else {
-    const file = new ExpoFile(asset.uri);
-    form.append('audio', {
-      name: asset.name,
-      type: asset.mimeType || file.type || 'audio/mpeg',
-      bytes: () => file.bytes(),
-    } as unknown as Blob);
+  type TranscriptJobResponse = AssistantStudioTranscript & {
+    status?: 'processing' | 'completed' | 'failed';
+    error?: string;
+  };
+
+  const existingIds = new Set<string>();
+  try {
+    const before = await apiRequest<{ data?: AssistantStudioTranscript[] }>(
+      '/chatbot/assistant/studio/transcriptions',
+    );
+    for (const item of before?.data ?? []) {
+      if (item.id) existingIds.add(item.id);
+    }
+  } catch {
+    // Non-fatal: continue with upload even if pre-check fails.
   }
-  const res = await apiRequest<{ data: AssistantStudioTranscript }>(
-    '/chatbot/assistant/studio/transcriptions',
-    { method: 'POST', body: form },
-  );
-  return res.data;
+
+  const startedAt = Date.now();
+  const form = new FormData();
+  await appendPickedFile(form, 'audio', asset, 'audio/mpeg');
+  try {
+    const res = await apiRequest<{ data: TranscriptJobResponse }>(
+      '/chatbot/assistant/studio/transcriptions',
+      { method: 'POST', body: form },
+    );
+    const initial = res.data;
+    if (initial.status !== 'processing' || !initial.id) {
+      if (initial.status === 'failed') {
+        throw new Error(initial.error || 'Hệ thống đang quá tải, vui lòng thử lại sau.');
+      }
+      return initial;
+    }
+
+    // Async STT job: poll status endpoint until Vbee/OpenRouter completes (never hits proxy 504).
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        const pollRes = await apiRequest<{ data?: TranscriptJobResponse }>(
+          `/chatbot/assistant/studio/transcriptions/${encodeURIComponent(initial.id)}`,
+        );
+        const item = pollRes?.data;
+        if (!item) continue;
+        if (item.status === 'completed' || (!item.status && item.text)) return item;
+        if (item.status === 'failed') {
+          throw new Error(item.error || 'Hệ thống đang quá tải, vui lòng thử lại sau.');
+        }
+      } catch (pollErr) {
+        if (pollErr instanceof Error && !(pollErr instanceof ApiError && (pollErr.status >= 500 || pollErr.status === 429))) {
+          // If it's a terminal failure thrown above, rethrow; otherwise keep polling transient errors.
+          if (!/network|timeout|timed out|quá tải/i.test(pollErr.message)) throw pollErr;
+        }
+      }
+    }
+    throw new Error('Hệ thống đang quá tải, vui lòng thử lại sau.');
+  } catch (err) {
+    const isProxyTimeout =
+      (err instanceof ApiError && (err.status === 504 || err.status === 502 || err.status === 524)) ||
+      (err instanceof Error && /504|timeout|timed out|network request failed/i.test(err.message));
+
+    if (!isProxyTimeout) throw err;
+
+    // Fallback recovery if backend is running an older synchronous version that hit proxy timeout.
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        const after = await apiRequest<{ data?: AssistantStudioTranscript[] }>(
+          '/chatbot/assistant/studio/transcriptions',
+        );
+        const list = after?.data ?? [];
+        const matched =
+          list.find((item) => item.id && !existingIds.has(item.id) && item.fileName === asset.name) ??
+          list.find((item) => {
+            if (!item.id || existingIds.has(item.id)) return false;
+            const created = item.createdAt ? new Date(item.createdAt).getTime() : 0;
+            return !created || created >= startedAt - 15_000;
+          });
+        if (matched) return matched;
+      } catch {
+        // Keep polling on transient error.
+      }
+    }
+
+    throw new Error('Hệ thống đang quá tải, vui lòng thử lại sau.');
+  }
 }
 
 export async function createStudioImages(input: {
@@ -586,10 +690,10 @@ export async function editStudioImage(input: {
 }
 
 export async function extractStudioSpeechDocument(
-  file: UploadFile,
+  file: { uri: string; name: string; mimeType?: string | null; file?: Blob },
 ): Promise<{ text: string; fileName: string }> {
   const form = new FormData();
-  await appendUploadFile(form, 'document', file, 'application/octet-stream');
+  await appendPickedFile(form, 'document', file, 'application/octet-stream');
   const res = await apiRequest<{ data?: { text?: string; fileName?: string } }>(
     '/chatbot/assistant/speech/document',
     { method: 'POST', body: form },

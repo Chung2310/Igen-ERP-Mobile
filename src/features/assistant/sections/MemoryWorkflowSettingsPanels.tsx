@@ -5,6 +5,8 @@ import { studioSamples, studioTools, type StudioAspectRatio, type StudioSample, 
 import { StudioAssetEditor } from './StudioAssetEditor';
 import { StudioVideoPanel } from './StudioVideoPanel';
 import { StudioSlidePanel } from './StudioSlidePanel';
+import { StudioTranscribePanel } from './StudioTranscribePanel';
+import { ComposerAttachmentPreview } from './ComposerAttachmentPreview';
 import {
   FlowDoubleChevronIcon,
   GoogleGLogo,
@@ -32,9 +34,11 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { File as ExpoFile, Paths } from 'expo-file-system';
+import * as LegacyFS from 'expo-file-system/legacy';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlignLeft, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronUp, ChevronsRight, Clock3, Download, FilePlus2, FileText, ImagePlus, Link2, Mic, Minus, Pause, Play, Plus, Presentation, RotateCcw, Search, Send, SlidersHorizontal, Sparkles, Square, TrendingUp, UploadCloud, Volume2, X } from 'lucide-react-native';
 import Svg, { Circle, Circle as SvgCircle, Defs, LinearGradient, Path, Path as SvgPath, Rect, Stop } from 'react-native-svg';
@@ -973,8 +977,88 @@ function saveSpeechHistory(items: GeneratedSpeechItem[]): void {
   }
 }
 
+const SPEECH_DOWNLOAD_DIR_KEY = 'studio.speech.downloadDirUri';
+
+async function readSpeechBase64(item: GeneratedSpeechItem): Promise<string> {
+  if (item.uri) {
+    try {
+      return await LegacyFS.readAsStringAsync(item.uri, {
+        encoding: LegacyFS.EncodingType.Base64,
+      });
+    } catch {
+      // Fallback to blob below.
+    }
+  }
+  if (item.blob) {
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không đọc được dữ liệu âm thanh.'));
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const comma = result.indexOf(',');
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.readAsDataURL(item.blob!);
+    });
+  }
+  throw new Error('Không tìm thấy dữ liệu tệp âm thanh để tải về.');
+}
+
+async function saveBase64ToAndroidDir(
+  dirUri: string,
+  fileName: string,
+  base64: string,
+): Promise<void> {
+  const safeName = fileName.replace(/\.mp3$/i, '');
+  const destUri = await LegacyFS.StorageAccessFramework.createFileAsync(
+    dirUri,
+    safeName,
+    'audio/mpeg',
+  );
+  await LegacyFS.writeAsStringAsync(destUri, base64, {
+    encoding: LegacyFS.EncodingType.Base64,
+  });
+}
+
 async function shareSpeechItem(item: GeneratedSpeechItem): Promise<void> {
-  if (Platform.OS !== 'web' && item.uri && (await Sharing.isAvailableAsync())) {
+  if (Platform.OS === 'web') {
+    if (item.blob) {
+      await saveAndShareExport(item.blob, item.fileName, 'audio/mpeg');
+      return;
+    }
+    if (item.uri) {
+      const res = await fetch(item.uri);
+      await saveAndShareExport(await res.blob(), item.fileName, 'audio/mpeg');
+      return;
+    }
+    throw new Error('Không tìm thấy tệp âm thanh để tải về.');
+  }
+
+  if (Platform.OS === 'android') {
+    const base64 = await readSpeechBase64(item);
+    const savedDirUri = await SecureStore.getItemAsync(SPEECH_DOWNLOAD_DIR_KEY).catch(() => null);
+    if (savedDirUri) {
+      try {
+        await saveBase64ToAndroidDir(savedDirUri, item.fileName, base64);
+        Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào máy.`);
+        return;
+      } catch {
+        // Folder permission expired or removed; request directory permission below.
+      }
+    }
+    const perm = await withAppLockSuspended(() =>
+      LegacyFS.StorageAccessFramework.requestDirectoryPermissionsAsync(),
+    );
+    if (!perm.granted || !perm.directoryUri) {
+      return;
+    }
+    await SecureStore.setItemAsync(SPEECH_DOWNLOAD_DIR_KEY, perm.directoryUri).catch(() => {});
+    await saveBase64ToAndroidDir(perm.directoryUri, item.fileName, base64);
+    Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào thư mục đã chọn.`);
+    return;
+  }
+
+  if (item.uri && (await Sharing.isAvailableAsync())) {
     await withAppLockSuspended(() =>
       Sharing.shareAsync(item.uri, { mimeType: 'audio/mpeg', dialogTitle: item.fileName }),
     );
@@ -984,7 +1068,7 @@ async function shareSpeechItem(item: GeneratedSpeechItem): Promise<void> {
     await saveAndShareExport(item.blob, item.fileName, 'audio/mpeg');
     return;
   }
-  throw new Error('Không tìm thấy tệp âm thanh để chia sẻ.');
+  throw new Error('Không tìm thấy tệp âm thanh để tải về.');
 }
 
 function formatAudioSeconds(sec?: number): string {
@@ -1395,7 +1479,9 @@ function StudioWorkspace({
       if (!isConversationalTool) {
         setPrompt('');
         setFile(null);
-        Alert.alert('Đã hoàn tất', 'Sản phẩm AI đã được tạo.');
+        if (tool !== 'transcribe') {
+          Alert.alert('Đã hoàn tất', 'Sản phẩm AI đã được tạo.');
+        }
       } else if (tool !== 'editImage') {
         setFile(null);
       }
@@ -1713,17 +1799,14 @@ function StudioWorkspace({
             </Pressable>
           </View>
 
-          {file ? (
-            <View style={styles.studioAttachedRow}>
-              <Text numberOfLines={1} style={styles.studioAttachedText}>Ảnh tham chiếu: {file.name}</Text>
-              <Pressable accessibilityLabel="Bỏ ảnh tham chiếu" onPress={() => setFile(null)} hitSlop={8}>
-                <X size={15} color="#64748B" />
-              </Pressable>
-            </View>
-          ) : null}
-
           {/* 2-Row Prompt Input Box (no magic wand) */}
           <View style={styles.studioImagePromptBox}>
+            {file ? (
+              <ComposerAttachmentPreview
+                items={[{ uri: file.uri, name: file.name, mimeType: file.mimeType, forceImage: true }]}
+                onRemove={() => setFile(null)}
+              />
+            ) : null}
             <TextInput
               value={prompt}
               onChangeText={setPrompt}
@@ -2075,6 +2158,12 @@ function StudioWorkspace({
           </ScrollView>
 
           <View style={styles.studioImagePromptBox}>
+            {file ? (
+              <ComposerAttachmentPreview
+                items={[{ uri: file.uri, name: file.name, mimeType: file.mimeType, forceImage: true }]}
+                onRemove={() => setFile(null)}
+              />
+            ) : null}
             <TextInput
               value={prompt}
               onChangeText={setPrompt}
@@ -2296,96 +2385,23 @@ function StudioWorkspace({
     );
   }
 
-  // --- Dedicated UI: Giọng nói » Văn bản (matching reference Image 1) ---
+  // --- Dedicated UI: Giọng nói » Văn bản (matching MISA reference in iGen blue, without Tóm tắt) ---
   if (tool === 'transcribe') {
     return (
-      <View style={styles.studioFullRoot}>
-        <View style={styles.studioTopBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại AI Studio"
-            disabled={creating}
-            onPress={onBack}
-            style={({ pressed }) => [styles.studioCircleBtn, pressed && styles.studioPressed]}
-          >
-            <ArrowLeft size={20} strokeWidth={1.9} color={colors.ink} />
-          </Pressable>
-          <View style={styles.studioFlowTitleRow}>
-            <Text style={styles.studioFlowTitle}>Giọng nói</Text>
-            <FlowDoubleChevronIcon size={18} color={colors.primary} />
-            <Text style={styles.studioFlowTitle}>Văn bản</Text>
-          </View>
-          <StudioUserAvatar initial={userInitial} />
-        </View>
-
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={styles.studioFlowBody}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.studioUploadCard}>
-            <View style={styles.studioUploadInfoRow}>
-              <UploadInboxIcon size={58} />
-              <View style={styles.studioUploadSpecs}>
-                <Text style={styles.studioUploadSpecLine}>
-                  Định dạng: <Text style={styles.studioUploadSpecBold}>mp3, m4a, wav, ogg, flac</Text>
-                </Text>
-                <Text style={styles.studioUploadSpecLine}>
-                  Dung lượng tối đa: <Text style={styles.studioUploadSpecBold}>20MB</Text>
-                </Text>
-              </View>
-            </View>
-
-            {file ? (
-              <View style={styles.studioPickedFileChip}>
-                <Mic size={16} color={colors.primary} />
-                <Text numberOfLines={1} style={styles.studioPickedFileName}>{file.name}</Text>
-                <Pressable accessibilityLabel="Bỏ tệp âm thanh" onPress={() => setFile(null)} hitSlop={8}>
-                  <X size={16} color="#64748B" />
-                </Pressable>
-              </View>
-            ) : null}
-
-            <Pressable
-              accessibilityRole="button"
-              disabled={creating}
-              onPress={() => {
-                if (file) void onCreate();
-                else void onPickFile();
-              }}
-              style={({ pressed }) => [
-                styles.studioBigCtaBtn,
-                creating && styles.disabled,
-                pressed && styles.studioPressed,
-              ]}
-            >
-              {creating ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <Text style={styles.studioBigCtaText}>
-                  {file ? 'Chuyển đổi ngay' : 'Chọn tệp'}
-                </Text>
-              )}
-            </Pressable>
-
-            {file && !creating ? (
-              <Pressable onPress={() => void onPickFile()} style={styles.studioSecondaryLinkBtn}>
-                <Text style={styles.studioSecondaryLinkText}>Chọn tệp âm thanh khác</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          {latestResult ? <Text style={styles.successText}>{latestResult}</Text> : null}
-
-          {latestTranscript ? (
-            <View style={styles.studioTranscriptBox}>
-              <Text style={styles.studioTranscriptHeading}>{latestTranscript.fileName}</Text>
-              <Text selectable style={styles.studioTranscriptBody}>{latestTranscript.text}</Text>
-            </View>
-          ) : null}
-        </ScrollView>
-      </View>
+      <StudioTranscribePanel
+        file={file}
+        creating={creating}
+        latestTranscript={latestTranscript}
+        userInitial={userInitial}
+        onBack={onBack}
+        onPickFile={() => void onPickFile()}
+        onClearFile={() => setFile(null)}
+        onConvert={() => void onCreate()}
+        onClearTranscript={() => {
+          setLatestTranscript(null);
+          setLatestResult('');
+        }}
+      />
     );
   }
 
@@ -3132,20 +3148,19 @@ function StudioWorkspace({
             </View>
           ) : null}
 
-          {file ? (
-            <View style={styles.studioAttachedRow}>
-              <Text numberOfLines={1} style={styles.studioAttachedText}>
-                {tool === 'chart' ? 'Tệp dữ liệu: ' : tool === 'infographic' ? 'Ảnh tham chiếu: ' : 'Tài liệu: '}
-                {file.name}
-              </Text>
-              <Pressable accessibilityLabel="Bỏ tệp" onPress={() => setFile(null)} hitSlop={8}>
-                <X size={15} color="#64748B" />
-              </Pressable>
-            </View>
-          ) : null}
-
           {/* 2-Row Prompt Input Box (no magic wand) */}
           <View style={styles.studioImagePromptBox}>
+            {file ? (
+              <ComposerAttachmentPreview
+                items={[{
+                  uri: file.uri,
+                  name: file.name,
+                  mimeType: file.mimeType,
+                  forceImage: tool === 'infographic',
+                }]}
+                onRemove={() => setFile(null)}
+              />
+            ) : null}
             <TextInput
               value={prompt}
               onChangeText={setPrompt}
@@ -3691,7 +3706,7 @@ function StudioWorkspace({
         title: item.fileName + ' ' + item.previewText,
         content: <SpeechAudioItem item={item} flat onShare={(target) => {
           void shareSpeechItem(target).catch((err) => {
-            Alert.alert('Kh?ng chia s? ???c t?p', err instanceof Error ? err.message : 'Vui l?ng th? l?i.');
+            Alert.alert('Không tải được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
           });
         }} />,
       }))}

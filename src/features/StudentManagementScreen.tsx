@@ -2389,7 +2389,7 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         isFirst={idx === 0}
         avatarInitials={getInitials(item.studentName)}
         title={item.studentName}
-        subtitle={`${item.batchCode} · CC ${item.attendance.rate ?? '—'}% · BT ${item.assignments.rate ?? '—'}%`}
+        subtitle={`${item.batchCode} · Chuyên cần ${item.attendance.rate ?? '—'}% · Bài tập ${item.assignments.rate ?? '—'}%`}
         badge={item.warningLevel === 'risk' ? 'Cần can thiệp' : item.warningLevel === 'watch' ? 'Cần theo dõi' : item.warningLevel === 'good' ? 'Ổn định' : 'Chưa đánh giá'}
         details={[]}
         onPress={canManage ? () => actions.setQualityDetail(item) : undefined}
@@ -2428,18 +2428,6 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         />
       )))}
       {empty(lists.students, 'Chưa có học viên phù hợp với bộ lọc học phí.')}
-      <HrFormSectionTitle title="Giao dịch gần đây" style={{ marginTop: 14 }} />
-      {renderGrouped(feePayments.map((item, idx) => (
-        <EntityCard
-          key={item.id || item._id || idx}
-          isFirst={idx === 0}
-          title={item.studentName || lists.students.find((student) => student.id === item.studentId)?.fullName || 'Học viên'}
-          subtitle={`${money(item.amount)} · ${item.date || item.paidOn || '—'} · ${item.method || '—'}`}
-          details={[]}
-          onPress={() => actions.openEntityDetail({ kind: 'payment', item })}
-        />
-      )))}
-      {empty(lists.payments, 'Chưa có giao dịch học phí.')}
     </View>;
   }
   if (area === 'notifications') {

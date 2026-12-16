@@ -1198,7 +1198,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                         <Text style={[styles.statusInlineText, { color: stColor }]}>{contractStatusLabel(contract.status)}</Text>
                         {contract.alertLevel === 'expiring' ? (
                           <Text style={[styles.statusInlineText, { color: '#D97706' }]}> · Sắp hết hạn</Text>
-                        ) : contract.alertLevel === 'expired' ? (
+                        ) : contract.alertLevel === 'expired' && contract.status !== 'expired' ? (
                           <Text style={[styles.statusInlineText, { color: '#DC2626' }]}> · Đã hết hạn</Text>
                         ) : null}
                       </View>
