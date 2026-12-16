@@ -9,17 +9,10 @@ import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { strToU8, zipSync } from 'fflate';
-import { ArrowDownWideNarrow, BadgeCheck, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, CircleAlert, CircleDollarSign, Download, FileSpreadsheet, FileText, Files, Package, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react-native';
+import { ArrowDownWideNarrow, BadgeCheck, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, CircleAlert, CircleDollarSign, Download, FileSpreadsheet, FileText, Files, Package, Plus, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
-import { StatusBadge, toneFromColor } from '@/components/StatusBadge';
 import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmModal';
-import {
-  HrFormDateRow,
-  HrFormInputRow,
-  HrFormSectionTitle,
-  HrFormSelectRow,
-} from '@/features/hr/components/HrFormFields';
 import {
   CATALOG_PAGE_SIZE,
   applyCatalogBulk,
@@ -293,7 +286,7 @@ export function BudgetPlannerPanel({ scope, canManage, canManageCatalog, canUseA
                   <Text numberOfLines={1} style={styles.cleanSubMeta}>
                     <Text style={styles.cleanRowMoney}>{money(plan.input.budget, plan.result.currency)}</Text> · {date(plan.createdAt)}
                   </Text>
-                  <StatusBadge label={stText} tone={toneFromColor(stColor)} style={{ marginTop: 4 }} />
+                  <Text style={[styles.cleanStatusText, { color: stColor }]}>{stText}</Text>
                 </View>
               </Pressable>
             );
@@ -319,8 +312,6 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
   const [search, setSearch] = useState('');
   const [movingId, setMovingId] = useState('');
   const [downloadingId, setDownloadingId] = useState('');
-  const [selectedTemplate, setSelectedTemplate] = useState<QuotationTemplate | null>(null);
-  const [moveModalOpen, setMoveModalOpen] = useState(false);
 
   async function refresh(pull = false) {
     if (pull) setRefreshing(true);
@@ -367,8 +358,6 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
       onConfirm: async () => {
         try {
           await deleteQuotationTemplate(scope, item.id);
-          setSelectedTemplate((current) => (current?.id === item.id ? null : current));
-          setMoveModalOpen(false);
           await refresh();
         } catch (cause) {
           setError(messageOf(cause));
@@ -379,12 +368,7 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
 
   async function move(item: QuotationTemplate, next: TemplateCategory) {
     setMovingId(item.id); setError('');
-    try {
-      await moveQuotationTemplate(scope, item.id, next);
-      setMoveModalOpen(false);
-      setSelectedTemplate((current) => (current?.id === item.id ? null : current));
-      await refresh();
-    }
+    try { await moveQuotationTemplate(scope, item.id, next); await refresh(); }
     catch (cause) { setError(messageOf(cause)); }
     finally { setMovingId(''); }
   }
@@ -410,20 +394,22 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
     {loading ? <CenteredPageLoader /> : visible.length > 0 ? (
       <View style={styles.listFlat}>
         {visible.map((item) => (
-          <Pressable
-            key={item.id}
-            onPress={() => { setMoveModalOpen(false); setSelectedTemplate(item); }}
-            style={({ pressed }) => [styles.cleanRow, pressed && { opacity: 0.7 }]}
-          >
+          <View key={item.id} style={styles.cleanRow}>
             <View style={styles.cleanRowBody}>
               <Text numberOfLines={1} style={styles.cleanRowTitle}>{item.name || item.originalFilename}</Text>
               <Text style={styles.cleanSubMeta}>{item.extension.toUpperCase()} · {Math.ceil((item.bytes ?? 0) / 1024)} KB · {date(item.createdAt)}</Text>
               {item.originalFilename !== item.name ? <Text numberOfLines={1} style={styles.cleanSubMeta}>{item.originalFilename}</Text> : null}
             </View>
-          </Pressable>
+            <View style={styles.rowActionsInline}>
+              <Pressable disabled={downloadingId === item.id} onPress={() => { void downloadTemplate(item); }} style={styles.iconButton}>{downloadingId === item.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Download size={16} color={colors.primary} />}</Pressable>
+              {canManage ? <Pressable onPress={() => setMovingId(movingId === item.id ? '' : item.id)} style={styles.iconButton}><Files size={16} color="#64748B" /></Pressable> : null}
+              {canManage ? <Pressable onPress={() => remove(item)} style={styles.iconButton}><Trash2 size={16} color="#DC2626" /></Pressable> : null}
+            </View>
+          </View>
         ))}
       </View>
     ) : <EmptyState text="Chưa có mẫu trong nhóm này." />}
+    {movingId && templates.some((item) => item.id === movingId) && <Card style={styles.moveCard}><Text style={styles.rowTitle}>Chuyển mẫu sang nhóm</Text><View style={styles.chipWrap}>{templateCategories.filter((item) => item.value !== category).map((item) => <Pressable key={item.value} onPress={() => { const template = templates.find((entry) => entry.id === movingId); if (template) void move(template, item.value); }} style={styles.chip}><Text style={styles.chipText}>{item.label}</Text></Pressable>)}</View></Card>}
   </ScrollView>
   {canManage ? <HrFab onPress={() => { void upload(); }} label={busy ? 'Đang tải...' : 'Tải mẫu'} /> : null}
   <FullScreenFormModal
@@ -570,7 +556,6 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [editor, setEditor] = useState<CatalogItem | 'new' | null>(null);
-  const [detailItem, setDetailItem] = useState<CatalogItem | null>(null);
   const [duplicateSource, setDuplicateSource] = useState<CatalogItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -610,10 +595,6 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
   }
 
   const currentDate = today();
-  const activeDetailItem = useMemo(
-    () => (detailItem ? items.find((entry) => entry._id === detailItem._id) ?? detailItem : null),
-    [detailItem, items],
-  );
   const filtered = useMemo(() => {
     let result = items.filter((item) => status === 'deleted' ? Boolean(item.deletedAt) : !item.deletedAt);
     if (status !== 'all') result = result.filter((item) => catalogStatusKey(item, currentDate) === status);
@@ -685,7 +666,6 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
       onConfirm: async () => {
         try {
           await changeCatalogItemState(scope, item, 'delete');
-          setDetailItem((current) => (current?._id === item._id ? null : current));
           await refresh();
         } catch (cause) {
           setError(messageOf(cause));
@@ -700,11 +680,7 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
   }
 
   async function restore(item: CatalogItem) {
-    try {
-      await changeCatalogItemState(scope, item, 'restore');
-      setDetailItem((current) => (current?._id === item._id ? null : current));
-      await refresh();
-    }
+    try { await changeCatalogItemState(scope, item, 'restore'); await refresh(); }
     catch (cause) { setError(messageOf(cause)); }
   }
 
@@ -851,12 +827,18 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
         {filtered.map((item) => (
           <View key={item._id} style={styles.cleanRow}>
             {canManage && <Pressable onPress={() => { if (selectedIds.includes(item._id)) setSelectedIds((ids) => ids.filter((id) => id !== item._id)); else if (selectedIds.length >= 200) showAppAlert({ title: 'Giới hạn chọn sản phẩm', message: 'Có thể chọn tối đa 200 sản phẩm cho mỗi thao tác.', tone: 'info' }); else setSelectedIds((ids) => [...ids, item._id]); }} style={[styles.checkbox, selectedIds.includes(item._id) && styles.checkboxActive, { marginTop: 2 }]}>{selectedIds.includes(item._id) && <Check size={12} color={colors.white} />}</Pressable>}
-            <Pressable onPress={() => setDetailItem(item)} style={styles.cleanRowBody}>
+            <Pressable onPress={() => { if (canManage && status !== 'deleted') { setDuplicateSource(null); setEditor(item); } }} style={styles.cleanRowBody}>
               <Text style={styles.cleanRowTitle}>{item.name}</Text>
               <Text style={styles.cleanSubMeta}>{item.sku} · {item.unit} · <Text style={styles.cleanRowMoney}>{money(item.price, item.currency)}</Text></Text>
               <Text style={styles.cleanSubMeta}>{catalogStatusLabel(item, currentDate)} · Hiệu lực {item.effectiveFrom || 'ngay'} đến {item.effectiveTo || 'không thời hạn'}</Text>
               {Boolean(Object.keys(item.attributes ?? {}).length) && <Text numberOfLines={2} style={styles.cleanSubMeta}>{Object.entries(item.attributes ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</Text>}
             </Pressable>
+            <View style={styles.rowActionsInline}>
+              {canManage && status === 'deleted' && <Pressable onPress={() => { void restore(item); }} style={styles.iconButton}><RefreshCw size={15} color={colors.primary} /></Pressable>}
+              {canManage && status !== 'deleted' && <Pressable onPress={() => { void toggleActive(item); }} style={styles.iconButton}><BadgeCheck size={15} color={item.active ? '#16885A' : '#94A3B8'} /></Pressable>}
+              {canManage && status !== 'deleted' && <Pressable onPress={() => { setDuplicateSource(item); setEditor('new'); }} style={styles.iconButton}><Files size={15} color={colors.primary} /></Pressable>}
+              {canManage && status !== 'deleted' && <Pressable onPress={() => remove(item)} style={styles.iconButton}><Trash2 size={15} color="#DC2626" /></Pressable>}
+            </View>
           </View>
         ))}
       </View>
@@ -992,86 +974,6 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
   </Modal>
   {pendingImport && <PriceListImportSheet pending={pendingImport} busy={importBusy} error={error} onClose={() => { if (!importBusy) setPendingImport(null); }} onUpdate={updateImportSheet} onConfirm={() => { void confirmPriceListImport(); }} />}
   <BulkPriceAdjustmentSheet visible={bulkPriceOpen} busy={bulkBusy} onClose={() => setBulkPriceOpen(false)} onApply={(adjustment) => { setBulkPriceOpen(false); void runBulkAction('price', adjustment); }} />
-  <FullScreenFormModal
-    visible={Boolean(activeDetailItem) && editor === null}
-    title={activeDetailItem?.name || 'Chi tiết sản phẩm'}
-    onClose={() => setDetailItem(null)}
-    menuItems={
-      activeDetailItem && canManage
-        ? activeDetailItem.deletedAt
-          ? [
-              {
-                key: 'restore',
-                label: 'Khôi phục sản phẩm',
-                icon: <RefreshCw size={18} color={colors.primary} />,
-                onPress: () => { void restore(activeDetailItem); },
-              },
-            ]
-          : [
-              {
-                key: 'edit',
-                label: 'Chỉnh sửa',
-                icon: <Pencil size={18} color={colors.ink} />,
-                onPress: () => { setDuplicateSource(null); setEditor(activeDetailItem); },
-              },
-              {
-                key: 'toggle',
-                label: activeDetailItem.active ? 'Ngừng áp dụng' : 'Kích hoạt',
-                icon: <BadgeCheck size={18} color={activeDetailItem.active ? '#64748B' : '#16885A'} />,
-                onPress: () => { void toggleActive(activeDetailItem); },
-              },
-              {
-                key: 'duplicate',
-                label: 'Nhân bản',
-                icon: <Files size={18} color={colors.primary} />,
-                onPress: () => { setDetailItem(null); setDuplicateSource(activeDetailItem); setEditor('new'); },
-              },
-              {
-                key: 'delete',
-                label: 'Xóa sản phẩm',
-                icon: <Trash2 size={18} color="#DC2626" />,
-                destructive: true,
-                onPress: () => remove(activeDetailItem),
-              },
-            ]
-        : undefined
-    }
-  >
-    {activeDetailItem ? (
-      <View style={styles.formContent}>
-        <View style={styles.budgetTotals}>
-          <View>
-            <Text style={styles.metaLabel}>Đơn giá</Text>
-            <Text style={styles.metric}>{money(activeDetailItem.price, activeDetailItem.currency)}</Text>
-          </View>
-          <View>
-            <Text style={styles.metaLabel}>Đơn vị</Text>
-            <Text style={styles.metric}>{activeDetailItem.unit}</Text>
-          </View>
-          <StatusPill
-            label={catalogStatusLabel(activeDetailItem, currentDate)}
-            complete={catalogStatusKey(activeDetailItem, currentDate) === 'active'}
-          />
-        </View>
-        <Text style={styles.sectionTitle}>Thông tin sản phẩm</Text>
-        <InfoRow label="Mã SKU" value={activeDetailItem.sku} />
-        <InfoRow label="Tên sản phẩm" value={activeDetailItem.name} />
-        <InfoRow label="Mô tả" value={activeDetailItem.description ?? ''} />
-        <InfoRow label="Đơn vị" value={activeDetailItem.unit} />
-        <InfoRow label="Đơn giá" value={`${money(activeDetailItem.price, activeDetailItem.currency)} (${activeDetailItem.currency})`} />
-        <InfoRow label="Hiệu lực từ" value={activeDetailItem.effectiveFrom ? date(activeDetailItem.effectiveFrom) : 'Ngay lập tức'} />
-        <InfoRow label="Hiệu lực đến" value={activeDetailItem.effectiveTo ? date(activeDetailItem.effectiveTo) : 'Không thời hạn'} />
-        {Object.keys(activeDetailItem.attributes ?? {}).length > 0 ? (
-          <View style={styles.subSection}>
-            <Text style={styles.sectionTitle}>Thuộc tính mở rộng</Text>
-            {Object.entries(activeDetailItem.attributes ?? {}).map(([key, value]) => (
-              <InfoRow key={key} label={key} value={value} />
-            ))}
-          </View>
-        ) : null}
-      </View>
-    ) : null}
-  </FullScreenFormModal>
   <CatalogEditor visible={editor !== null} item={editor !== 'new' ? editor : null} duplicate={duplicateSource} onClose={() => { setEditor(null); setDuplicateSource(null); }} onSave={saveDraft} />
   </View>;
 }
@@ -1140,89 +1042,16 @@ function CatalogEditor({ visible, item, duplicate, onClose, onSave }: { visible:
   }, [item, duplicate, visible]);
   function update<K extends keyof CatalogDraft>(key: K, value: CatalogDraft[K]) { setDraft((current) => ({ ...current, [key]: value })); }
   async function submit() { setSaving(true); try { await onSave(draft); } finally { setSaving(false); } }
-  return (
-    <FullScreenFormModal
-      visible={visible}
-      title={duplicate ? 'Nhân bản sản phẩm' : item ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
-      cancelLabel="Hủy"
-      onSave={() => { void submit(); }}
-      saveLabel="Lưu"
-      saving={saving}
-      onClose={() => { if (!saving) onClose(); }}
-    >
-      <View style={{ paddingBottom: 16 }}>
-        <HrFormSectionTitle title="Thông tin sản phẩm" />
-        <HrFormInputRow
-          label="Mã SKU *"
-          value={draft.sku}
-          onChangeText={(value) => update('sku', value)}
-          placeholder="Nhập mã SKU"
-          autoCapitalize="characters"
-        />
-        <HrFormInputRow
-          label="Tên sản phẩm *"
-          value={draft.name}
-          onChangeText={(value) => update('name', value)}
-          placeholder="Nhập tên sản phẩm"
-        />
-        <HrFormInputRow
-          label="Mô tả"
-          value={draft.description}
-          onChangeText={(value) => update('description', value)}
-          placeholder="Nhập mô tả sản phẩm"
-          multiline
-          last
-        />
-
-        <HrFormSectionTitle title="Đơn giá & hiệu lực" style={{ marginTop: 18 }} />
-        <HrFormInputRow
-          label="Đơn vị *"
-          value={draft.unit}
-          onChangeText={(value) => update('unit', value)}
-          placeholder="Ví dụ: cái, m, bộ"
-        />
-        <HrFormInputRow
-          label="Đơn giá (VND) *"
-          value={draft.price}
-          onChangeText={(value) => update('price', formatVndInput(value))}
-          placeholder="0"
-          keyboardType="number-pad"
-        />
-        <HrFormInputRow
-          label="Tiền tệ"
-          value={draft.currency}
-          onChangeText={(value) => update('currency', value)}
-          placeholder="VND"
-          autoCapitalize="characters"
-        />
-        <HrFormDateRow
-          label="Hiệu lực từ"
-          mode="date"
-          value={draft.effectiveFrom}
-          onChange={(value) => update('effectiveFrom', value)}
-          allowClear
-        />
-        <HrFormDateRow
-          label="Hiệu lực đến"
-          mode="date"
-          value={draft.effectiveTo}
-          onChange={(value) => update('effectiveTo', value)}
-          allowClear
-          last
-        />
-
-        <HrFormSectionTitle title="Thuộc tính mở rộng" style={{ marginTop: 18 }} />
-        <HrFormInputRow
-          label="Thuộc tính (mỗi dòng: tên=giá trị)"
-          value={draft.attributes}
-          onChangeText={(value) => update('attributes', value)}
-          placeholder="Ví dụ: bảo hành=12 tháng"
-          multiline
-          last
-        />
-      </View>
-    </FullScreenFormModal>
-  );
+  return <FullScreenFormModal visible={visible} title={duplicate ? 'Nhân bản sản phẩm' : item ? 'Sửa sản phẩm' : 'Thêm sản phẩm'} onClose={onClose}><View style={styles.formContent}>
+    <Field label="Mã SKU *" value={draft.sku} onChangeText={(value) => update('sku', value)} />
+    <Field label="Tên sản phẩm *" value={draft.name} onChangeText={(value) => update('name', value)} />
+    <Field label="Mô tả" value={draft.description} onChangeText={(value) => update('description', value)} multiline />
+    <View style={styles.twoColumns}><Field label="Đơn vị *" value={draft.unit} onChangeText={(value) => update('unit', value)} /><Field label="Đơn giá (VND) *" value={draft.price} onChangeText={(value) => update('price', formatVndInput(value))} keyboardType="number-pad" /></View>
+    <View style={styles.twoColumns}><Field label="Tiền tệ" value={draft.currency} onChangeText={(value) => update('currency', value)} /><DateTimeField label="Hiệu lực từ" mode="date" value={draft.effectiveFrom} onChange={(value) => update('effectiveFrom', value)} allowClear /></View>
+    <DateTimeField label="Hiệu lực đến" mode="date" value={draft.effectiveTo} onChange={(value) => update('effectiveTo', value)} allowClear />
+    <Field label="Thuộc tính (mỗi dòng: tên=giá trị)" value={draft.attributes} onChangeText={(value) => update('attributes', value)} multiline />
+    <View style={styles.modalActions}><Pressable onPress={onClose} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={saving} onPress={() => { void submit(); }} style={[styles.primaryButton, saving && styles.disabled]}>{saving ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={15} color={colors.white} />}<Text style={styles.primaryText}>{saving ? 'Đang lưu...' : 'Lưu sản phẩm'}</Text></Pressable></View>
+  </View></FullScreenFormModal>;
 }
 
 export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuoteHandled, canReadContracts, canReadAcceptances, canReadTemplates, canManage, canManageAcceptance, canUseAi }: { scope: QuotationScope; view: 'contracts' | 'acceptances'; initialQuote?: Quote | null; onInitialQuoteHandled?: () => void; canReadContracts: boolean; canReadAcceptances: boolean; canReadTemplates: boolean; canManage: boolean; canManageAcceptance: boolean; canUseAi: boolean }) {
@@ -1448,11 +1277,9 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
                   <Text numberOfLines={1} style={styles.cleanSubMeta}>
                     {date(record.acceptedDate)}{record.location ? ` · ${record.location}` : ''} · <Text style={styles.cleanRowMoney}>{money(record.settlementAmount)}</Text>
                   </Text>
-                  <StatusBadge
-                    label={record.status === 'completed' ? 'Hoàn tất' : 'Bản nháp'}
-                    tone={record.status === 'completed' ? 'success' : 'neutral'}
-                    style={{ marginTop: 4 }}
-                  />
+                  <Text style={[styles.cleanStatusText, { color: record.status === 'completed' ? '#16885A' : '#64748B' }]}>
+                    {record.status === 'completed' ? 'Hoàn tất' : 'Bản nháp'}
+                  </Text>
                 </View>
               </Pressable>
             ))}
@@ -1603,86 +1430,15 @@ function ContractCreateSheet({ visible, quotes, preselectedQuoteId, templates, c
   }, [visible, quotes, templates, company, preselectedQuoteId]);
   const quote = quotes.find((item) => item._id === quoteId);
   function set(key: string, value: string) { setForm((current) => ({ ...current, [key]: value })); }
-  const quoteOptions = quotes.map((item) => ({
-    value: item._id,
-    label: `${item.quoteNumber} · ${item.customerName}`,
-    subtitle: money(item.total, item.currency),
-  }));
-  const templateOptions = (templates ?? []).map((item) => ({
-    value: item.id,
-    label: item.name || item.originalFilename,
-    subtitle: (item.extension ?? '').toUpperCase() || undefined,
-  }));
+  const fields: Array<[string, string, boolean?]> = [['customerName', 'Tên khách hàng *', true], ['customerAddress', 'Địa chỉ khách hàng *', true], ['customerRepresentative', 'Người đại diện khách hàng *', true], ['customerTaxId', 'Mã số thuế khách hàng'], ['customerPhone', 'Điện thoại khách hàng'], ['customerEmail', 'Email khách hàng'], ['projectName', 'Tên công trình / dự án *', true], ['projectAddress', 'Địa điểm thực hiện *', true], ['signedDate', 'Ngày ký dự kiến *'], ['signingPlace', 'Địa điểm ký *', true], ['scope', 'Phạm vi công việc *', true], ['deliverables', 'Hồ sơ / sản phẩm bàn giao *', true], ['paymentTerms', 'Điều khoản thanh toán *', true], ['deliveryTerms', 'Tiến độ / điều khoản giao hàng *', true], ['depositAmount', 'Tiền đặt cọc'], ['bankDetails', 'Thông tin tài khoản'], ['otherTerms', 'Điều khoản bổ sung']];
   if (!visible) return null;
-  return (
-    <FullScreenFormModal
-      visible={visible}
-      title="Tạo hợp đồng từ dự toán"
-      cancelLabel="Hủy"
-      onSave={() => { if (quote && !busy) void onSave(form, quote, templateId); }}
-      saveLabel="Tạo"
-      saving={busy}
-      onClose={() => { if (!busy) onClose(); }}
-    >
-      <View style={{ paddingBottom: 16 }}>
-        {!!error && <View style={{ marginBottom: 12 }}><ErrorCard error={error} /></View>}
-
-        <HrFormSectionTitle title="Dự toán & mẫu hợp đồng" />
-        <HrFormSelectRow
-          label="Dự toán đã duyệt *"
-          sheetTitle="Chọn dự toán đã duyệt"
-          value={quoteId}
-          options={quoteOptions}
-          onSelect={(value) => {
-            const picked = quotes.find((item) => item._id === value);
-            setQuoteId(value);
-            if (picked) {
-              setForm((current) => ({
-                ...current,
-                customerName: picked.customerName,
-                customerEmail: picked.customerEmail,
-                customerPhone: picked.customerPhone ?? '',
-              }));
-            }
-          }}
-          last={templateOptions.length === 0}
-        />
-        {templateOptions.length > 0 ? (
-          <HrFormSelectRow
-            label="Mẫu hợp đồng"
-            sheetTitle="Chọn mẫu hợp đồng"
-            value={templateId}
-            options={templateOptions}
-            onSelect={setTemplateId}
-            last
-          />
-        ) : null}
-
-        <HrFormSectionTitle title="Thông tin khách hàng" style={{ marginTop: 18 }} />
-        <HrFormInputRow label="Tên khách hàng *" value={form.customerName ?? ''} onChangeText={(value) => set('customerName', value)} placeholder="Nhập tên khách hàng" />
-        <HrFormInputRow label="Địa chỉ khách hàng *" value={form.customerAddress ?? ''} onChangeText={(value) => set('customerAddress', value)} placeholder="Nhập địa chỉ khách hàng" />
-        <HrFormInputRow label="Người đại diện khách hàng *" value={form.customerRepresentative ?? ''} onChangeText={(value) => set('customerRepresentative', value)} placeholder="Nhập tên người đại diện" />
-        <HrFormInputRow label="Mã số thuế khách hàng" value={form.customerTaxId ?? ''} onChangeText={(value) => set('customerTaxId', value)} placeholder="Nhập mã số thuế" />
-        <HrFormInputRow label="Điện thoại khách hàng" value={form.customerPhone ?? ''} onChangeText={(value) => set('customerPhone', value)} placeholder="Nhập số điện thoại" keyboardType="phone-pad" />
-        <HrFormInputRow label="Email khách hàng" value={form.customerEmail ?? ''} onChangeText={(value) => set('customerEmail', value)} placeholder="Nhập email" keyboardType="email-address" autoCapitalize="none" last />
-
-        <HrFormSectionTitle title="Công trình & ký kết" style={{ marginTop: 18 }} />
-        <HrFormInputRow label="Tên công trình / dự án *" value={form.projectName ?? ''} onChangeText={(value) => set('projectName', value)} placeholder="Nhập tên công trình hoặc dự án" />
-        <HrFormInputRow label="Địa điểm thực hiện *" value={form.projectAddress ?? ''} onChangeText={(value) => set('projectAddress', value)} placeholder="Nhập địa điểm thực hiện" />
-        <HrFormDateRow label="Ngày ký dự kiến *" mode="date" value={form.signedDate ?? ''} onChange={(value) => set('signedDate', value)} />
-        <HrFormInputRow label="Địa điểm ký *" value={form.signingPlace ?? ''} onChangeText={(value) => set('signingPlace', value)} placeholder="Nhập địa điểm ký" last />
-
-        <HrFormSectionTitle title="Phạm vi & điều khoản" style={{ marginTop: 18 }} />
-        <HrFormInputRow label="Phạm vi công việc *" value={form.scope ?? ''} onChangeText={(value) => set('scope', value)} placeholder="Mô tả phạm vi công việc" multiline />
-        <HrFormInputRow label="Hồ sơ / sản phẩm bàn giao *" value={form.deliverables ?? ''} onChangeText={(value) => set('deliverables', value)} placeholder="Mô tả hồ sơ hoặc sản phẩm bàn giao" multiline />
-        <HrFormInputRow label="Điều khoản thanh toán *" value={form.paymentTerms ?? ''} onChangeText={(value) => set('paymentTerms', value)} placeholder="Nhập điều khoản thanh toán" multiline />
-        <HrFormInputRow label="Tiến độ / điều khoản giao hàng *" value={form.deliveryTerms ?? ''} onChangeText={(value) => set('deliveryTerms', value)} placeholder="Nhập tiến độ hoặc điều khoản giao hàng" multiline />
-        <HrFormInputRow label="Tiền đặt cọc" value={form.depositAmount ?? ''} onChangeText={(value) => set('depositAmount', value)} placeholder="0" keyboardType="decimal-pad" />
-        <HrFormInputRow label="Thông tin tài khoản" value={form.bankDetails ?? ''} onChangeText={(value) => set('bankDetails', value)} placeholder="Nhập thông tin tài khoản ngân hàng" multiline />
-        <HrFormInputRow label="Điều khoản bổ sung" value={form.otherTerms ?? ''} onChangeText={(value) => set('otherTerms', value)} placeholder="Nhập điều khoản bổ sung (nếu có)" multiline last />
-      </View>
-    </FullScreenFormModal>
-  );
+  return <FullScreenFormModal visible={visible} title="Tạo hợp đồng từ dự toán" onClose={onClose}><View style={styles.formContent}>
+    <Text style={styles.fieldLabel}>Dự toán đã duyệt</Text>{quotes.map((item) => <Pressable key={item._id} onPress={() => { setQuoteId(item._id); setForm((current) => ({ ...current, customerName: item.customerName, customerEmail: item.customerEmail, customerPhone: item.customerPhone ?? '' })); }} style={[styles.choiceRow, quoteId === item._id && styles.choiceSelected]}><Text style={styles.rowTitle}>{item.quoteNumber} · {item.customerName} · {money(item.total, item.currency)}</Text>{quoteId === item._id && <Check size={14} color={colors.primary} />}</Pressable>)}
+    <Text style={styles.fieldLabel}>Mẫu hợp đồng</Text>{(templates ?? []).map((item, idx) => <Pressable key={`${item.id || item.originalFilename || 'tpl'}-${idx}`} onPress={() => setTemplateId(item.id)} style={[styles.choiceRow, templateId === item.id && styles.choiceSelected]}><Text style={styles.rowTitle}>{item.name || item.originalFilename} · {(item.extension ?? '').toUpperCase()}</Text>{templateId === item.id && <Check size={14} color={colors.primary} />}</Pressable>)}
+    {fields.map(([key, label, multiline]) => key === 'signedDate' ? <DateTimeField key={key} label={label} mode="date" value={form[key] ?? ''} onChange={(value) => set(key, value)} /> : <Field key={key} label={label} value={form[key] ?? ''} onChangeText={(value) => set(key, value)} multiline={multiline} keyboardType={key === 'depositAmount' ? 'decimal-pad' : undefined} />)}
+    {!!error && <ErrorCard error={error} />}
+    <View style={styles.modalActions}><Pressable onPress={onClose} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={busy || !quote} onPress={() => { if (quote) void onSave(form, quote, templateId); }} style={[styles.primaryButton, busy && styles.disabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={15} color={colors.white} />}<Text style={styles.primaryText}>Tạo hợp đồng</Text></Pressable></View>
+  </View></FullScreenFormModal>;
 }
 
 type AcceptanceForm = { acceptedDate: string; startTime: string; endTime: string; location: string; result: string; handoverDetails: string; qualityAssessment: string; settlementAmount: string; amountPaid: string; paymentDueDays: string; notes: string; lines: Array<{ lineIndex: number; acceptedQuantity: string; acceptedDetails: string }> };
@@ -1721,114 +1477,26 @@ function AcceptanceCreateSheet({ visible, contracts, selectedContract, templates
   const contract = selectedContract ?? safeContracts.find((item) => item._id === contractId) ?? undefined;
   const contractLines = contract?.lines ?? [];
   function set(key: keyof Omit<AcceptanceForm, 'lines'>, value: string) { setForm((current) => ({ ...current, [key]: value })); }
-  const contractOptions = safeContracts.map((item) => ({
-    value: item._id,
-    label: `${item.contractNumber} · ${item.customerName}`,
-    subtitle: money(item.total, item.currency),
-  }));
-  const templateOptions = safeTemplates.map((item) => ({
-    value: item.id,
-    label: item.name || item.originalFilename,
-    subtitle: (item.extension ?? '').toUpperCase() || undefined,
-  }));
   if (!visible) return null;
-  return (
-    <FullScreenFormModal
-      visible={visible}
-      title="Tạo biên bản nghiệm thu"
-      cancelLabel="Hủy"
-      onSave={() => { if (contract && !busy) void onSave(form, contract, templateId); }}
-      saveLabel="Lưu"
-      saving={busy}
-      onClose={() => { if (!busy) onClose(); }}
-    >
-      <View style={{ paddingBottom: 16 }}>
-        {!!error && <View style={{ marginBottom: 12 }}><ErrorCard error={error} /></View>}
-
-        <HrFormSectionTitle title="Hợp đồng & mẫu biên bản" />
-        <HrFormSelectRow
-          label="Hợp đồng đã ký *"
-          sheetTitle="Chọn hợp đồng đã ký"
-          value={contractId}
-          options={contractOptions}
-          onSelect={(value) => {
-            const picked = safeContracts.find((item) => item._id === value);
-            setContractId(value);
-            if (picked) {
-              const itemLines = picked.lines ?? [];
-              setForm((current) => ({
-                ...current,
-                settlementAmount: String(picked.total ?? 0),
-                amountPaid: String(picked.depositAmount ?? 0),
-                lines: itemLines.map((line, index) => ({
-                  lineIndex: index,
-                  acceptedQuantity: String(line?.quantity ?? 0),
-                  acceptedDetails: '',
-                })),
-              }));
-            }
-          }}
-          last={templateOptions.length === 0}
-        />
-        {templateOptions.length > 0 ? (
-          <HrFormSelectRow
-            label="Mẫu nghiệm thu / quyết toán"
-            sheetTitle="Chọn mẫu nghiệm thu"
-            value={templateId}
-            options={templateOptions}
-            onSelect={setTemplateId}
-            last
-          />
-        ) : null}
-
-        <HrFormSectionTitle title="Thời gian & địa điểm" style={{ marginTop: 18 }} />
-        <HrFormDateRow label="Ngày nghiệm thu *" mode="date" value={form.acceptedDate} onChange={(value) => set('acceptedDate', value)} />
-        <HrFormDateRow label="Giờ bắt đầu *" mode="time" value={form.startTime} onChange={(value) => set('startTime', value)} />
-        <HrFormDateRow label="Giờ kết thúc *" mode="time" value={form.endTime} onChange={(value) => set('endTime', value)} />
-        <HrFormInputRow label="Địa điểm nghiệm thu *" value={form.location} onChangeText={(value) => set('location', value)} placeholder="Nhập địa điểm nghiệm thu" last />
-
-        <HrFormSectionTitle title="Nội dung nghiệm thu" style={{ marginTop: 18 }} />
-        <HrFormInputRow label="Kết quả nghiệm thu *" value={form.result} onChangeText={(value) => set('result', value)} placeholder="Nhập kết quả nghiệm thu" multiline />
-        <HrFormInputRow label="Hồ sơ bàn giao *" value={form.handoverDetails} onChangeText={(value) => set('handoverDetails', value)} placeholder="Nhập chi tiết hồ sơ bàn giao" multiline />
-        <HrFormInputRow label="Đánh giá chất lượng *" value={form.qualityAssessment} onChangeText={(value) => set('qualityAssessment', value)} placeholder="Nhập đánh giá chất lượng" multiline last />
-
-        <HrFormSectionTitle title="Quyết toán & ghi chú" style={{ marginTop: 18 }} />
-        <HrFormInputRow label="Giá trị quyết toán" value={form.settlementAmount} onChangeText={(value) => set('settlementAmount', value)} placeholder="0" keyboardType="decimal-pad" />
-        <HrFormInputRow label="Đã thanh toán" value={form.amountPaid} onChangeText={(value) => set('amountPaid', value)} placeholder="0" keyboardType="decimal-pad" />
-        <HrFormInputRow label="Hạn thanh toán (ngày)" value={form.paymentDueDays} onChangeText={(value) => set('paymentDueDays', value)} placeholder="Để trống nếu chưa chốt" keyboardType="number-pad" />
-        <HrFormInputRow label="Ghi chú" value={form.notes} onChangeText={(value) => set('notes', value)} placeholder="Nhập ghi chú (nếu có)" multiline last />
-
-        {!!contract && contractLines.length > 0 ? (
-          <View style={{ marginTop: 18 }}>
-            <HrFormSectionTitle title="Khối lượng nghiệm thu" />
-            {contractLines.map((line, index) => (
-              <View
-                key={`${line.catalogItemId || 'line'}-${index}`}
-                style={[
-                  styles.acceptanceRowClean,
-                  index === contractLines.length - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <View style={styles.acceptanceCopyClean}>
-                  <Text style={styles.rowTitle}>{line.name}</Text>
-                  <Text style={styles.mutedText}>Theo hợp đồng: {line.quantity} {line.unit}</Text>
-                </View>
-                <TextInput
-                  value={form.lines[index]?.acceptedQuantity ?? '0'}
-                  onChangeText={(value) => setForm((current) => ({ ...current, lines: current.lines.map((entry) => entry.lineIndex === index ? { ...entry, acceptedQuantity: value } : entry) }))}
-                  style={styles.quantityInput}
-                  keyboardType="decimal-pad"
-                />
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </View>
-    </FullScreenFormModal>
-  );
+  return <FullScreenFormModal visible={visible} title="Tạo biên bản nghiệm thu" onClose={onClose}><View style={styles.formContent}>
+    <Text style={styles.fieldLabel}>Hợp đồng đã ký</Text>{safeContracts.map((item) => <Pressable key={item._id} onPress={() => { const itemLines = item.lines ?? []; setContractId(item._id); setForm((current) => ({ ...current, settlementAmount: String(item.total ?? 0), amountPaid: String(item.depositAmount ?? 0), lines: itemLines.map((line, index) => ({ lineIndex: index, acceptedQuantity: String(line?.quantity ?? 0), acceptedDetails: '' })) })); }} style={[styles.choiceRow, contractId === item._id && styles.choiceSelected]}><Text style={styles.rowTitle}>{item.contractNumber} · {item.customerName}</Text>{contractId === item._id && <Check size={14} color={colors.primary} />}</Pressable>)}
+    <Text style={styles.fieldLabel}>Mẫu nghiệm thu / quyết toán</Text>{safeTemplates.map((item, idx) => <Pressable key={`${item.id || item.originalFilename || 'tpl'}-${idx}`} onPress={() => setTemplateId(item.id)} style={[styles.choiceRow, templateId === item.id && styles.choiceSelected]}><Text style={styles.rowTitle}>{item.name || item.originalFilename}</Text>{templateId === item.id && <Check size={14} color={colors.primary} />}</Pressable>)}
+    <DateTimeField label="Ngày nghiệm thu *" mode="date" value={form.acceptedDate} onChange={(value) => set('acceptedDate', value)} />
+    <View style={styles.twoColumns}><DateTimeField label="Giờ bắt đầu *" mode="time" value={form.startTime} onChange={(value) => set('startTime', value)} /><DateTimeField label="Giờ kết thúc *" mode="time" value={form.endTime} onChange={(value) => set('endTime', value)} /></View>
+    <Field label="Địa điểm nghiệm thu *" value={form.location} onChangeText={(value) => set('location', value)} />
+    <Field label="Kết quả nghiệm thu *" value={form.result} onChangeText={(value) => set('result', value)} multiline />
+    <Field label="Hồ sơ bàn giao *" value={form.handoverDetails} onChangeText={(value) => set('handoverDetails', value)} multiline />
+    <Field label="Đánh giá chất lượng *" value={form.qualityAssessment} onChangeText={(value) => set('qualityAssessment', value)} multiline />
+    <View style={styles.twoColumns}><Field label="Giá trị quyết toán" value={form.settlementAmount} onChangeText={(value) => set('settlementAmount', value)} keyboardType="decimal-pad" /><Field label="Đã thanh toán" value={form.amountPaid} onChangeText={(value) => set('amountPaid', value)} keyboardType="decimal-pad" /></View>
+    <Field label="Hạn thanh toán (ngày, để trống nếu chưa chốt)" value={form.paymentDueDays} onChangeText={(value) => set('paymentDueDays', value)} keyboardType="number-pad" />
+    <Field label="Ghi chú" value={form.notes} onChangeText={(value) => set('notes', value)} multiline />
+    {!!contract && <View style={styles.subSection}><Text style={styles.sectionTitle}>Khối lượng nghiệm thu</Text>{contractLines.map((line, index) => <View key={`${line.catalogItemId || 'line'}-${index}`} style={styles.acceptanceLine}><View style={styles.rowCopy}><Text style={styles.rowTitle}>{line.name}</Text><Text style={styles.mutedText}>Theo hợp đồng: {line.quantity} {line.unit}</Text></View><TextInput value={form.lines[index]?.acceptedQuantity ?? '0'} onChangeText={(value) => setForm((current) => ({ ...current, lines: current.lines.map((entry) => entry.lineIndex === index ? { ...entry, acceptedQuantity: value } : entry) }))} style={styles.quantityInput} keyboardType="decimal-pad" /></View>)}</View>}
+    {!!error && <ErrorCard error={error} />}
+    <View style={styles.modalActions}><Pressable onPress={onClose} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={busy || !contract} onPress={() => { if (contract) void onSave(form, contract, templateId); }} style={[styles.primaryButton, busy && styles.disabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={15} color={colors.white} />}<Text style={styles.primaryText}>Lưu nghiệm thu</Text></Pressable></View>
+  </View></FullScreenFormModal>;
 }
 
-function StatusPill({ label, complete }: { label: string; complete: boolean }) { return <StatusBadge label={label} tone={complete ? 'success' : 'neutral'} />; }
+function StatusPill({ label, complete }: { label: string; complete: boolean }) { return <View style={[styles.statusPill, complete && styles.statusPillComplete]}><Text style={[styles.statusPillText, complete && styles.statusPillTextComplete]}>{label}</Text></View>; }
 
 function Field({ label, value, onChangeText, multiline, keyboardType }: { label: string; value: string; onChangeText: (value: string) => void; multiline?: boolean; keyboardType?: 'decimal-pad' | 'number-pad' | 'email-address' | 'phone-pad' | 'default' }) {
   return <View style={styles.field}><Text style={styles.fieldLabel}>{label}</Text><TextInput value={value} onChangeText={onChangeText} style={[styles.input, multiline && styles.multiline]} placeholder={label.replace(/\s*\*$/, '')} placeholderTextColor={colors.muted} multiline={multiline} keyboardType={keyboardType} autoCapitalize={label.toLowerCase().includes('email') ? 'none' : undefined} />{multiline && <View style={styles.multilineSpacer} />}</View>;
@@ -1947,7 +1615,5 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
   infoValue: { flex: 1, color: '#111827', fontSize: 13.5, fontWeight: '400', textAlign: 'right' },
   acceptanceLine: { flexDirection: 'row', alignItems: 'center', padding: 10, borderWidth: 1, borderColor: '#EEF2F7', borderRadius: 12, backgroundColor: colors.white },
-  acceptanceRowClean: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
-  acceptanceCopyClean: { flex: 1, minWidth: 0 },
   generatedFilePanel: { padding: 12, marginTop: 10, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 14, backgroundColor: '#F8FAFC', gap: 6 },
 });

@@ -10,7 +10,6 @@ import {
 import { BranchAppIcon } from '@/components/OverviewTabIcons';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { PopupError } from '@/components/PopupError';
-import { StatusBadge, toneFromColor } from '@/components/StatusBadge';
 import { HrFab } from '@/features/hr/components/HrFab';
 import {
   HrFormDateRow,
@@ -675,18 +674,9 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         />
       ) : null}
 
-      <NewQuoteSheet
-        visible={creating}
-        kind={kind}
-        scope={scope}
-        canSelectErpCustomers={canSelectErpCustomers}
-        onClose={() => setCreating(false)}
-        onCreated={() => {
-          setCreating(false);
-          setPage(1);
-          setReloadKey((value) => value + 1);
-        }}
-      />
+      <FullScreenFormModal visible={creating} title={kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá khách'} onClose={() => setCreating(false)} scrollable={false}>
+        <NewQuoteSheet kind={kind} scope={scope} canSelectErpCustomers={canSelectErpCustomers} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setPage(1); setReloadKey((value) => value + 1); }} />
+      </FullScreenFormModal>
 
       <FullScreenFormModal visible={Boolean(selectedId)} title={kind === 'customer' ? 'Chi tiết báo giá' : 'Chi tiết dự toán'} onClose={() => setSelectedId(null)} scrollable={false}>
         <View style={{ flex: 1 }}>
@@ -731,11 +721,7 @@ function QuoteRow({ quote, onPress }: { quote: Quote; onPress: () => void }) {
         <Text numberOfLines={1} style={styles.cleanSubMeta}>
           {formatDate(quote.createdAt)} · {quote.lines?.length ?? 0} hạng mục · <Text style={styles.cleanRowMoney}>{formatMoney(quote.total, quote.currency)}</Text>
         </Text>
-        <StatusBadge
-          label={statusLabel(quote.status)}
-          tone={toneFromColor(stColor)}
-          style={{ marginTop: 4 }}
-        />
+        <Text style={[styles.cleanStatusText, { color: stColor }]}>{statusLabel(quote.status)}</Text>
       </View>
     </Pressable>
   );
@@ -1495,7 +1481,7 @@ function ActionButton({ icon: Icon, label, onPress, busy, primary, destructive }
   return <Pressable disabled={busy} onPress={onPress} style={[styles.actionButton, primary && styles.actionPrimary, destructive && styles.actionDestructive, busy && styles.buttonDisabled]}><Icon size={15} color={primary ? colors.white : destructive ? '#B54745' : colors.ink} /><Text style={[styles.actionText, primary && styles.actionTextPrimary, destructive && styles.actionTextDestructive]}>{label}</Text></Pressable>;
 }
 
-function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, onCreated }: { visible: boolean; kind: QuoteKind; scope: QuotationScope; canSelectErpCustomers: boolean; onClose: () => void; onCreated: () => void }) {
+function NewQuoteSheet({ kind, scope, canSelectErpCustomers, onClose, onCreated }: { kind: QuoteKind; scope: QuotationScope; canSelectErpCustomers: boolean; onClose: () => void; onCreated: () => void }) {
   const [templates, setTemplates] = useState<QuoteTemplate[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [templateId, setTemplateId] = useState('');
@@ -1526,32 +1512,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
   const [selectedAnalysisItems, setSelectedAnalysisItems] = useState<AnalysisItem[]>([]);
 
   useEffect(() => {
-    if (!visible) {
-      setError('');
-      setSearch('');
-      setSelectedCatalogIds([]);
-      setCustomerMode('manual');
-      setAiSuggested(false);
-      setAiSuggestedIds([]);
-      setManualPickerOpen(false);
-      setMissingProducts([]);
-      setSuggestionNotes([]);
-      setSuggestionQuestions([]);
-      setCustomerName('');
-      setCustomerEmail('');
-      setCustomerPhone('');
-      setRequirements('');
-      setRequestFile(null);
-      setUploadedRequestFile(null);
-      setAnalysis(null);
-      setRequestId('');
-      setCandidates([]);
-      setSelectedAnalysisItems([]);
-      return;
-    }
     let active = true;
-    setTemplateLoading(true);
-    setCatalogLoading(kind === 'customer');
     void loadQuoteTemplates(scope, kind === 'estimate' ? 'estimate' : 'quote')
       .then((result) => {
         if (!active) return;
@@ -1567,7 +1528,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
         .finally(() => { if (active) setCatalogLoading(false); });
     }
     return () => { active = false; };
-  }, [kind, scope, visible]);
+  }, [kind, scope]);
 
   const visibleCatalog = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
@@ -1780,90 +1741,27 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
     return candidates.filter((item) => !query || `${item.sku} ${item.name} ${item.description ?? ''}`.toLocaleLowerCase('vi').includes(query)).slice(0, 100);
   }, [candidates, search]);
 
-  const canSaveFromHeader =
-    !templateLoading &&
-    templates.length > 0 &&
-    (kind === 'estimate' ? Boolean(analysis) : !catalogLoading);
-
-  return (
-    <FullScreenFormModal
-      visible={visible}
-      title={kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá khách'}
-      cancelLabel="Hủy"
-      onSave={canSaveFromHeader ? () => { void (kind === 'estimate' ? saveEstimate() : saveCustomerQuote()); } : undefined}
-      saveLabel={kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá'}
-      saving={busy}
-      onClose={() => { if (!busy) onClose(); }}
-      scrollable={false}
-    >
-      <View style={{ flex: 1 }}>
-        <ScrollView style={styles.createScroll} contentContainerStyle={[styles.createContent, { paddingHorizontal: 16 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {!!error && <View style={styles.formError}><CircleAlert size={15} color="#B54745" /><PopupError error={error} /></View>}
-
+  return <View style={{ flex: 1 }}>
+    <ScrollView style={styles.createScroll} contentContainerStyle={[styles.createContent, { paddingHorizontal: 16 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <Text style={styles.sheetSubtitle}>Lưu trực tiếp vào ERP</Text>
           {templateLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : <>
-            <HrFormSectionTitle title="Mẫu tài liệu" />
-            {templates.length ? (
-              <HrFormSelectRow
-                label="Mẫu tài liệu *"
-                sheetTitle="Chọn mẫu tài liệu"
-                value={templateId}
-                options={templates.map((template) => ({
-                  value: template.id,
-                  label: template.name || template.originalFilename,
-                }))}
-                onSelect={(value) => {
-                  setTemplateId(value);
-                  invalidateAnalysis();
-                }}
-                last
-              />
-            ) : (
-              <Text style={styles.emptyCopy}>ERP chưa có mẫu phù hợp cho loại chứng từ này.</Text>
-            )}
+            <Text style={styles.fieldLabel}>Mẫu tài liệu</Text>
+            {templates.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templateOptions}>{templates.map((template) => <Pressable key={template.id} onPress={() => { setTemplateId(template.id); invalidateAnalysis(); }} style={[styles.templateOption, templateId === template.id && styles.templateOptionActive]}><FileText size={14} color={templateId === template.id ? colors.primary : colors.muted} /><Text numberOfLines={1} style={[styles.templateText, templateId === template.id && styles.templateTextActive]}>{template.name || template.originalFilename}</Text></Pressable>)}</ScrollView> : <Text style={styles.emptyCopy}>ERP chưa có mẫu phù hợp cho loại chứng từ này.</Text>}
 
-            <HrFormSectionTitle title="Khách hàng" style={{ marginTop: 18 }} />
+            <Text style={styles.fieldLabel}>Khách hàng</Text>
             <ErpCustomerPicker enabled={canSelectErpCustomers} disabled={busy} scope={scope} onSelect={(customer) => { setCustomerName(customer.name); setCustomerEmail(customer.email ?? ''); setCustomerPhone(customer.phone ?? ''); }} />
-            <HrFormInputRow
-              label="Tên khách hàng *"
-              value={customerName}
-              onChangeText={setCustomerName}
-              placeholder="Nhập tên khách hàng"
-              autoCapitalize="words"
-            />
-            <HrFormInputRow
-              label="Email"
-              value={customerEmail}
-              onChangeText={setCustomerEmail}
-              placeholder="name@company.vn"
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-            <HrFormInputRow
-              label="Điện thoại"
-              value={customerPhone}
-              onChangeText={setCustomerPhone}
-              placeholder="Nhập số điện thoại"
-              keyboardType="phone-pad"
-              last={kind === 'customer' && customerMode === 'ai'}
-            />
+            <TextInput value={customerName} onChangeText={setCustomerName} style={styles.input} placeholder="Tên khách hàng *" placeholderTextColor={colors.muted} autoCapitalize="words" />
+            <View style={styles.twoInputs}><TextInput value={customerEmail} onChangeText={setCustomerEmail} style={[styles.input, styles.halfInput]} placeholder="Email" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" /><TextInput value={customerPhone} onChangeText={setCustomerPhone} style={[styles.input, styles.halfInput]} placeholder="Điện thoại" placeholderTextColor={colors.muted} keyboardType="phone-pad" /></View>
 
             {kind === 'estimate' ? <>
-              <HrFormSectionTitle title="Yêu cầu khách hàng" style={{ marginTop: 18 }} />
-              <HrFormInputRow
-                label="Mô tả yêu cầu"
-                value={requirements}
-                onChangeText={(value) => { setRequirements(value); invalidateAnalysis(); }}
-                placeholder="Mô tả nhu cầu, sản phẩm, số lượng và điều kiện..."
-                multiline
-                maxLength={10000}
-                last
-              />
+              <Text style={styles.fieldLabel}>Yêu cầu khách hàng</Text>
+              <TextInput value={requirements} onChangeText={(value) => { setRequirements(value); invalidateAnalysis(); }} style={[styles.input, styles.multilineInput]} placeholder="Mô tả nhu cầu, sản phẩm, số lượng và điều kiện..." placeholderTextColor={colors.muted} multiline maxLength={10000} />
               <View style={styles.requestFileRow}>
                 <Pressable disabled={busy || Boolean(requestId)} onPress={() => { void chooseRequestFile(); }} style={[styles.secondaryButton, (busy || Boolean(requestId)) && styles.disabled]}><Paperclip size={14} color={colors.primary} /><Text style={styles.secondaryText}>{requestFile ? 'Thay file yêu cầu' : 'Đính kèm file yêu cầu'}</Text></Pressable>
                 <Text numberOfLines={1} style={styles.requestFileName}>{requestFile?.name ?? 'PDF, DOCX, TXT, XLSX, XLS, CSV · tối đa 10 MB'}</Text>
                 {!!requestFile && !requestId && <Pressable accessibilityLabel="Bỏ file yêu cầu" onPress={() => { setRequestFile(null); setUploadedRequestFile(null); }}><X size={16} color={colors.muted} /></Pressable>}
               </View>
-              {!analysis ? <Pressable disabled={busy || templateLoading || !templates.length || (!requirements.trim() && !requestFile)} onPress={() => { void analyze(); }} style={[styles.primaryButton, { marginTop: 14 }, (busy || !templates.length || (!requirements.trim() && !requestFile)) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Search size={16} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang phân tích...' : 'Phân tích yêu cầu'}</Text></Pressable> : <>
+              {!analysis ? <Pressable disabled={busy || templateLoading || !templates.length || (!requirements.trim() && !requestFile)} onPress={() => { void analyze(); }} style={[styles.primaryButton, (busy || !templates.length || (!requirements.trim() && !requestFile)) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Search size={16} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang phân tích...' : 'Phân tích yêu cầu'}</Text></Pressable> : <>
                 <View style={styles.analysisHeading}><View><Text style={styles.sectionTitle}>Sản phẩm ghép được</Text><Text style={styles.helperText}>Chọn dòng hàng và kiểm tra số lượng trước khi lưu.</Text></View><Pressable onPress={invalidateAnalysis} style={styles.reanalyzeButton}><RefreshCw size={14} color={colors.primary} /><Text style={styles.reanalyzeText}>Phân tích lại</Text></Pressable></View>
                 {!!analysis.missingFields?.length && <View style={styles.analysisNotice}><CircleAlert size={15} color="#9A6500" /><Text style={styles.analysisNoticeText}>{analysis.missingFields.join(' · ')}</Text></View>}
                 <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm trong danh mục gợi ý..." placeholderTextColor={colors.muted} /></View>
@@ -1874,34 +1772,15 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
                 {!visibleCandidates.length && <Text style={styles.emptyCopy}>Không có sản phẩm khớp. Bạn vẫn có thể lưu yêu cầu để bổ sung sau.</Text>}
               </>}
             </> : <>
-              {customerMode === 'manual' && (
-                <HrFormInputRow
-                  label="Nội dung báo giá (không bắt buộc)"
-                  value={requirements}
-                  onChangeText={setRequirements}
-                  placeholder="Mô tả phạm vi hoặc lưu ý cho khách hàng..."
-                  multiline
-                  maxLength={10000}
-                  last
-                />
-              )}
-
-              <HrFormSectionTitle title="Sản phẩm báo giá" style={{ marginTop: 18 }} />
+              {customerMode === 'manual' && <><Text style={styles.fieldLabel}>Nội dung báo giá (không bắt buộc)</Text><TextInput value={requirements} onChangeText={setRequirements} style={[styles.input, styles.requirementInput]} placeholder="Mô tả phạm vi hoặc lưu ý cho khách hàng..." placeholderTextColor={colors.muted} multiline maxLength={10000} /></>}
               <View style={styles.customerModeTabs}>
                 <Pressable onPress={() => setCustomerMode('manual')} style={[styles.customerModeTab, customerMode === 'manual' && styles.customerModeTabActive]}><Package size={14} color={customerMode === 'manual' ? colors.primary : colors.muted} /><Text style={[styles.customerModeText, customerMode === 'manual' && styles.customerModeTextActive]}>Chọn sản phẩm</Text></Pressable>
                 <Pressable onPress={() => setCustomerMode('ai')} style={[styles.customerModeTab, customerMode === 'ai' && styles.customerModeTabActive]}><Sparkles size={14} color={customerMode === 'ai' ? colors.primary : colors.muted} /><Text style={[styles.customerModeText, customerMode === 'ai' && styles.customerModeTextActive]}>AI gợi ý</Text></Pressable>
               </View>
               {customerMode === 'ai' ? <>
                 <View style={styles.aiSuggestionCard}>
-                  <HrFormInputRow
-                    label="Mô tả sản phẩm khách cần"
-                    value={requirements}
-                    onChangeText={setRequirements}
-                    placeholder="Ví dụ: lát nền phòng khách bằng gạch porcelain, gồm vật tư và nhân công..."
-                    multiline
-                    maxLength={3000}
-                    last
-                  />
+                  <Text style={styles.fieldLabel}>Mô tả sản phẩm khách cần</Text>
+                  <TextInput value={requirements} onChangeText={setRequirements} style={[styles.input, styles.multilineInput]} placeholder="Ví dụ: lát nền phòng khách bằng gạch porcelain, gồm vật tư và nhân công..." placeholderTextColor={colors.muted} multiline maxLength={3000} />
                   <Pressable disabled={busy || !requirements.trim()} onPress={() => { void suggestCustomerItems(); }} style={[styles.secondaryButton, (busy || !requirements.trim()) && styles.disabled]}>{busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Sparkles size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{busy ? 'AI đang gợi ý...' : 'Gợi ý hạng mục'}</Text></Pressable>
                   {!!suggestionNotes.length && <Text style={styles.helperText}>{suggestionNotes.join(' · ')}</Text>}
                   {!!suggestionQuestions.length && <View style={styles.analysisNotice}><CircleAlert size={14} color="#9A6500" /><Text style={styles.analysisNoticeText}>AI cần thêm thông tin: {suggestionQuestions.join(' · ')}</Text></View>}
@@ -1956,49 +1835,49 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
               </>}
             </>}
           </>}
-        </ScrollView>
-        {manualPickerOpen && (
-          <View style={styles.pickerOverlay}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setManualPickerOpen(false)} />
-            <View style={styles.pickerCard}>
-              <View style={styles.sheetHeader}>
-                <View>
-                  <Text style={styles.sheetTitle}>Thêm sản phẩm</Text>
-                  <Text style={styles.sheetSubtitle}>Đã chọn {selectedCatalogIds.length} sản phẩm</Text>
-                </View>
-                <Pressable onPress={() => setManualPickerOpen(false)} style={styles.closeButton} accessibilityLabel="Đóng chọn sản phẩm">
-                  <X size={18} color={colors.muted} />
-                </Pressable>
-              </View>
-              <View style={[styles.searchBox, styles.pickerSearch]}>
-                <Search size={15} color={colors.muted} />
-                <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm tên hoặc mã sản phẩm..." placeholderTextColor={colors.muted} />
-              </View>
-              <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : visibleCatalog.length ? visibleCatalog.map((item) => {
-                  const chosen = selectedCatalogIds.includes(item._id);
-                  return (
-                    <Pressable key={item._id} onPress={() => toggleCatalogItem(item)} style={styles.catalogRow}>
-                      <View style={[styles.checkbox, chosen && styles.checkboxActive]}>{chosen && <Check size={13} color={colors.white} />}</View>
-                      <View style={styles.catalogCopy}>
-                        <Text style={styles.catalogName}>{item.name}</Text>
-                        <Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text>
-                      </View>
-                      {chosen && <Check size={14} color={colors.primary} />}
-                    </Pressable>
-                  );
-                }) : <Text style={styles.emptyCopy}>Không tìm thấy sản phẩm phù hợp.</Text>}
-              </ScrollView>
-              <Pressable onPress={() => setManualPickerOpen(false)} style={styles.pickerDoneButton}>
-                <Check size={15} color={colors.white} />
-                <Text style={styles.primaryButtonText}>Xong ({selectedCatalogIds.length})</Text>
-              </Pressable>
+          {!!error && <View style={styles.formError}><CircleAlert size={15} color="#B54745" /><PopupError error={error} /></View>}
+          {(kind === 'customer' || analysis) && <View style={styles.footerActions}><Pressable onPress={onClose} disabled={busy} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={busy || templateLoading || !templates.length || (kind === 'estimate' && !analysis) || (kind === 'customer' && (catalogLoading || (!selectedCatalogIds.length && !missingProducts.length)))} onPress={() => { void (kind === 'estimate' ? saveEstimate() : saveCustomerQuote()); }} style={[styles.primaryButton, (busy || !templates.length || (kind === 'customer' && !selectedCatalogIds.length && !missingProducts.length)) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={16} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang lưu...' : kind === 'estimate' ? 'Tạo dự toán' : 'Tạo báo giá'}</Text></Pressable></View>}
+    </ScrollView>
+    {manualPickerOpen && (
+      <View style={styles.pickerOverlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setManualPickerOpen(false)} />
+        <View style={styles.pickerCard}>
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Thêm sản phẩm</Text>
+              <Text style={styles.sheetSubtitle}>Đã chọn {selectedCatalogIds.length} sản phẩm</Text>
             </View>
+            <Pressable onPress={() => setManualPickerOpen(false)} style={styles.closeButton} accessibilityLabel="Đóng chọn sản phẩm">
+              <X size={18} color={colors.muted} />
+            </Pressable>
           </View>
-        )}
+          <View style={[styles.searchBox, styles.pickerSearch]}>
+            <Search size={15} color={colors.muted} />
+            <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm tên hoặc mã sản phẩm..." placeholderTextColor={colors.muted} />
+          </View>
+          <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : visibleCatalog.length ? visibleCatalog.map((item) => {
+              const chosen = selectedCatalogIds.includes(item._id);
+              return (
+                <Pressable key={item._id} onPress={() => toggleCatalogItem(item)} style={styles.catalogRow}>
+                  <View style={[styles.checkbox, chosen && styles.checkboxActive]}>{chosen && <Check size={13} color={colors.white} />}</View>
+                  <View style={styles.catalogCopy}>
+                    <Text style={styles.catalogName}>{item.name}</Text>
+                    <Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text>
+                  </View>
+                  {chosen && <Check size={14} color={colors.primary} />}
+                </Pressable>
+              );
+            }) : <Text style={styles.emptyCopy}>Không tìm thấy sản phẩm phù hợp.</Text>}
+          </ScrollView>
+          <Pressable onPress={() => setManualPickerOpen(false)} style={styles.pickerDoneButton}>
+            <Check size={15} color={colors.white} />
+            <Text style={styles.primaryButtonText}>Xong ({selectedCatalogIds.length})</Text>
+          </Pressable>
+        </View>
       </View>
-    </FullScreenFormModal>
-  );
+    )}
+  </View>;
 }
 
 function ErpCustomerPicker({ enabled, disabled, scope, onSelect }: { enabled: boolean; disabled: boolean; scope: QuotationScope; onSelect: (customer: { _id: string; customerCode: string; name: string; phone: string; email?: string }) => void }) {
@@ -2080,9 +1959,9 @@ const styles = StyleSheet.create({
   cleanSubMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400' },
   cleanRowMoney: { color: '#111827', fontSize: 12.5, fontWeight: '500' },
   cleanStatusText: { fontSize: 12, fontWeight: '400', marginTop: 1 },
-  customerPicker: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
-  customerPickerToggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
-  customerPickerToggleText: { flex: 1, color: colors.primary, fontSize: 14, fontWeight: '500' },
+  customerPicker: { marginBottom: 8 },
+  customerPickerToggle: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 12, backgroundColor: '#F6F9FF' },
+  customerPickerToggleText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '500' },
   customerPickerChevronOpen: { transform: [{ rotate: '90deg' }] },
   customerPickerMenu: { marginTop: 6, padding: 10, borderWidth: 1, borderColor: '#EEF2F7', borderRadius: 12, backgroundColor: colors.white, gap: 6 },
   customerResult: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
@@ -2186,7 +2065,7 @@ const styles = StyleSheet.create({
   reanalyzeText: { color: colors.primary, fontSize: 12.5, fontWeight: '500' },
   analysisNotice: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, marginBottom: 8, borderRadius: 10, backgroundColor: '#FFFBEB' },
   analysisNoticeText: { flex: 1, color: '#92400E', fontSize: 12.5, lineHeight: 18 },
-  catalogRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', backgroundColor: colors.white },
+  catalogRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 6, borderRadius: 12, borderWidth: 1, borderColor: '#EEF2F7', backgroundColor: colors.white },
   checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 1, borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center' },
   checkboxActive: { borderColor: colors.primary, backgroundColor: colors.primary },
   catalogCopy: { flex: 1 },

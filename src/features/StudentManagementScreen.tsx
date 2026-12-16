@@ -11,7 +11,6 @@ import {
 } from '@/components/ModuleSectionSwitcher';
 import { BranchAppIcon } from '@/components/OverviewTabIcons';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
-import { StatusBadge, toneFromColor } from '@/components/StatusBadge';
 import { StudentTabIcon } from '@/components/StudentTabIcons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -1421,11 +1420,9 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.cardTitle} numberOfLines={1}>{studentDetail.fullName}</Text>
             <Text style={styles.cardMeta} numberOfLines={1}>{studentDetail.phone} · {studentDetail.email || 'Chưa có email'}</Text>
-            <StatusBadge
-              label={statusOf(studentDetail)}
-              tone={toneFromColor(statusToneColor(statusOf(studentDetail)))}
-              style={{ marginTop: 4 }}
-            />
+            <View style={styles.statusInline}>
+              <Text style={[styles.statusInlineText, { color: statusToneColor(statusOf(studentDetail)) }]}>{statusOf(studentDetail)}</Text>
+            </View>
           </View>
         </View>
         <HrFormSectionTitle title="Thông tin cơ bản" />
@@ -1528,10 +1525,9 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
               <Detail label="Học phí" value={entityDetail.item.fee ? money(String(entityDetail.item.fee).replace(/\D/g, '')) : 'Miễn phí'} />
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Trạng thái</Text>
-                <StatusBadge
-                  label={entityDetail.item.status || 'Hoạt động'}
-                  tone={toneFromColor(statusToneColor(entityDetail.item.status || 'Hoạt động'))}
-                />
+                <Text style={[styles.statusInlineText, { color: statusToneColor(entityDetail.item.status || 'Hoạt động') }]}>
+                  {entityDetail.item.status || 'Hoạt động'}
+                </Text>
               </View>
             </>
           ) : entityDetail.kind === 'exam' ? (
@@ -2613,11 +2609,9 @@ function EntityCard({
               <Text key={`${line}-${index}`} numberOfLines={2} style={styles.cardDetailLine}>{line}</Text>
             ))}
             {badge && badge !== '—' ? (
-              <StatusBadge
-                label={badge}
-                tone={toneFromColor(badgeColor)}
-                style={{ marginTop: 4 }}
-              />
+              <View style={styles.statusInline}>
+                <Text numberOfLines={1} style={[styles.statusInlineText, { color: badgeColor }]}>{badge}</Text>
+              </View>
             ) : null}
           </View>
           {iconActions.length > 0 ? (
@@ -2684,7 +2678,7 @@ function FilterChoice({ title, value, options, onChange }: { title: string; valu
 }
 function Badge({ label }: { label: string }) {
   const tone = statusToneColor(label);
-  return <StatusBadge label={label} tone={toneFromColor(tone)} />;
+  return <View style={styles.statusInline}><Text numberOfLines={1} style={[styles.statusInlineText, { color: tone }]}>{label}</Text></View>;
 }
 function Detail({ label, value }: { label: string; value: string }) { return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>; }
 function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) { return <View style={styles.modalHeader}><Text style={styles.modalTitle}>{title}</Text><Pressable onPress={onClose} style={styles.closeButton}><X size={18} color={colors.muted} /></Pressable></View>; }
