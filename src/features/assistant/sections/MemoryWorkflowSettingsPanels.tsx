@@ -1195,6 +1195,7 @@ function StudioWorkspace({
   const tool = page.tool;
   const selected = studioTools.find((item) => item.id === tool);
   const [editor, setEditor] = useState<{ id: string; kind: 'slides' | 'charts' } | null>(null);
+  const [openedHistoryTranscript, setOpenedHistoryTranscript] = useState<AssistantStudioTranscript | null>(null);
   const [slides, setSlides] = useState<AssistantSlideHistoryItem[]>([]);
   const [charts, setCharts] = useState<AssistantChartHistoryItem[]>([]);
   const [transcripts, setTranscripts] = useState<AssistantStudioTranscript[]>([]);
@@ -3695,6 +3696,22 @@ function StudioWorkspace({
     );
   }
 
+  if (openedHistoryTranscript) {
+    return (
+      <StudioTranscribePanel
+        file={null}
+        creating={false}
+        latestTranscript={openedHistoryTranscript}
+        userInitial={userInitial}
+        onBack={() => setOpenedHistoryTranscript(null)}
+        onPickFile={() => void onPickFile()}
+        onClearFile={() => setFile(null)}
+        onConvert={() => void onCreate()}
+        onClearTranscript={() => setOpenedHistoryTranscript(null)}
+      />
+    );
+  }
+
   return (
     <StudioHistoryPanel
       images={savedImageHistory}
@@ -3714,6 +3731,7 @@ function StudioWorkspace({
       onBack={onBack}
       onSaveImage={(url) => void onSaveImageUrl(url)}
       onEdit={(kind, id) => setEditor({ kind, id })}
+      onOpenTranscript={(item) => setOpenedHistoryTranscript(item)}
       avatar={<StudioUserAvatar initial={userInitial} />}
     >
       {editor && <StudioAssetEditor key={editor.id} {...editor} close={() => setEditor(null)} refresh={load} />}

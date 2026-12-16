@@ -9,7 +9,7 @@ import type { AssistantChartHistoryItem, AssistantSlideHistoryItem, AssistantStu
 const filters = ['Tất cả', 'Ảnh', 'Giọng đọc', 'Chép lời'] as const;
 type Filter = typeof filters[number];
 
-export function StudioHistoryPanel({ images, slides: _slides, charts: _charts, transcripts, speeches, loading, onBack, onSaveImage, onEdit: _onEdit, avatar, children }: {
+export function StudioHistoryPanel({ images, slides: _slides, charts: _charts, transcripts, speeches, loading, onBack, onSaveImage, onEdit: _onEdit, onOpenTranscript, avatar, children }: {
   images: Array<{ id: string; prompt: string; imageUrl?: string }>;
   slides: AssistantSlideHistoryItem[];
   charts: AssistantChartHistoryItem[];
@@ -19,6 +19,7 @@ export function StudioHistoryPanel({ images, slides: _slides, charts: _charts, t
   onBack: () => void;
   onSaveImage: (url: string) => void;
   onEdit: (kind: 'slides' | 'charts', id: string) => void;
+  onOpenTranscript?: (item: AssistantStudioTranscript) => void;
   avatar: ReactNode;
   children?: ReactNode;
 }) {
@@ -58,7 +59,7 @@ export function StudioHistoryPanel({ images, slides: _slides, charts: _charts, t
           {!visibleCount ? <View style={s.empty}><StudioHistoryIllustration /><Text style={s.sectionTitle}>{query.trim() ? 'Không tìm thấy nội dung' : 'Chưa có nội dung'}</Text><Text style={s.emptyText}>{query.trim() ? 'Thử từ khóa khác hoặc chọn loại nội dung khác.' : 'Nội dung bạn tạo trong Studio sẽ xuất hiện tại đây.'}</Text></View> : null}
           {show(filters[1]) && visibleImages.length > 0 ? <View style={s.section}>{visibleImages.map(item => <View key={item.id} style={s.row}><Image source={{ uri: item.imageUrl }} resizeMode="cover" style={s.image} /><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.prompt || 'AI Studio'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Lưu hoặc chia sẻ ảnh" onPress={() => item.imageUrl && onSaveImage(item.imageUrl)} style={s.download}><Download size={18} color={colors.primary} /></Pressable></View>)}</View> : null}
           {show('Giọng đọc') && visibleSpeeches.length > 0 ? <View style={s.section}>{visibleSpeeches.map(item => <View key={item.id}>{item.content}</View>)}</View> : null}
-          {show('Chép lời') && visibleTranscripts.length > 0 ? <View style={s.section}>{visibleTranscripts.map(item => <Pressable key={item.id} onPress={() => setExpanded(expanded === item.id ? null : item.id)} style={s.row}><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.fileName}</Text><Text numberOfLines={expanded === item.id ? undefined : 2} style={s.meta}>{item.text}</Text></View></Pressable>)}</View> : null}
+          {show('Chép lời') && visibleTranscripts.length > 0 ? <View style={s.section}>{visibleTranscripts.map(item => <Pressable key={item.id} onPress={() => { if (onOpenTranscript) { onOpenTranscript(item); } else { setExpanded(expanded === item.id ? null : item.id); } }} style={s.row}><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.fileName}</Text><Text numberOfLines={!onOpenTranscript && expanded === item.id ? undefined : 2} style={s.meta}>{item.text}</Text></View>{onOpenTranscript ? <ChevronRight size={19} color={colors.muted} /> : null}</Pressable>)}</View> : null}
         </>}
       </ScrollView>
     </View>
