@@ -688,7 +688,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         }}
       />
 
-      <FullScreenFormModal visible={Boolean(selectedId)} title="Chi tiết báo giá" onClose={() => setSelectedId(null)} scrollable={false}>
+      <FullScreenFormModal visible={Boolean(selectedId)} title={kind === 'customer' ? 'Chi tiết báo giá' : 'Chi tiết dự toán'} onClose={() => setSelectedId(null)} scrollable={false}>
         <View style={{ flex: 1 }}>
           {detailLoading || !detailQuote ? <BrandLoader size={42} style={styles.loading} /> : <QuoteDetail
             quote={detailQuote}
@@ -1313,7 +1313,7 @@ function QuoteDetail({
 
     {rejectOpen ? (
       <View style={styles.flatSectionBlock}>
-        <HrFormSectionTitle title="Trả lại báo giá" />
+        <HrFormSectionTitle title={quote.kind === 'customer' ? 'Trả lại báo giá' : 'Trả lại dự toán'} />
         <HrFormInputRow
           label="Lý do trả lại *"
           value={reason}
@@ -1390,7 +1390,7 @@ function QuoteDetail({
             style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, (busy || approvalBlockers || hasIncompleteSupplementalProduct) && styles.disabled]}
           >
             <BadgeCheck size={18} strokeWidth={1.6} color="#1F8A4C" />
-            <Text style={[styles.actionSheetRowText, { color: '#1F8A4C' }]}>Duyệt báo giá</Text>
+            <Text style={[styles.actionSheetRowText, { color: '#1F8A4C' }]}>{quote.kind === 'customer' ? 'Duyệt báo giá' : 'Duyệt dự toán'}</Text>
           </Pressable>
         ) : null}
 
@@ -1434,7 +1434,7 @@ function QuoteDetail({
             style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, busy && styles.disabled]}
           >
             <Trash2 size={18} strokeWidth={1.6} color="#DC2626" />
-            <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>Xóa báo giá</Text>
+            <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>{quote.kind === 'customer' ? 'Xóa báo giá' : 'Xóa dự toán'}</Text>
           </Pressable>
         ) : null}
       </Pressable>
