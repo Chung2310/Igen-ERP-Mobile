@@ -32,9 +32,10 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { File as ExpoFile, Paths } from 'expo-file-system';
+import { Directory as ExpoDirectory, File as ExpoFile, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlignLeft, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronUp, ChevronsRight, Clock3, Download, FilePlus2, FileText, ImagePlus, Link2, Mic, Minus, Pause, Play, Plus, Presentation, RotateCcw, Search, Send, SlidersHorizontal, Sparkles, Square, TrendingUp, UploadCloud, Volume2, X } from 'lucide-react-native';
 import Svg, { Circle, Circle as SvgCircle, Defs, LinearGradient, Path, Path as SvgPath, Rect, Stop } from 'react-native-svg';
@@ -973,8 +974,65 @@ function saveSpeechHistory(items: GeneratedSpeechItem[]): void {
   }
 }
 
+const SPEECH_DOWNLOAD_DIR_KEY = 'studio.speech.downloadDirUri';
+
+async function readSpeechBytes(item: GeneratedSpeechItem): Promise<Uint8Array> {
+  if (item.blob && typeof item.blob.arrayBuffer === 'function') {
+    return new Uint8Array(await item.blob.arrayBuffer());
+  }
+  if (item.uri) {
+    const res = await fetch(item.uri);
+    if (res.ok) {
+      return new Uint8Array(await res.arrayBuffer());
+    }
+  }
+  throw new Error('Không tìm thấy dữ liệu tệp âm thanh để tải về.');
+}
+
 async function shareSpeechItem(item: GeneratedSpeechItem): Promise<void> {
-  if (Platform.OS !== 'web' && item.uri && (await Sharing.isAvailableAsync())) {
+  if (Platform.OS === 'web') {
+    if (item.blob) {
+      await saveAndShareExport(item.blob, item.fileName, 'audio/mpeg');
+      return;
+    }
+    if (item.uri) {
+      const res = await fetch(item.uri);
+      await saveAndShareExport(await res.blob(), item.fileName, 'audio/mpeg');
+      return;
+    }
+    throw new Error('Không tìm thấy tệp âm thanh để tải về.');
+  }
+
+  if (Platform.OS === 'android') {
+    const bytes = await readSpeechBytes(item);
+    const savedDirUri = await SecureStore.getItemAsync(SPEECH_DOWNLOAD_DIR_KEY).catch(() => null);
+    if (savedDirUri) {
+      try {
+        const dir = new ExpoDirectory(savedDirUri);
+        const dest = dir.createFile(item.fileName, 'audio/mpeg');
+        dest.write(bytes);
+        Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào máy.`);
+        return;
+      } catch {
+        // Folder permission expired or removed; prompt user to pick again below.
+      }
+    }
+    try {
+      const pickedDir = await withAppLockSuspended(() => ExpoDirectory.pickDirectoryAsync());
+      if (pickedDir?.uri) {
+        await SecureStore.setItemAsync(SPEECH_DOWNLOAD_DIR_KEY, pickedDir.uri).catch(() => {});
+        const dest = pickedDir.createFile(item.fileName, 'audio/mpeg');
+        dest.write(bytes);
+        Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào thư mục đã chọn.`);
+        return;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/cancel/i.test(msg)) return;
+    }
+  }
+
+  if (item.uri && (await Sharing.isAvailableAsync())) {
     await withAppLockSuspended(() =>
       Sharing.shareAsync(item.uri, { mimeType: 'audio/mpeg', dialogTitle: item.fileName }),
     );
@@ -984,7 +1042,7 @@ async function shareSpeechItem(item: GeneratedSpeechItem): Promise<void> {
     await saveAndShareExport(item.blob, item.fileName, 'audio/mpeg');
     return;
   }
-  throw new Error('Không tìm thấy tệp âm thanh để chia sẻ.');
+  throw new Error('Không tìm thấy tệp âm thanh để tải về.');
 }
 
 function formatAudioSeconds(sec?: number): string {
@@ -3691,7 +3749,7 @@ function StudioWorkspace({
         title: item.fileName + ' ' + item.previewText,
         content: <SpeechAudioItem item={item} flat onShare={(target) => {
           void shareSpeechItem(target).catch((err) => {
-            Alert.alert('Kh?ng chia s? ???c t?p', err instanceof Error ? err.message : 'Vui l?ng th? l?i.');
+            Alert.alert('Không tải được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
           });
         }} />,
       }))}
