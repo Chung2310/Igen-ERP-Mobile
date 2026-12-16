@@ -1012,7 +1012,6 @@ export function ErpAssistantScreen({
       style={[
         styles.root,
         styles.rootChat,
-        Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
       ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? (chatOnly ? 0 : 84) : 0}
