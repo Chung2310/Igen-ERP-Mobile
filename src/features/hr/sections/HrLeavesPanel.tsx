@@ -36,6 +36,7 @@ import { Card } from '@/components/Card';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { StatusBadge } from '@/components/StatusBadge';
 import { HrApproveIcon, HrRejectIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
@@ -737,6 +738,12 @@ export function HrLeavesPanel({
                       Lý do từ chối: {app.rejectReason}
                     </Text>
                   ) : null}
+
+                  <StatusBadge
+                    label={st === 'approved' ? 'Đã duyệt' : st === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}
+                    tone={st === 'approved' ? 'success' : st === 'rejected' ? 'danger' : 'warning'}
+                    style={{ marginTop: 4 }}
+                  />
                 </View>
               </Pressable>
             );

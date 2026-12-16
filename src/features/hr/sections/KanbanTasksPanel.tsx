@@ -440,10 +440,10 @@ function formatPeriodLabel(period: string): string {
 }
 
 const STATUS_META: Array<{ key: BoardStatus; label: string; color: string; tone: string }> = [
-  { key: 'Not Started', label: 'Chưa bắt đầu', color: '#64748B', tone: '#F1F5F9' },
-  { key: 'In Progress', label: 'Đang làm', color: '#2463EB', tone: '#EAF2FF' },
-  { key: 'Review/Testing', label: 'Kiểm tra', color: '#7754C8', tone: '#F1EBFF' },
-  { key: 'Done', label: 'Hoàn thành', color: '#16885A', tone: '#E9F8F1' },
+  { key: 'Not Started', label: 'Chưa bắt đầu', color: '#475569', tone: '#F1F5F9' },
+  { key: 'In Progress', label: 'Đang làm', color: '#0284C7', tone: '#E0F2FE' },
+  { key: 'Review/Testing', label: 'Kiểm tra', color: '#B45309', tone: '#FEF3C7' },
+  { key: 'Done', label: 'Hoàn thành', color: '#1F8A4C', tone: '#E3F9E8' },
 ];
 
 const PRIORITY_OPTIONS = [
@@ -2262,8 +2262,8 @@ const styles = StyleSheet.create({
   taskTitle: { color: '#111827', fontSize: 13.5, fontWeight: '500', flex: 1, lineHeight: 19 },
   taskAssigneeInline: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '42%', flexShrink: 0 },
   taskAssigneeNameText: { color: '#6B7280', fontSize: 11.5, flexShrink: 1 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8 },
-  statusBadgeText: { fontSize: 10.5, fontWeight: '400' },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  statusBadgeText: { fontSize: 11.5, fontWeight: '500' },
   taskRowMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   taskMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   taskAssigneeWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
