@@ -177,6 +177,46 @@ const CHAT_QUICK_ACTIONS: ChatQuickAction[] = [
   },
 ];
 
+function GradientBorderPill({
+  id,
+  onPress,
+  children,
+}: {
+  id: string;
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  const gradId = `quick-pill-grad-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={styles.quickActionPillOuter}
+    >
+      {({ pressed }) => (
+        <>
+          <View pointerEvents="none" style={styles.quickActionPillBorderBg}>
+            <Svg width="100%" height="100%" preserveAspectRatio="none">
+              <Defs>
+                <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <Stop offset="0%" stopColor="#38BDF8" />
+                  <Stop offset="35%" stopColor="#3B82F6" />
+                  <Stop offset="70%" stopColor="#A855F7" />
+                  <Stop offset="100%" stopColor="#EC4899" />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradId})`} />
+            </Svg>
+          </View>
+          <View style={[styles.quickActionPill, pressed && styles.quickActionPillPressed]}>
+            {children}
+          </View>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
 const ACTION_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon; iconColor: string }> = [
   { text: 'Tạo phiếu nhập hàng', Icon: PackagePlus, iconColor: '#2463EB' },
   { text: 'Lập phiếu kiểm kê kho', Icon: ClipboardCheck, iconColor: '#4F46E5' },
@@ -1193,24 +1233,20 @@ export function ErpAssistantScreen({
           {assistantSettings?.showSuggestions !== false ? (
             <View style={styles.quickActionPillList}>
               {activeTab === 'erp'
-                ? ACTION_SUGGESTIONS.map(({ text, Icon, iconColor }) => (
-                    <Pressable
+                ? ACTION_SUGGESTIONS.map(({ text, Icon, iconColor }, idx) => (
+                    <GradientBorderPill
                       key={text}
-                      accessibilityRole="button"
+                      id={`erp-${idx}`}
                       onPress={() => onSendText(text)}
-                      style={({ pressed }) => [
-                        styles.quickActionPill,
-                        pressed && styles.quickActionPillPressed,
-                      ]}
                     >
                       <Icon size={19} strokeWidth={1.8} color={iconColor} />
                       <Text style={styles.quickActionPillText}>{text}</Text>
-                    </Pressable>
+                    </GradientBorderPill>
                   ))
                 : CHAT_QUICK_ACTIONS.map(({ key, label, renderIcon, studioTool, prompt }) => (
-                    <Pressable
+                    <GradientBorderPill
                       key={key}
-                      accessibilityRole="button"
+                      id={key}
                       onPress={() => {
                         if (studioTool && !chatOnly) {
                           openStudioTool(studioTool);
@@ -1220,14 +1256,10 @@ export function ErpAssistantScreen({
                           onSendText(label);
                         }
                       }}
-                      style={({ pressed }) => [
-                        styles.quickActionPill,
-                        pressed && styles.quickActionPillPressed,
-                      ]}
                     >
                       {renderIcon()}
                       <Text style={styles.quickActionPillText}>{label}</Text>
-                    </Pressable>
+                    </GradientBorderPill>
                   ))}
             </View>
           ) : null}
@@ -2880,20 +2912,30 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'flex-start',
   },
+  quickActionPillOuter: {
+    borderRadius: 99,
+    padding: 1.4,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  quickActionPillBorderBg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   quickActionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.white,
     borderRadius: 99,
-    borderWidth: 1,
-    borderColor: '#DCE5F5',
     paddingHorizontal: 18,
     paddingVertical: 13,
   },
   quickActionPillPressed: {
     backgroundColor: '#F4F8FF',
-    borderColor: '#BFDBFE',
   },
   quickActionPillText: {
     fontSize: 15,
