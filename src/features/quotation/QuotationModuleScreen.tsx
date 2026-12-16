@@ -981,7 +981,7 @@ function QuoteDetail({
       <InfoLine label="Số chứng từ" value={quote.quoteNumber} />
       <View style={styles.infoLine}>
         <Text style={styles.infoLabel}>Trạng thái</Text>
-        <StatusBadge label={statusLabel(quote.status)} tone={toneFromColor(statusTextColor(quote.status))} />
+        <Text style={[styles.infoValue, { color: statusTextColor(quote.status) }]}>{statusLabel(quote.status)}</Text>
       </View>
       <InfoLine label="Khách hàng" value={quote.customerName || 'Chưa xác định'} />
       <InfoLine label="Email" value={quote.customerEmail || 'Chưa cập nhật'} />
