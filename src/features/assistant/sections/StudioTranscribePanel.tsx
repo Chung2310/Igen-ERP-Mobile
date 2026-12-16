@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import * as Clipboard from 'expo-clipboard';
 import * as LegacyFS from 'expo-file-system/legacy';
 import * as SecureStore from 'expo-secure-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -341,12 +342,15 @@ export function StudioTranscribePanel({
   const fullText = useMemo(() => segments.map((s) => s.text).join('\n\n'), [segments]);
 
   const handleCopyText = async (text: string) => {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(text).catch(() => {});
-      showToast('Đã sao chép');
-      return;
+    try {
+      await Clipboard.setStringAsync(text);
+      showToast('Đã sao chép văn bản');
+    } catch {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(text).catch(() => {});
+        showToast('Đã sao chép văn bản');
+      }
     }
-    await Share.share({ message: text }).catch(() => {});
   };
 
   const handleResetAll = () => {
@@ -489,7 +493,7 @@ export function StudioTranscribePanel({
                         accessibilityRole="button"
                         accessibilityLabel="Sao chép đoạn văn"
                         hitSlop={8}
-                        onPress={() => void handleCopyText(seg.text)}
+                        onPress={() => void handleCopyText(isEditing ? editingDraft : seg.text)}
                         style={({ pressed }) => [styles.segmentIconBtn, pressed && styles.pressed]}
                       >
                         <Copy size={16} strokeWidth={1.7} color="#475569" />
