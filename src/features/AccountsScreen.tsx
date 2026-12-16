@@ -462,8 +462,8 @@ const styles = StyleSheet.create({
   cleanRowBody: { flex: 1, minWidth: 0, gap: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowTitle: { color: '#0F172A', fontSize: 14.5, fontWeight: '600', flexShrink: 1 },
-  selfBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: '#EAF2FF' },
-  selfBadgeText: { color: colors.primary, fontSize: 11, fontWeight: '500' },
+  selfBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: '#E0F2FE' },
+  selfBadgeText: { color: '#0284C7', fontSize: 11.5, lineHeight: 15, fontWeight: '500' },
   subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
   roleActionRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
   rolePillBtn: {

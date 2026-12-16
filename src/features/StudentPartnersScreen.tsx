@@ -9,6 +9,7 @@ import {
 } from '@/components/ModuleSectionSwitcher';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { PopupError } from '@/components/PopupError';
+import { StatusBadge } from '@/components/StatusBadge';
 import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
 import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
@@ -27,7 +28,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Stack } from 'expo-router';
-import { Pencil, Plus, Search, Trash2, UsersRound, Wallet, X } from 'lucide-react-native';
+import { Plus, Search, UsersRound, Wallet, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import { colors } from '@/theme/colors';
@@ -154,6 +155,7 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
   const [form, setForm] = useState<PartnerForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState<StudentPartner | null>(null);
+  const [detailLevel, setDetailLevel] = useState<StudentCommissionLevel | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [payoutPartner, setPayoutPartner] = useState<StudentPartner | null>(null);
   const [payoutAmount, setPayoutAmount] = useState('');
@@ -289,6 +291,7 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
       onConfirm: async () => {
         try {
           await removeStudentCommissionLevel(level._id, branchId);
+          setDetailLevel((current) => (current?._id === level._id ? null : current));
           await load(false);
         } catch (cause) {
           showAppAlert({ title: 'Không xóa được', message: cause instanceof Error ? cause.message : 'IGen-ERP từ chối yêu cầu.', tone: 'danger' });
@@ -516,9 +519,11 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
                               </>
                             ) : null}
                           </Text>
-                          <Text style={[styles.cleanStatusText, { color: partner.isActive ? '#16885A' : '#64748B' }]}>
-                            {partner.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
-                          </Text>
+                          <StatusBadge
+                            label={partner.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
+                            tone={partner.isActive ? 'success' : 'neutral'}
+                            style={{ marginTop: 4 }}
+                          />
                         </View>
                       </Pressable>
                     ))}
@@ -543,24 +548,14 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
                   {levels.map((level) => (
                     <Pressable
                       key={level._id}
-                      onPress={() => { if (canManageLevels) openEditLevel(level); }}
-                      style={({ pressed }) => [styles.cleanRow, { alignItems: 'center' }, pressed && canManageLevels && styles.cleanRowPressed]}
+                      onPress={() => setDetailLevel(level)}
+                      style={({ pressed }) => [styles.cleanRow, { alignItems: 'center' }, pressed && styles.cleanRowPressed]}
                     >
                       <View style={styles.cleanRowBody}>
                         <Text style={styles.rowTitle}>{level.name}</Text>
                         <Text style={styles.subMeta}>Từ {money(level.minTuition)} học phí</Text>
                       </View>
                       <Text style={styles.rate}>{level.commissionRate}%</Text>
-                      {canManageLevels ? (
-                        <View style={styles.levelActions}>
-                          <Pressable onPress={() => openEditLevel(level)} style={styles.iconBtn} hitSlop={6}>
-                            <Pencil size={15} color="#475569" />
-                          </Pressable>
-                          <Pressable onPress={() => confirmRemoveLevel(level)} style={styles.iconBtn} hitSlop={6}>
-                            <Trash2 size={15} color="#DC2626" />
-                          </Pressable>
-                        </View>
-                      ) : null}
                     </Pressable>
                   ))}
                 </View>
@@ -681,6 +676,44 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
             last
           />
         </View>
+      </FullScreenFormModal>
+
+      <FullScreenFormModal
+        visible={Boolean(detailLevel)}
+        title={detailLevel?.name || 'Chi tiết cấp hoa hồng'}
+        onClose={() => setDetailLevel(null)}
+        menuItems={
+          detailLevel && canManageLevels
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Chỉnh sửa cấp hoa hồng',
+                  icon: <HrEditIcon size={20} />,
+                  onPress: () => {
+                    const target = detailLevel;
+                    setDetailLevel(null);
+                    openEditLevel(target);
+                  },
+                },
+                {
+                  key: 'delete',
+                  label: 'Xóa cấp hoa hồng',
+                  icon: <HrTrashIcon size={20} />,
+                  destructive: true,
+                  onPress: () => confirmRemoveLevel(detailLevel),
+                },
+              ]
+            : undefined
+        }
+      >
+        {detailLevel ? (
+          <View style={{ paddingBottom: 16 }}>
+            <HrFormSectionTitle title="Thông tin cấp hoa hồng" />
+            <InfoRow label="Tên cấp" value={detailLevel.name} />
+            <InfoRow label="Ngưỡng doanh số học phí" value={`Từ ${money(detailLevel.minTuition)}`} />
+            <InfoRow label="Tỷ lệ hoa hồng" value={`${detailLevel.commissionRate}%`} />
+          </View>
+        ) : null}
       </FullScreenFormModal>
 
       <FullScreenFormModal
@@ -874,7 +907,7 @@ const styles = StyleSheet.create({
   subMeta: { color: '#64748B', fontSize: 12.5, fontWeight: '400', flexShrink: 1 },
   cleanStatusText: { fontSize: 12, fontWeight: '400', marginTop: 1 },
   branchHint: { marginBottom: 10, color: '#B45309', fontSize: 12.5, fontWeight: '500' },
-  rate: { color: colors.primary, fontSize: 15, fontWeight: '600', marginRight: 6 },
+  rate: { color: '#0F172A', fontSize: 15, fontWeight: '600' },
   levelActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   iconBtn: { padding: 7 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },

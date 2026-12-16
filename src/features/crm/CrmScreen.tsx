@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
   leadCopy: { flex: 1, marginLeft: 10 },
   leadTitleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   leadName: { color: colors.ink, fontSize: 10, fontWeight: '800', flex: 1, marginRight: 5 },
-  leadStatus: { fontSize: 7, fontWeight: '800', overflow: 'hidden', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 },
+  leadStatus: { fontSize: 11.5, lineHeight: 15, fontWeight: '500', overflow: 'hidden', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
   leadCompany: { color: colors.muted, fontSize: 8, marginTop: 4 },
   leadSource: { color: colors.muted, fontSize: 7, marginTop: 4 },
   detailContainer: { flex: 1 },

@@ -10,6 +10,7 @@ import {
 import { BranchAppIcon } from '@/components/OverviewTabIcons';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { PopupError } from '@/components/PopupError';
+import { StatusBadge, toneFromColor } from '@/components/StatusBadge';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
@@ -1040,7 +1041,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                         {worker.email ? ` · ${worker.email}` : worker.idCard ? ` · ${worker.idCard}` : ''}
                       </Text>
                       <View style={styles.statusInline}>
-                        <Text style={[styles.statusInlineText, { color: stColor }]}>{workerStatusLabel(worker.status)}</Text>
+                        <StatusBadge label={workerStatusLabel(worker.status)} tone={toneFromColor(stColor)} />
                         {worker.partnerName || worker.partnerCode ? (
                           <Text numberOfLines={1} style={styles.subMeta}> · ĐT: {worker.partnerName || worker.partnerCode}</Text>
                         ) : null}
@@ -1105,9 +1106,11 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                           {project.location}
                         </Text>
                       ) : null}
-                      <Text style={[styles.projectStatusText, { color: stColor }]}>
-                        {projectStatusLabel(project.status)}
-                      </Text>
+                      <StatusBadge
+                        label={projectStatusLabel(project.status)}
+                        tone={toneFromColor(stColor)}
+                        style={{ marginTop: 4 }}
+                      />
                     </View>
                   </Pressable>
                 );
@@ -1195,11 +1198,11 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                         {formatShortDateRange(contract.startDate, contract.endDate)}
                       </Text>
                       <View style={styles.statusInline}>
-                        <Text style={[styles.statusInlineText, { color: stColor }]}>{contractStatusLabel(contract.status)}</Text>
+                        <StatusBadge label={contractStatusLabel(contract.status)} tone={toneFromColor(stColor)} />
                         {contract.alertLevel === 'expiring' ? (
-                          <Text style={[styles.statusInlineText, { color: '#D97706' }]}> · Sắp hết hạn</Text>
+                          <StatusBadge label="Sắp hết hạn" tone="warning" />
                         ) : contract.alertLevel === 'expired' ? (
-                          <Text style={[styles.statusInlineText, { color: '#DC2626' }]}> · Đã hết hạn</Text>
+                          <StatusBadge label="Đã hết hạn" tone="danger" />
                         ) : null}
                       </View>
                     </View>
@@ -1655,7 +1658,10 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={styles.detailHeroTitle}>{workerDetail.fullName}</Text>
               <View style={styles.statusInline}>
-                <Text style={[styles.statusInlineText, { color: workerStatusColor(workerDetail.status) }]}>{workerStatusLabel(workerDetail.status)}</Text>
+                <StatusBadge
+                  label={workerStatusLabel(workerDetail.status)}
+                  tone={toneFromColor(workerStatusColor(workerDetail.status))}
+                />
                 <Text style={styles.subMeta}> · {laborTypeLabel(workerDetail.laborType)}</Text>
               </View>
             </View>
@@ -2060,9 +2066,10 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Trạng thái</Text>
             <View style={styles.statusInline}>
-              <Text style={[styles.statusInlineText, { color: contractStatusColor(contractDetail.status) }]}>
-                {contractStatusLabel(contractDetail.status)}
-              </Text>
+              <StatusBadge
+                label={contractStatusLabel(contractDetail.status)}
+                tone={toneFromColor(contractStatusColor(contractDetail.status))}
+              />
             </View>
           </View>
           <Detail label="Ngày bắt đầu" value={formatViDate(contractDetail.startDate)} />
@@ -2131,7 +2138,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                   <Text style={styles.subMeta}>{formatViDate(item.startDate)} – {formatViDate(item.endDate)}</Text>
                   <Text style={styles.subMeta}>{item.clientName}</Text>
                   <View style={styles.statusInline}>
-                    <Text style={[styles.statusInlineText, { color: stColor }]}>{contractStatusLabel(item.status)}</Text>
+                    <StatusBadge label={contractStatusLabel(item.status)} tone={toneFromColor(stColor)} />
                   </View>
                 </View>
               </View>
