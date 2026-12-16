@@ -419,7 +419,6 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
               <Text numberOfLines={1} style={styles.cleanRowTitle}>{item.name || item.originalFilename}</Text>
               <Text style={styles.cleanSubMeta}>{item.extension.toUpperCase()} · {Math.ceil((item.bytes ?? 0) / 1024)} KB · {date(item.createdAt)}</Text>
               {item.originalFilename !== item.name ? <Text numberOfLines={1} style={styles.cleanSubMeta}>{item.originalFilename}</Text> : null}
-              {item.id === defaultTemplateId ? <StatusBadge label={category === 'quote' ? 'Mặc định' : 'Mới nhất'} tone="success" style={{ marginTop: 4 }} /> : null}
             </View>
           </Pressable>
         ))}
@@ -472,10 +471,6 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
             <Text style={styles.metaLabel}>Dung lượng</Text>
             <Text style={styles.metric}>{Math.ceil((selectedTemplate.bytes ?? 0) / 1024)} KB</Text>
           </View>
-          <StatusPill
-            label={selectedTemplate.id === defaultTemplateId ? (category === 'quote' ? 'Mặc định' : 'Mới nhất') : 'Đang sử dụng'}
-            complete={selectedTemplate.id === defaultTemplateId}
-          />
         </View>
         <Text style={styles.sectionTitle}>Thông tin mẫu tài liệu</Text>
         <InfoRow label="Tên mẫu" value={selectedTemplate.name || selectedTemplate.originalFilename} />
@@ -1416,24 +1411,27 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
     {loading ? <CenteredPageLoader /> : view === 'contracts' ? (
       contracts.length > 0 ? (
         <View style={styles.listFlat}>
-          {contracts.map((contract) => (
-            <Pressable key={contract._id} onPress={() => { void openContract(contract._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
-              <View style={styles.cleanRowBody}>
-                <Text numberOfLines={1} style={styles.cleanTitleLine}>
-                  <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
-                  <Text style={styles.cleanRowCode}> · {contract.contractNumber}</Text>
-                </Text>
-                <Text numberOfLines={1} style={styles.cleanSubMeta}>
-                  {contract.projectName || contract.quoteNumber} · <Text style={styles.cleanRowMoney}>{money(contract.total, contract.currency)}</Text>
-                </Text>
-                <StatusBadge
-                  label={contract.status === 'signed' ? 'Đã ký' : 'Bản nháp'}
-                  tone={contract.status === 'signed' ? 'success' : 'neutral'}
-                  style={{ marginTop: 4 }}
-                />
-              </View>
-            </Pressable>
-          ))}
+          {contracts.map((contract) => {
+            const rawProject = (contract.projectName || '').trim();
+            const projectOrQuote =
+              rawProject && !/^(không có|chưa có|none|n\/a|-)$/i.test(rawProject)
+                ? rawProject
+                : (contract.quoteNumber || '').trim();
+            return (
+              <Pressable key={contract._id} onPress={() => { void openContract(contract._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
+                <View style={styles.cleanRowBody}>
+                  <Text numberOfLines={1} style={styles.cleanTitleLine}>
+                    <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
+                    <Text style={styles.cleanRowCode}> · {contract.contractNumber}</Text>
+                  </Text>
+                  <Text numberOfLines={1} style={styles.cleanSubMeta}>
+                    {projectOrQuote ? `${projectOrQuote} · ` : ''}
+                    <Text style={styles.cleanRowMoney}>{money(contract.total, contract.currency)}</Text>
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
       ) : <EmptyState text="Chưa có hợp đồng." />
     ) : (
