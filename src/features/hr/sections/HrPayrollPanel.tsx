@@ -1458,10 +1458,10 @@ const styles = StyleSheet.create({
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400' },
   moneyVal: { color: '#0F172A', fontSize: 14.5, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  badge: { color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
-  badgeGreen: { color: '#1F8A4C', backgroundColor: '#E3F9E8' },
-  badgeRed: { color: '#DC2626', backgroundColor: '#FEE2E2' },
-  badgeGray: { color: '#475569', backgroundColor: '#F1F5F9' },
+  badge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
+  badgeGreen: { color: '#16885A', backgroundColor: '#E9F8F1' },
+  badgeRed: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
+  badgeGray: { color: '#64748B', backgroundColor: '#F1F5F9' },
 
   workflowBackdrop: {
     flex: 1,

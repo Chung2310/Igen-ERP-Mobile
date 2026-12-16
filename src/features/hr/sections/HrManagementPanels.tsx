@@ -865,7 +865,7 @@ const styles = StyleSheet.create({
   rowTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
   muted: { color: '#6B7280', fontSize: 12.5, fontWeight: '400', lineHeight: 18 },
   subMeta: { color: '#6B7280', fontSize: 11.5, fontWeight: '400', marginTop: 2 },
-  badge: { color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  badge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8, overflow: 'hidden' },
   moneyVal: { color: '#16885A', fontSize: 14, fontWeight: '600' },
   subTabs: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   chip: { backgroundColor: colors.white, borderColor: '#E5EAF2', borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },

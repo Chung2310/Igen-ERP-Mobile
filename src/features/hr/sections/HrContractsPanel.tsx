@@ -37,7 +37,6 @@ import { Card } from '@/components/Card';
 import { SlidingSegmentBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
-import { StatusBadge } from '@/components/StatusBadge';
 import { HrEditIcon, HrRenewIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
@@ -784,19 +783,13 @@ export function HrContractsPanel({
                         </Text>
                       ) : null}
 
-                      <StatusBadge
-                        label={`${statusLabel(c.status)}${expiringSoon ? ` · Còn ${rem} ngày` : ''}`}
-                        tone={
-                          c.status === 'active'
-                            ? expiringSoon
-                              ? 'warning'
-                              : 'success'
-                            : c.status === 'expired' || c.status === 'terminated'
-                              ? 'danger'
-                              : 'neutral'
-                        }
-                        style={{ marginTop: 4 }}
-                      />
+                      <Text numberOfLines={1} style={styles.statusLine}>
+                        Tình trạng:{' '}
+                        <Text style={styles.statusLineValue}>
+                          {statusLabel(c.status)}
+                          {expiringSoon ? ` · Còn ${rem} ngày` : ''}
+                        </Text>
+                      </Text>
 
                       {(c.contractFileUrl || c.signedImageUrl || c.electronicSignatureUrl) ? (
                         <View style={[styles.wrapRow, { marginTop: 4 }]}>

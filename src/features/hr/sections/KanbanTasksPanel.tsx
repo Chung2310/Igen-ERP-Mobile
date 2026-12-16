@@ -440,16 +440,16 @@ function formatPeriodLabel(period: string): string {
 }
 
 const STATUS_META: Array<{ key: BoardStatus; label: string; color: string; tone: string }> = [
-  { key: 'Not Started', label: 'Chưa bắt đầu', color: '#475569', tone: '#F1F5F9' },
-  { key: 'In Progress', label: 'Đang làm', color: '#0284C7', tone: '#E0F2FE' },
-  { key: 'Review/Testing', label: 'Kiểm tra', color: '#B45309', tone: '#FEF3C7' },
-  { key: 'Done', label: 'Hoàn thành', color: '#1F8A4C', tone: '#E3F9E8' },
+  { key: 'Not Started', label: 'Chưa bắt đầu', color: '#64748B', tone: '#F1F5F9' },
+  { key: 'In Progress', label: 'Đang làm', color: '#2463EB', tone: '#EAF2FF' },
+  { key: 'Review/Testing', label: 'Kiểm tra', color: '#7754C8', tone: '#F1EBFF' },
+  { key: 'Done', label: 'Hoàn thành', color: '#16885A', tone: '#E9F8F1' },
 ];
 
 const PRIORITY_OPTIONS = [
   { key: 'High', label: 'Cao', color: '#DC2626', tone: '#FEE2E2' },
-  { key: 'Medium', label: 'Trung bình', color: '#B45309', tone: '#FEF3C7' },
-  { key: 'Low', label: 'Thấp', color: '#1F8A4C', tone: '#E3F9E8' },
+  { key: 'Medium', label: 'Trung bình', color: '#C27617', tone: '#FFF3E5' },
+  { key: 'Low', label: 'Thấp', color: '#16885A', tone: '#E9F8F1' },
 ] as const;
 
 function normalizeStatus(status?: string): BoardStatus {
@@ -1244,11 +1244,9 @@ export function KanbanTasksPanel({
                 <Text style={[styles.statusBadgeText, { color: st.color }]}>{st.label}</Text>
               </View>
             )}
-            <View style={[styles.statusBadge, { backgroundColor: pr.tone }]}>
-              <Text style={[styles.statusBadgeText, { color: pr.color }]}>
-                {pr.label}
-              </Text>
-            </View>
+            <Text style={[styles.priorityTag, { color: pr.color, backgroundColor: pr.tone }]}>
+              {pr.label}
+            </Text>
           </View>
           {task.dueDate && task.dueDate !== 'Chưa cập nhật' ? (
             <View style={styles.taskDueWrap}>
@@ -2264,8 +2262,8 @@ const styles = StyleSheet.create({
   taskTitle: { color: '#111827', fontSize: 13.5, fontWeight: '500', flex: 1, lineHeight: 19 },
   taskAssigneeInline: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '42%', flexShrink: 0 },
   taskAssigneeNameText: { color: '#6B7280', fontSize: 11.5, flexShrink: 1 },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
-  statusBadgeText: { fontSize: 11.5, lineHeight: 15, fontWeight: '500' },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 8 },
+  statusBadgeText: { fontSize: 10.5, fontWeight: '400' },
   taskRowMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   taskMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   taskAssigneeWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
@@ -2280,7 +2278,7 @@ const styles = StyleSheet.create({
   groupTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   groupPercent: { color: colors.primary, fontSize: 12, fontWeight: '600', flexShrink: 0 },
   groupSubDue: { color: '#6B7280', fontSize: 11.5, flexShrink: 0, marginTop: 2 },
-  priorityTag: { fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  priorityTag: { fontSize: 10, fontWeight: '400', paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 8, overflow: 'hidden' },
   taskProgressSummary: { gap: 2, marginTop: 1 },
   progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   taskProgressLabel: { color: '#6B7280', fontSize: 10.5, fontWeight: '500' },

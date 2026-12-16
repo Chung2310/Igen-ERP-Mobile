@@ -36,7 +36,6 @@ import { Card } from '@/components/Card';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
-import { StatusBadge } from '@/components/StatusBadge';
 import { HrApproveIcon, HrRejectIcon } from '@/features/hr/components/HrActionIcons';
 import {
   HrFormCustomRow,
@@ -738,12 +737,6 @@ export function HrLeavesPanel({
                       Lý do từ chối: {app.rejectReason}
                     </Text>
                   ) : null}
-
-                  <StatusBadge
-                    label={st === 'approved' ? 'Đã duyệt' : st === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}
-                    tone={st === 'approved' ? 'success' : st === 'rejected' ? 'danger' : 'warning'}
-                    style={{ marginTop: 4 }}
-                  />
                 </View>
               </Pressable>
             );
@@ -1382,7 +1375,7 @@ const styles = StyleSheet.create({
   },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  kindBadge: { color: '#0284C7', backgroundColor: '#E0F2FE', fontSize: 11.5, lineHeight: 15, fontWeight: '500', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  kindBadge: { color: colors.primary, backgroundColor: '#EAF2FF', fontSize: 10.5, fontWeight: '500', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   statusPendingText: { color: '#B45309' },
   statusApprovedText: { color: '#16885A' },
   statusRejectedText: { color: '#B91C1C' },
