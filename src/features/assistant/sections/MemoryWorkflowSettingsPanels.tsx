@@ -35,7 +35,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { Directory as ExpoDirectory, File as ExpoFile, Paths } from 'expo-file-system';
+import { File as ExpoFile, Paths } from 'expo-file-system';
+import * as LegacyFS from 'expo-file-system/legacy';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlignLeft, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronUp, ChevronsRight, Clock3, Download, FilePlus2, FileText, ImagePlus, Link2, Mic, Minus, Pause, Play, Plus, Presentation, RotateCcw, Search, Send, SlidersHorizontal, Sparkles, Square, TrendingUp, UploadCloud, Volume2, X } from 'lucide-react-native';
 import Svg, { Circle, Circle as SvgCircle, Defs, LinearGradient, Path, Path as SvgPath, Rect, Stop } from 'react-native-svg';
@@ -976,17 +977,45 @@ function saveSpeechHistory(items: GeneratedSpeechItem[]): void {
 
 const SPEECH_DOWNLOAD_DIR_KEY = 'studio.speech.downloadDirUri';
 
-async function readSpeechBytes(item: GeneratedSpeechItem): Promise<Uint8Array> {
-  if (item.blob && typeof item.blob.arrayBuffer === 'function') {
-    return new Uint8Array(await item.blob.arrayBuffer());
-  }
+async function readSpeechBase64(item: GeneratedSpeechItem): Promise<string> {
   if (item.uri) {
-    const res = await fetch(item.uri);
-    if (res.ok) {
-      return new Uint8Array(await res.arrayBuffer());
+    try {
+      return await LegacyFS.readAsStringAsync(item.uri, {
+        encoding: LegacyFS.EncodingType.Base64,
+      });
+    } catch {
+      // Fallback to blob below.
     }
   }
+  if (item.blob) {
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không đọc được dữ liệu âm thanh.'));
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const comma = result.indexOf(',');
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.readAsDataURL(item.blob!);
+    });
+  }
   throw new Error('Không tìm thấy dữ liệu tệp âm thanh để tải về.');
+}
+
+async function saveBase64ToAndroidDir(
+  dirUri: string,
+  fileName: string,
+  base64: string,
+): Promise<void> {
+  const safeName = fileName.replace(/\.mp3$/i, '');
+  const destUri = await LegacyFS.StorageAccessFramework.createFileAsync(
+    dirUri,
+    safeName,
+    'audio/mpeg',
+  );
+  await LegacyFS.writeAsStringAsync(destUri, base64, {
+    encoding: LegacyFS.EncodingType.Base64,
+  });
 }
 
 async function shareSpeechItem(item: GeneratedSpeechItem): Promise<void> {
@@ -1004,32 +1033,27 @@ async function shareSpeechItem(item: GeneratedSpeechItem): Promise<void> {
   }
 
   if (Platform.OS === 'android') {
-    const bytes = await readSpeechBytes(item);
+    const base64 = await readSpeechBase64(item);
     const savedDirUri = await SecureStore.getItemAsync(SPEECH_DOWNLOAD_DIR_KEY).catch(() => null);
     if (savedDirUri) {
       try {
-        const dir = new ExpoDirectory(savedDirUri);
-        const dest = dir.createFile(item.fileName, 'audio/mpeg');
-        dest.write(bytes);
+        await saveBase64ToAndroidDir(savedDirUri, item.fileName, base64);
         Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào máy.`);
         return;
       } catch {
-        // Folder permission expired or removed; prompt user to pick again below.
+        // Folder permission expired or removed; request directory permission below.
       }
     }
-    try {
-      const pickedDir = await withAppLockSuspended(() => ExpoDirectory.pickDirectoryAsync());
-      if (pickedDir?.uri) {
-        await SecureStore.setItemAsync(SPEECH_DOWNLOAD_DIR_KEY, pickedDir.uri).catch(() => {});
-        const dest = pickedDir.createFile(item.fileName, 'audio/mpeg');
-        dest.write(bytes);
-        Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào thư mục đã chọn.`);
-        return;
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (/cancel/i.test(msg)) return;
+    const perm = await withAppLockSuspended(() =>
+      LegacyFS.StorageAccessFramework.requestDirectoryPermissionsAsync(),
+    );
+    if (!perm.granted || !perm.directoryUri) {
+      return;
     }
+    await SecureStore.setItemAsync(SPEECH_DOWNLOAD_DIR_KEY, perm.directoryUri).catch(() => {});
+    await saveBase64ToAndroidDir(perm.directoryUri, item.fileName, base64);
+    Alert.alert('Đã tải về', `Đã lưu tệp "${item.fileName}" vào thư mục đã chọn.`);
+    return;
   }
 
   if (item.uri && (await Sharing.isAvailableAsync())) {
