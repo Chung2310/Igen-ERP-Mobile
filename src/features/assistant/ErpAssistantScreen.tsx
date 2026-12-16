@@ -1762,21 +1762,6 @@ export function ErpAssistantScreen({
                       <Text style={styles.plusToolSub}>Hiện thực hóa ý tưởng</Text>
                     </View>
                   </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Tạo slide thuyết trình"
-                    onPress={() => {
-                      setComposerMenuOpen(false);
-                      openStudioTool('slide');
-                    }}
-                    style={({ pressed }) => [styles.plusToolRow, pressed && styles.plusToolRowPressed]}
-                  >
-                    <FileText size={21} strokeWidth={1.75} color={colors.ink} />
-                    <View style={styles.plusToolCopy}>
-                      <Text style={styles.plusToolTitle}>Tạo slide</Text>
-                      <Text style={styles.plusToolSub}>Tạo trang trình bày nhanh</Text>
-                    </View>
-                  </Pressable>
                 </>
               ) : null}
               {activeTab === 'chat' ? (

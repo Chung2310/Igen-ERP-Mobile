@@ -8,6 +8,7 @@ import { colors } from '@/theme/colors';
 import { studioSamples, studioTools, type StudioSample, type StudioSampleGroup, type StudioTool } from './studioCatalog';
 
 const FEATURED_TOOL_IDS: Array<StudioTool['id']> = ['image', 'transcribe', 'speech'];
+const HIDDEN_TOOL_IDS: ReadonlyArray<StudioTool['id']> = ['slide', 'mindmap'];
 
 const SAMPLE_GROUPS: ReadonlyArray<StudioSampleGroup> = [
   'Nghệ thuật và sáng tạo',
@@ -67,7 +68,9 @@ function Catalog({ open, storageKey }: Props & { storageKey: string }) {
   const featuredTools = FEATURED_TOOL_IDS.map((id) => studioTools.find((t) => t.id === id)).filter(
     (t): t is StudioTool => Boolean(t),
   );
-  const moreTools = studioTools.filter((t) => !FEATURED_TOOL_IDS.includes(t.id));
+  const moreTools = studioTools.filter(
+    (t) => !FEATURED_TOOL_IDS.includes(t.id) && !HIDDEN_TOOL_IDS.includes(t.id),
+  );
 
   return (
     <View style={styles.page}>
