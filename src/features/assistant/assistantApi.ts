@@ -626,9 +626,7 @@ export async function transcribeStudioAudio(asset: {
       }
     }
 
-    throw new Error(
-      'Máy chủ nhận dạng giọng nói xử lý quá thời gian chờ (504). Vui lòng kiểm tra lại trong Lịch sử Studio sau ít phút hoặc thử tệp ngắn hơn.',
-    );
+    throw new Error('Hệ thống đang quá tải, vui lòng thử lại sau.');
   }
 }
 
