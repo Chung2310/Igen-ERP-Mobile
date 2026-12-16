@@ -448,8 +448,8 @@ const STATUS_META: Array<{ key: BoardStatus; label: string; color: string; tone:
 
 const PRIORITY_OPTIONS = [
   { key: 'High', label: 'Cao', color: '#DC2626', tone: '#FEE2E2' },
-  { key: 'Medium', label: 'Trung bình', color: '#C27617', tone: '#FFF3E5' },
-  { key: 'Low', label: 'Thấp', color: '#16885A', tone: '#E9F8F1' },
+  { key: 'Medium', label: 'Trung bình', color: '#B45309', tone: '#FEF3C7' },
+  { key: 'Low', label: 'Thấp', color: '#1F8A4C', tone: '#E3F9E8' },
 ] as const;
 
 function normalizeStatus(status?: string): BoardStatus {
@@ -1244,9 +1244,11 @@ export function KanbanTasksPanel({
                 <Text style={[styles.statusBadgeText, { color: st.color }]}>{st.label}</Text>
               </View>
             )}
-            <Text style={[styles.priorityTag, { color: pr.color, backgroundColor: pr.tone }]}>
-              {pr.label}
-            </Text>
+            <View style={[styles.statusBadge, { backgroundColor: pr.tone }]}>
+              <Text style={[styles.statusBadgeText, { color: pr.color }]}>
+                {pr.label}
+              </Text>
+            </View>
           </View>
           {task.dueDate && task.dueDate !== 'Chưa cập nhật' ? (
             <View style={styles.taskDueWrap}>
@@ -2263,7 +2265,7 @@ const styles = StyleSheet.create({
   taskAssigneeInline: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '42%', flexShrink: 0 },
   taskAssigneeNameText: { color: '#6B7280', fontSize: 11.5, flexShrink: 1 },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
-  statusBadgeText: { fontSize: 11.5, fontWeight: '500' },
+  statusBadgeText: { fontSize: 11.5, lineHeight: 15, fontWeight: '500' },
   taskRowMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   taskMetaGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   taskAssigneeWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
