@@ -6,6 +6,7 @@ import { StudioAssetEditor } from './StudioAssetEditor';
 import { StudioVideoPanel } from './StudioVideoPanel';
 import { StudioSlidePanel } from './StudioSlidePanel';
 import { StudioTranscribePanel } from './StudioTranscribePanel';
+import { ComposerAttachmentPreview } from './ComposerAttachmentPreview';
 import {
   FlowDoubleChevronIcon,
   GoogleGLogo,
@@ -1798,17 +1799,14 @@ function StudioWorkspace({
             </Pressable>
           </View>
 
-          {file ? (
-            <View style={styles.studioAttachedRow}>
-              <Text numberOfLines={1} style={styles.studioAttachedText}>Ảnh tham chiếu: {file.name}</Text>
-              <Pressable accessibilityLabel="Bỏ ảnh tham chiếu" onPress={() => setFile(null)} hitSlop={8}>
-                <X size={15} color="#64748B" />
-              </Pressable>
-            </View>
-          ) : null}
-
           {/* 2-Row Prompt Input Box (no magic wand) */}
           <View style={styles.studioImagePromptBox}>
+            {file ? (
+              <ComposerAttachmentPreview
+                items={[{ uri: file.uri, name: file.name, mimeType: file.mimeType, forceImage: true }]}
+                onRemove={() => setFile(null)}
+              />
+            ) : null}
             <TextInput
               value={prompt}
               onChangeText={setPrompt}
@@ -2160,6 +2158,12 @@ function StudioWorkspace({
           </ScrollView>
 
           <View style={styles.studioImagePromptBox}>
+            {file ? (
+              <ComposerAttachmentPreview
+                items={[{ uri: file.uri, name: file.name, mimeType: file.mimeType, forceImage: true }]}
+                onRemove={() => setFile(null)}
+              />
+            ) : null}
             <TextInput
               value={prompt}
               onChangeText={setPrompt}
@@ -3144,20 +3148,19 @@ function StudioWorkspace({
             </View>
           ) : null}
 
-          {file ? (
-            <View style={styles.studioAttachedRow}>
-              <Text numberOfLines={1} style={styles.studioAttachedText}>
-                {tool === 'chart' ? 'Tệp dữ liệu: ' : tool === 'infographic' ? 'Ảnh tham chiếu: ' : 'Tài liệu: '}
-                {file.name}
-              </Text>
-              <Pressable accessibilityLabel="Bỏ tệp" onPress={() => setFile(null)} hitSlop={8}>
-                <X size={15} color="#64748B" />
-              </Pressable>
-            </View>
-          ) : null}
-
           {/* 2-Row Prompt Input Box (no magic wand) */}
           <View style={styles.studioImagePromptBox}>
+            {file ? (
+              <ComposerAttachmentPreview
+                items={[{
+                  uri: file.uri,
+                  name: file.name,
+                  mimeType: file.mimeType,
+                  forceImage: tool === 'infographic',
+                }]}
+                onRemove={() => setFile(null)}
+              />
+            ) : null}
             <TextInput
               value={prompt}
               onChangeText={setPrompt}

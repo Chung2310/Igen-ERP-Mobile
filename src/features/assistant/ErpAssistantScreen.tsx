@@ -8,6 +8,7 @@ import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { ErpTurnForms } from './sections/ErpTurnForms';
 import { ConversationDetails } from './sections/ConversationDetails';
+import { ComposerAttachmentPreview } from './sections/ComposerAttachmentPreview';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -1435,25 +1436,16 @@ export function ErpAssistantScreen({
       {/* Unified Floating Card Dock: Composer Pill + 4-Icon Bottom Nav */}
       <View style={[styles.floatingDockOuter, keyboardVisible && styles.floatingDockOuterKeyboard]}>
         {detail && <ConversationDetails key={conversationId} detail={detail} id={conversationId} branchId={branchId} close={() => setDetail(null)} />}
-        {attachments.length > 0 ? (
-          <ScrollView horizontal style={styles.attachmentsRow} contentContainerStyle={styles.attachmentsContent} keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
-            {attachments.map((asset, index) => (
-              <Pressable
-                accessibilityLabel={'Bỏ tệp ' + asset.name}
-                key={asset.uri + index}
-                onPress={() => setAttachments((prev) => prev.filter((_, i) => i !== index))}
-                style={styles.attachmentChip}
-              >
-                <Text numberOfLines={1} style={styles.attachmentChipText}>{asset.name} ×</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
         <View style={styles.floatingDockCard}>
           {/* Rounded Gray Composer Pill (2-row layout when Deep Research is active) */}
           {deepResearch && activeTab === 'chat' ? (
             <View style={styles.composerResearchBox}>
+              {attachments.length > 0 ? (
+                <ComposerAttachmentPreview
+                  items={attachments.map((asset) => ({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType }))}
+                  onRemove={(idx) => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                />
+              ) : null}
               <TextInput
                 maxLength={6000}
                 value={draft}
@@ -1574,6 +1566,15 @@ export function ErpAssistantScreen({
                 }
               />
             ) : null}
+            {attachments.length > 0 ? (
+              <View style={styles.composerAttachmentsInline}>
+                <ComposerAttachmentPreview
+                  items={attachments.map((asset) => ({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType }))}
+                  onRemove={(idx) => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                />
+              </View>
+            ) : null}
+            <View style={styles.composerPillRow}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tùy chọn & đính kèm"
@@ -1687,6 +1688,7 @@ export function ErpAssistantScreen({
                 <VoiceLiveWaveIcon size={20} color="#0F172A" />
               </Pressable>
             )}
+            </View>
           </View>
           )}
 
@@ -2982,8 +2984,6 @@ const styles = StyleSheet.create({
     borderColor: '#E5ECF6',
   },
   composerPillInner: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
     backgroundColor: '#F3F5F9',
     borderRadius: 24,
     paddingLeft: 8,
@@ -2991,6 +2991,16 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     gap: 6,
     position: 'relative',
+  },
+  composerAttachmentsInline: {
+    paddingLeft: 4,
+    paddingRight: 4,
+    paddingTop: 4,
+  },
+  composerPillRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
   },
   composerPillVoiceGlow: {
     backgroundColor: '#FFFFFF',
