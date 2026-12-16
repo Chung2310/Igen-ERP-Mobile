@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -263,6 +264,18 @@ export function StudioTranscribePanel({
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [transcriptTitle, setTranscriptTitle] = useState('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [renameDraft, setRenameDraft] = useState('');
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -451,6 +464,7 @@ export function StudioTranscribePanel({
                               ),
                             );
                             setEditingSegmentId(null);
+                            Keyboard.dismiss();
                             showToast('Đã lưu chỉnh sửa');
                           }}
                           style={({ pressed }) => [styles.segmentIconBtn, pressed && styles.pressed]}
@@ -502,8 +516,8 @@ export function StudioTranscribePanel({
           )}
         </ScrollView>
 
-        {/* Pinned Bottom Audio Player Bar */}
-        {lastAudioUri ? (
+        {/* Pinned Bottom Audio Player Bar (hidden while editing or keyboard is open so edit box stays visible) */}
+        {lastAudioUri && !keyboardVisible && !editingSegmentId ? (
           <View style={[styles.resultPlayerFooter, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.scrubRow}>
               <Text style={styles.timeLabel}>{formatClock(currentTime)}</Text>
