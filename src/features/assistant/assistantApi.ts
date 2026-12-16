@@ -540,16 +540,13 @@ export async function transcribeStudioAudio(asset: {
   file?: Blob;
 }): Promise<AssistantStudioTranscript> {
   const form = new FormData();
-  if (Platform.OS === 'web') {
-    const file = asset.file ?? await (await fetch(asset.uri)).blob();
-    form.append('audio', file, asset.name);
+  if (asset.file) {
+    form.append('audio', asset.file, asset.name);
   } else {
-    const file = new ExpoFile(asset.uri);
-    form.append('audio', {
-      name: asset.name,
-      type: asset.mimeType || file.type || 'audio/mpeg',
-      bytes: () => file.bytes(),
-    } as unknown as Blob);
+    const localFile = await fetch(asset.uri);
+    if (!localFile.ok) throw new Error('Không đọc được tệp âm thanh đã chọn trên thiết bị.');
+    const blob = await localFile.blob();
+    form.append('audio', blob, asset.name);
   }
   const res = await apiRequest<{ data: AssistantStudioTranscript }>(
     '/chatbot/assistant/studio/transcriptions',
