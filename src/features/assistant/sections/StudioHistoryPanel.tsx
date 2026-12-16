@@ -6,10 +6,10 @@ import { colors } from '@/theme/colors';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
 import type { AssistantChartHistoryItem, AssistantSlideHistoryItem, AssistantStudioTranscript } from '../types';
 
-const filters = ['Tất cả', 'Ảnh', 'Biểu đồ', 'Giọng đọc', 'Chép lời'] as const;
+const filters = ['Tất cả', 'Ảnh', 'Giọng đọc', 'Chép lời'] as const;
 type Filter = typeof filters[number];
 
-export function StudioHistoryPanel({ images, slides: _slides, charts, transcripts, speeches, loading, onBack, onSaveImage, onEdit, avatar, children }: {
+export function StudioHistoryPanel({ images, slides: _slides, charts: _charts, transcripts, speeches, loading, onBack, onSaveImage, onEdit: _onEdit, avatar, children }: {
   images: Array<{ id: string; prompt: string; imageUrl?: string }>;
   slides: AssistantSlideHistoryItem[];
   charts: AssistantChartHistoryItem[];
@@ -27,10 +27,9 @@ export function StudioHistoryPanel({ images, slides: _slides, charts, transcript
   const [expanded, setExpanded] = useState<string | null>(null);
   const matches = (value: string) => value.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi'));
   const visibleImages = images.filter(item => matches(item.prompt));
-  const visibleCharts = charts.filter(item => matches(item.title || 'Biểu đồ dữ liệu'));
   const visibleSpeeches = speeches.filter(item => matches(item.title));
   const visibleTranscripts = transcripts.filter(item => matches(`${item.fileName} ${item.text}`));
-  const counts = [visibleImages.length, visibleCharts.length, visibleSpeeches.length, visibleTranscripts.length];
+  const counts = [visibleImages.length, visibleSpeeches.length, visibleTranscripts.length];
   const total = counts.reduce((sum, count) => sum + count, 0);
   const visibleCount = filter === 'Tất cả' ? total : counts[filters.indexOf(filter) - 1];
   const show = (value: Filter) => filter === 'Tất cả' || filter === value;
@@ -58,7 +57,6 @@ export function StudioHistoryPanel({ images, slides: _slides, charts, transcript
         {loading ? <View style={s.empty}><ActivityIndicator color={colors.primary} /><Text style={s.subtitle}>Đang tải lịch sử…</Text></View> : <>
           {!visibleCount ? <View style={s.empty}><StudioHistoryIllustration /><Text style={s.sectionTitle}>{query.trim() ? 'Không tìm thấy nội dung' : 'Chưa có nội dung'}</Text><Text style={s.emptyText}>{query.trim() ? 'Thử từ khóa khác hoặc chọn loại nội dung khác.' : 'Nội dung bạn tạo trong Studio sẽ xuất hiện tại đây.'}</Text></View> : null}
           {show(filters[1]) && visibleImages.length > 0 ? <View style={s.section}>{visibleImages.map(item => <View key={item.id} style={s.row}><Image source={{ uri: item.imageUrl }} resizeMode="cover" style={s.image} /><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.prompt || 'AI Studio'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Lưu hoặc chia sẻ ảnh" onPress={() => item.imageUrl && onSaveImage(item.imageUrl)} style={s.download}><Download size={18} color={colors.primary} /></Pressable></View>)}</View> : null}
-          {show('Biểu đồ') && visibleCharts.length > 0 ? <View style={s.section}>{visibleCharts.map(item => <Pressable key={item.id} onPress={() => onEdit('charts', item.id)} style={s.row}><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.title || 'Biểu đồ dữ liệu'}</Text><Text style={s.meta}>{dateLabel(item.createdAt)}</Text></View><ChevronRight size={19} color={colors.muted} /></Pressable>)}</View> : null}
           {show('Giọng đọc') && visibleSpeeches.length > 0 ? <View style={s.section}>{visibleSpeeches.map(item => <View key={item.id}>{item.content}</View>)}</View> : null}
           {show('Chép lời') && visibleTranscripts.length > 0 ? <View style={s.section}>{visibleTranscripts.map(item => <Pressable key={item.id} onPress={() => setExpanded(expanded === item.id ? null : item.id)} style={s.row}><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.fileName}</Text><Text numberOfLines={expanded === item.id ? undefined : 2} style={s.meta}>{item.text}</Text></View></Pressable>)}</View> : null}
         </>}

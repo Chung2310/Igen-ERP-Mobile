@@ -8,7 +8,7 @@ import { colors } from '@/theme/colors';
 import { studioSamples, studioTools, type StudioSample, type StudioSampleGroup, type StudioTool } from './studioCatalog';
 
 const FEATURED_TOOL_IDS: Array<StudioTool['id']> = ['image', 'transcribe', 'speech'];
-const HIDDEN_TOOL_IDS: ReadonlyArray<StudioTool['id']> = ['slide', 'mindmap'];
+const HIDDEN_TOOL_IDS: ReadonlyArray<StudioTool['id']> = ['slide', 'mindmap', 'chart'];
 
 const SAMPLE_GROUPS: ReadonlyArray<StudioSampleGroup> = [
   'Nghệ thuật và sáng tạo',
