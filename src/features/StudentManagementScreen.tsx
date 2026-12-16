@@ -2432,18 +2432,6 @@ function renderArea(area: Area, lists: Lists, actions: Actions) {
         />
       )))}
       {empty(lists.students, 'Chưa có học viên phù hợp với bộ lọc học phí.')}
-      <HrFormSectionTitle title="Giao dịch gần đây" style={{ marginTop: 14 }} />
-      {renderGrouped(feePayments.map((item, idx) => (
-        <EntityCard
-          key={item.id || item._id || idx}
-          isFirst={idx === 0}
-          title={item.studentName || lists.students.find((student) => student.id === item.studentId)?.fullName || 'Học viên'}
-          subtitle={`${money(item.amount)} · ${item.date || item.paidOn || '—'} · ${item.method || '—'}`}
-          details={[]}
-          onPress={() => actions.openEntityDetail({ kind: 'payment', item })}
-        />
-      )))}
-      {empty(lists.payments, 'Chưa có giao dịch học phí.')}
     </View>;
   }
   if (area === 'notifications') {
