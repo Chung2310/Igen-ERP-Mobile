@@ -1,5 +1,4 @@
-import { File as ExpoFile } from 'expo-file-system';
-import { Platform } from 'react-native';
+import * as LegacyFS from 'expo-file-system/legacy';
 import { apiRequest } from '@/core/network/apiClient';
 import type {
   AgentChatMessage,
@@ -533,6 +532,44 @@ export async function createStudioChart(input: {
   return res?.data ?? {};
 }
 
+async function appendPickedFile(
+  form: FormData,
+  fieldName: string,
+  asset: { uri: string; name: string; mimeType?: string | null; file?: Blob },
+  fallbackMime: string,
+): Promise<void> {
+  if (asset.file) {
+    form.append(fieldName, asset.file, asset.name);
+    return;
+  }
+  const mime = asset.mimeType || fallbackMime;
+  try {
+    const res = await fetch(asset.uri);
+    if (res.ok || res.status === 0) {
+      const blob = await res.blob();
+      if (blob && blob.size > 0) {
+        form.append(fieldName, blob, asset.name);
+        return;
+      }
+    }
+  } catch {
+    // Fallback to LegacyFS base64 read below.
+  }
+  const base64 = await LegacyFS.readAsStringAsync(asset.uri, {
+    encoding: LegacyFS.EncodingType.Base64,
+  });
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  form.append(fieldName, {
+    name: asset.name,
+    type: mime,
+    bytes: async () => bytes,
+  } as unknown as Blob);
+}
+
 export async function transcribeStudioAudio(asset: {
   uri: string;
   name: string;
@@ -540,14 +577,7 @@ export async function transcribeStudioAudio(asset: {
   file?: Blob;
 }): Promise<AssistantStudioTranscript> {
   const form = new FormData();
-  if (asset.file) {
-    form.append('audio', asset.file, asset.name);
-  } else {
-    const localFile = await fetch(asset.uri);
-    if (!localFile.ok) throw new Error('Không đọc được tệp âm thanh đã chọn trên thiết bị.');
-    const blob = await localFile.blob();
-    form.append('audio', blob, asset.name);
-  }
+  await appendPickedFile(form, 'audio', asset, 'audio/mpeg');
   const res = await apiRequest<{ data: AssistantStudioTranscript }>(
     '/chatbot/assistant/studio/transcriptions',
     { method: 'POST', body: form },
@@ -586,14 +616,7 @@ export async function extractStudioSpeechDocument(
   file: { uri: string; name: string; mimeType?: string | null; file?: Blob },
 ): Promise<{ text: string; fileName: string }> {
   const form = new FormData();
-  if (file.file) {
-    form.append('document', file.file, file.name);
-  } else {
-    const localFile = await fetch(file.uri);
-    if (!localFile.ok) throw new Error('Không đọc được tệp đã chọn trên thiết bị.');
-    const blob = await localFile.blob();
-    form.append('document', blob, file.name);
-  }
+  await appendPickedFile(form, 'document', file, 'application/octet-stream');
   const res = await apiRequest<{ data?: { text?: string; fileName?: string } }>(
     '/chatbot/assistant/speech/document',
     { method: 'POST', body: form },
