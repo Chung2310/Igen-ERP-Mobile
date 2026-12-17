@@ -853,7 +853,6 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
             <Pressable onPress={() => setDetailItem(item)} style={styles.cleanRowBody}>
               <Text style={styles.cleanRowTitle}>{item.name}</Text>
               <Text style={styles.cleanSubMeta}>{item.sku} · {item.unit} · <Text style={styles.cleanRowMoney}>{money(item.price, item.currency)}</Text></Text>
-              <Text style={styles.cleanSubMeta}>{catalogStatusLabel(item, currentDate)} · Hiệu lực {item.effectiveFrom || 'ngay'} đến {item.effectiveTo || 'không thời hạn'}</Text>
               {Boolean(Object.keys(item.attributes ?? {}).length) && <Text numberOfLines={2} style={styles.cleanSubMeta}>{Object.entries(item.attributes ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</Text>}
             </Pressable>
           </View>
