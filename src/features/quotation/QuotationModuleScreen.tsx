@@ -600,19 +600,20 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         }}
       >
         <View style={styles.searchRow}>
-          <View style={styles.searchBox}>
-            <Search size={16} strokeWidth={1.6} color="#94A3B8" />
+          <View style={[styles.searchBox, { backgroundColor: colors.white }]}>
+            <Search size={17} color={colors.muted} />
             <TextInput
+              accessibilityLabel={kind === 'estimate' ? 'Tìm kiếm dự toán' : 'Tìm kiếm báo giá'}
               value={search}
               onChangeText={(value) => { setSearch(value); setPage(1); }}
               placeholder={kind === 'estimate' ? 'Tìm mã dự toán, khách hàng...' : 'Tìm mã báo giá, khách hàng...'}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.muted}
               style={styles.searchInput}
               returnKeyType="search"
             />
             {search ? (
-              <Pressable onPress={() => { setSearch(''); setPage(1); }} hitSlop={8}>
-                <X size={14} color="#94A3B8" />
+              <Pressable onPress={() => { setSearch(''); setPage(1); }} hitSlop={8} style={styles.clearSearchBtn} accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm">
+                <X size={15} color={colors.muted} />
               </Pressable>
             ) : null}
           </View>
@@ -1169,7 +1170,7 @@ function QuoteDetail({
                     <Text style={styles.lineAmount}>{formatMoney((Number(quantity) || 0) * line.unitPrice, line.currency)}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.lineAmount}>{formatMoney(line.lineTotal, line.currency)}</Text>
+                  <Text style={styles.lineAmount}>{formatMoney(line.lineTotal || (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), line.currency)}</Text>
                 )}
               </View>
             );
@@ -2059,6 +2060,7 @@ const styles = StyleSheet.create({
   permissionTitle: { color: '#0F172A', fontSize: 16, fontWeight: '600', marginTop: 12 },
   permissionCopy: { color: '#64748B', fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 6 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  clearSearchBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99 },
   searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
   summaryInlineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 5, paddingHorizontal: 2, marginBottom: 4 },

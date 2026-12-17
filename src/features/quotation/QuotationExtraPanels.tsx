@@ -1224,7 +1224,16 @@ function CatalogEditor({ visible, item, duplicate, onClose, onSave }: { visible:
 }
 
 export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuoteHandled, canReadContracts, canReadAcceptances, canReadTemplates, canManage, canManageAcceptance, canUseAi }: { scope: QuotationScope; view: 'contracts' | 'acceptances'; initialQuote?: Quote | null; onInitialQuoteHandled?: () => void; canReadContracts: boolean; canReadAcceptances: boolean; canReadTemplates: boolean; canManage: boolean; canManageAcceptance: boolean; canUseAi: boolean }) {
+  const [search, setSearch] = useState('');
   const [contracts, setContracts] = useState<QuotationContract[]>([]);
+  const visibleContracts = useMemo(() => {
+    const normalize = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const query = normalize(search.trim());
+    return contracts.filter((contract) => normalize([
+      contract.contractNumber, contract.quoteNumber, contract.customerName,
+      contract.customerPhone, contract.customerEmail, contract.projectName,
+    ].join(' ')).includes(query));
+  }, [contracts, search]);
   const [records, setRecords] = useState<AcceptanceRecord[]>([]);
   const [approvedQuotes, setApprovedQuotes] = useState<Quote[]>([]);
   const [templates, setTemplates] = useState<QuotationTemplate[]>([]);
@@ -1405,25 +1414,31 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 20) + 84;
   return <View style={styles.container}><ScrollView contentContainerStyle={[styles.pageContent, { paddingBottom: bottomPad }]} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(true); }} tintColor={colors.primary} colors={[colors.primary]} />}>
+    {view === 'contracts' ? <View style={styles.searchRow}>
+      <View style={[styles.searchBox, { backgroundColor: colors.white }]}>
+        <Search size={17} color={colors.muted} />
+        <TextInput value={search} onChangeText={setSearch} accessibilityLabel="Tìm kiếm hợp đồng" placeholder="Tìm mã hợp đồng, khách hàng, công trình..." placeholderTextColor={colors.muted} style={styles.searchInput} returnKeyType="search" />
+        {search ? <Pressable onPress={() => setSearch('')} accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm hợp đồng" hitSlop={8} style={styles.clearSearchBtn}><X size={15} color={colors.muted} /></Pressable> : null}
+      </View>
+    </View> : null}
     {!!error && <ErrorCard error={error} />}
     {loading ? <CenteredPageLoader /> : view === 'contracts' ? (
-      contracts.length > 0 ? (
+      visibleContracts.length > 0 ? (
         <View style={styles.listFlat}>
-          {contracts.map((contract) => {
+          {visibleContracts.map((contract) => {
             const rawProject = (contract.projectName || '').trim();
-            const projectOrQuote =
+            const projectName =
               rawProject && !/^(không có|chưa có|none|n\/a|-)$/i.test(rawProject)
                 ? rawProject
-                : (contract.quoteNumber || '').trim();
+                : '';
             return (
               <Pressable key={contract._id} onPress={() => { void openContract(contract._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
                 <View style={styles.cleanRowBody}>
                   <Text numberOfLines={1} style={styles.cleanTitleLine}>
                     <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
-                    <Text style={styles.cleanRowCode}> · {contract.contractNumber}</Text>
                   </Text>
                   <Text numberOfLines={1} style={styles.cleanSubMeta}>
-                    {projectOrQuote ? `${projectOrQuote} · ` : ''}
+                    {projectName ? `${projectName} · ` : ''}
                     <Text style={styles.cleanRowMoney}>{money(contract.total, contract.currency)}</Text>
                   </Text>
                 </View>
@@ -1431,7 +1446,7 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
             );
           })}
         </View>
-      ) : <EmptyState text="Chưa có hợp đồng." />
+      ) : <EmptyState text={search.trim() ? 'Không tìm thấy hợp đồng phù hợp.' : 'Chưa có hợp đồng.'} />
     ) : (
       <>
         {records.length > 0 ? (
@@ -1525,7 +1540,7 @@ function ContractDetailSheet({ scope, contract, canManage, canManageAcceptance, 
     <Text style={styles.sectionTitle}>Thông tin hai bên</Text>
     {[['Khách hàng', contract.customerName], ['Địa chỉ khách hàng', contract.customerAddress], ['Người đại diện', contract.customerRepresentative], ['Email / điện thoại', [contract.customerEmail, contract.customerPhone].filter(Boolean).join(' · ')], ['Đơn vị thực hiện', contract.companyName], ['Đại diện bên thực hiện', contract.companyRepresentative], ['Địa chỉ đơn vị', contract.companyAddress], ['MST đơn vị', contract.companyTaxId]].map(([label, value]) => <InfoRow key={label} label={label} value={value} />)}
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Hạng mục hợp đồng ({contract.lines.length})</Text></View>
-    {contract.lines.map((line, index) => <View key={`${line.catalogItemId}-${index}`} style={styles.budgetLine}><View style={styles.budgetLineCopy}><Text style={styles.rowTitle}>{line.name}</Text><Text style={styles.mutedText}>{line.quantity} {line.unit} · {money(line.unitPrice, line.currency)}</Text></View><Text style={styles.lineTotal}>{money(line.lineTotal, line.currency)}</Text></View>)}
+    {contract.lines.map((line, index) => <View key={`${line.catalogItemId}-${index}`} style={styles.budgetLine}><View style={styles.budgetLineCopy}><Text style={styles.rowTitle}>{line.name}</Text><Text style={styles.mutedText}>{line.quantity} {line.unit} · {money(line.unitPrice, line.currency)}</Text></View><Text style={styles.lineTotal}>{money(line.lineTotal || (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), line.currency)}</Text></View>)}
     <View style={styles.subSection}><Text style={styles.sectionTitle}>Điều khoản</Text>{fields.map(([key, label, multiline]) => editable ? (key === 'signedDate' ? <DateTimeField key={key} label={label} mode="date" value={form[key] ?? ''} onChange={(value) => set(key, value)} /> : <Field key={key} label={label} value={form[key] ?? ''} onChangeText={(value) => set(key, value)} multiline={multiline} keyboardType={key === 'depositAmount' ? 'decimal-pad' : undefined} />) : <InfoRow key={key} label={label.replace(' *', '')} value={key === 'depositAmount' ? money(contract.depositAmount ?? 0, contract.currency) : key === 'signedDate' ? date(form[key]) : form[key] ?? ''} />)}</View>
     {!!contract.template && <InfoRow label="Mẫu sử dụng" value={contract.template.name || contract.template.originalFilename} />}
     {!!error && <ErrorCard error={error} />}
@@ -1878,6 +1893,7 @@ const styles = StyleSheet.create({
   rowTitle: { color: '#0F172A', fontSize: 13.5, fontWeight: '400' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  clearSearchBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99 },
   searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
   searchIconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', alignItems: 'center', justifyContent: 'center' },
