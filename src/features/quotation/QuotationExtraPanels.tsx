@@ -1459,7 +1459,6 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
         ) : null}
         {canReadContracts && signedContractsWithoutRecord.length > 0 ? (
           <View style={[styles.subSection, { marginTop: records.length > 0 ? 16 : 4 }]}>
-            <Text style={styles.sectionTitle}>Hợp đồng đã ký, chưa nghiệm thu</Text>
             <View style={styles.listFlat}>
               {signedContractsWithoutRecord.map((contract) => (
                 <Pressable key={contract._id} onPress={() => { void createAcceptanceFor(contract); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
