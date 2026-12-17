@@ -1,7 +1,7 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
-import { IgenEmptyState } from '@/components/EmptyStateIllustration';
+import { IgenQuotationEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -104,7 +104,7 @@ function date(value?: string | null) {
 function today() { const value = new Date(); return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`; }
 function messageAlert(title: string, cause: unknown) { showAppAlert({ title, message: messageOf(cause), tone: 'danger' }); }
 
-function EmptyState({ text }: { text: string }) { return <IgenEmptyState message={text} />; }
+function EmptyState({ text }: { text: string }) { return <IgenQuotationEmptyState message={text} />; }
 
 export function GeneratedFileActions({ scope, sourceId, kind, updatedAt, canGenerate, blocked = false, label, onGenerate }: { scope: QuotationScope; sourceId: string; kind: 'budget' | 'contract' | 'acceptance' | 'settlement' | 'estimate' | 'estimate_draft'; updatedAt?: string; canGenerate: boolean; blocked?: boolean; label: string; onGenerate: () => Promise<unknown> }) {
   const [file, setFile] = useState<{ id: string; filename: string; mimeType?: string; createdAt?: string } | null>(null);

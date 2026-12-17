@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 type IgenEmptyStateProps = {
   message?: string;
@@ -741,6 +741,131 @@ export function IgenHrEmptyState({
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <IgenHrEmptyIllustration
+        width={compact ? 144 : 176}
+        height={compact ? 106 : 130}
+      />
+      <Text style={styles.message}>{message}</Text>
+    </View>
+  );
+}
+
+/**
+ * Minh họa SVG riêng cho phân hệ Báo giá / Dự toán / Hợp đồng / Bảng giá (không dùng mascot).
+ */
+export function IgenQuotationEmptyIllustration({
+  width = 176,
+  height = 130,
+}: {
+  width?: number;
+  height?: number;
+}) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 160 118" fill="none">
+      {/* Soft pastel sky aura */}
+      <Ellipse cx="80" cy="60" rx="58" ry="42" fill="#EEF6FF" fillOpacity={0.85} />
+      <Ellipse cx="80" cy="98" rx="44" ry="7.5" fill="#DCEBFB" fillOpacity={0.75} />
+
+      {/* Subtle floating geometric accents */}
+      <Circle cx="28" cy="40" r="3.4" fill="#CBE4FD" />
+      <Circle cx="133" cy="36" r="2.6" fill="#BFDBFE" />
+      <Path
+        d="M126 24V30M123 27H129"
+        stroke="#7CC4F8"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <Path
+        d="M32 76V81M29.5 78.5H34.5"
+        stroke="#93C5FD"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+
+      {/* Back tilted price-sheet / estimate sheet */}
+      <G transform="rotate(-7 76 58)">
+        <Rect
+          x="43"
+          y="22"
+          width="58"
+          height="70"
+          rx="10"
+          fill="#F5FAFF"
+          stroke="#C8E1FA"
+          strokeWidth="1.6"
+        />
+        <Rect x="51" y="32" width="24" height="4" rx="2" fill="#D4E8FC" />
+        <Rect x="51" y="42" width="38" height="3.2" rx="1.6" fill="#E3F0FD" />
+        <Rect x="51" y="50" width="32" height="3.2" rx="1.6" fill="#E3F0FD" />
+      </G>
+
+      {/* Main crisp quotation / invoice document card */}
+      <Rect
+        x="52"
+        y="18"
+        width="62"
+        height="76"
+        rx="11"
+        fill="#FFFFFF"
+        stroke="#93C5FD"
+        strokeWidth="1.8"
+      />
+
+      {/* Document pastel header strip */}
+      <Rect x="59" y="25" width="48" height="12" rx="5" fill="#E8F3FF" />
+      <Circle cx="66" cy="31" r="2.6" fill="#60A5FA" />
+      <Rect x="72" y="29.4" width="22" height="3.2" rx="1.6" fill="#93C5FD" />
+
+      {/* Line-item rows (left description + right price pill) */}
+      <Rect x="60" y="45" width="24" height="3.4" rx="1.7" fill="#CBD5E1" />
+      <Rect x="91" y="45" width="15" height="3.4" rx="1.7" fill="#BFDBFE" />
+
+      <Rect x="60" y="54.5" width="20" height="3.4" rx="1.7" fill="#DCE5F2" />
+      <Rect x="91" y="54.5" width="15" height="3.4" rx="1.7" fill="#D5E7FC" />
+
+      <Rect x="60" y="64" width="26" height="3.4" rx="1.7" fill="#DCE5F2" />
+      <Rect x="91" y="64" width="15" height="3.4" rx="1.7" fill="#D5E7FC" />
+
+      {/* Dashed subtotal divider */}
+      <Path
+        d="M60 74.5H106"
+        stroke="#D3E7FC"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeDasharray="3 3"
+      />
+
+      {/* Total bar */}
+      <Rect x="60" y="80" width="16" height="4" rx="2" fill="#93C5FD" />
+      <Rect x="84" y="80" width="22" height="4" rx="2" fill="#3B82F6" fillOpacity={0.75} />
+
+      {/* Floating pastel price-tag / coin badge at bottom-right */}
+      <Circle
+        cx="114"
+        cy="78"
+        r="13.5"
+        fill="#FFFFFF"
+        stroke="#60A5FA"
+        strokeWidth="2"
+      />
+      <Circle cx="114" cy="78" r="9.8" fill="#EFF6FF" />
+      <Path
+        d="M114 72.2V83.8M117.1 74.6C116.5 73.7 115.4 73.3 114 73.3C112.1 73.3 111 74.2 111 75.5C111 76.9 112.1 77.4 114 77.9C115.9 78.4 117.1 79 117.1 80.5C117.1 81.9 115.8 82.8 113.9 82.8C112.3 82.8 111.2 82.2 110.7 81.3"
+        stroke="#2563EB"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function IgenQuotationEmptyState({
+  message = 'Chưa có dữ liệu',
+  compact = false,
+}: IgenEmptyStateProps) {
+  return (
+    <View style={[styles.wrap, compact && styles.wrapCompact]}>
+      <IgenQuotationEmptyIllustration
         width={compact ? 144 : 176}
         height={compact ? 106 : 130}
       />

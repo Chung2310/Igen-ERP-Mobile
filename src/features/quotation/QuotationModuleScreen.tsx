@@ -1,7 +1,7 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { BrandLoader, CenteredPageLoader } from '@/components/BrandLoader';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
-import { IgenEmptyState } from '@/components/EmptyStateIllustration';
+import { IgenQuotationEmptyState } from '@/components/EmptyStateIllustration';
 import {
   ModuleSectionSwitcher,
   useModuleSectionTransition,
@@ -658,7 +658,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
               ))}
             </View>
           ) : scopeReady && !error ? (
-            <IgenEmptyState
+            <IgenQuotationEmptyState
               message={search || status ? 'Không có chứng từ phù hợp bộ lọc.' : kind === 'estimate' ? 'Chưa có dự toán nào.' : 'Chưa có báo giá khách nào.'}
             />
           ) : null}
