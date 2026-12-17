@@ -152,14 +152,14 @@ function statusLabel(status: QuoteStatus) {
 
 function statusTextColor(status: QuoteStatus) {
   if (status === 'approved') return '#16885A';
-  if (status === 'pending_review') return '#B45309';
+  if (status === 'pending_review') return '#EA580C';
   if (status === 'needs_info' || status === 'rejected') return '#DC2626';
   return '#64748B';
 }
 
 function statusColor(status: QuoteStatus) {
   if (status === 'approved') return { color: '#16885A', backgroundColor: '#E8F7F0' };
-  if (status === 'pending_review') return { color: '#9A6500', backgroundColor: '#FFF4D8' };
+  if (status === 'pending_review') return { color: '#EA580C', backgroundColor: '#FFF7ED' };
   if (status === 'needs_info' || status === 'rejected') return { color: '#B54745', backgroundColor: '#FDEDEC' };
   return { color: '#52627A', backgroundColor: '#EEF1F6' };
 }
@@ -622,7 +622,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
           <View style={styles.summaryInlineLine}>
             <Text numberOfLines={1} style={styles.summaryInlineText}>
               Tổng: <Text style={styles.summaryInlineVal}>{stats.total}</Text>
-              {'  ·  '}Chờ duyệt: <Text style={{ color: '#B45309', fontWeight: '600' }}>{stats.pending}</Text>
+              {'  ·  '}Chờ duyệt: <Text style={{ color: '#EA580C', fontWeight: '600' }}>{stats.pending}</Text>
               {stats.approvedRevenue > 0 ? (
                 <>
                   {'  ·  '}Đã duyệt: <Text style={{ color: '#16885A', fontWeight: '600' }}>{formatMoney(stats.approvedRevenue)}</Text>
