@@ -374,9 +374,16 @@ export async function deleteExam(id: string, scope?: BranchScope) {
   await request(`/exams/${encodeURIComponent(id)}`, scope, { method: 'DELETE' });
 }
 
-export async function getEligibleExamStudents(id: string, scope?: BranchScope) {
+export async function getEligibleExamStudents(id: string, scope?: BranchScope): Promise<StudentRecord[]> {
   const response = await request<Envelope>(`/exams/${encodeURIComponent(id)}/eligible-students`, scope);
-  return rows<StudentRecord>(response, ['students']);
+  return rows<Record<string, unknown>>(response, ['students'])
+    .map((row) => ({
+      ...(row as unknown as StudentRecord),
+      id: String(row.id ?? row._id ?? ''),
+      fullName: String(row.fullName ?? row.name ?? '').trim(),
+      phone: String(row.phone ?? '').trim(),
+    }))
+    .filter((item) => Boolean(item.id));
 }
 
 export async function assignExamStudents(id: string, studentIds: string[], scope?: BranchScope) {
