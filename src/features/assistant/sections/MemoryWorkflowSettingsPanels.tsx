@@ -1,4 +1,5 @@
 import { StudioHistoryPanel } from './StudioHistoryPanel';
+import type { ConversationHistoryListProps } from './ConversationHistoryList';
 import { AssistantUserAvatar } from '../components/AssistantUserAvatar';
 import { StudioHome } from './StudioHome';
 import { studioSamples, studioTools, type StudioAspectRatio, type StudioSample, type StudioTool } from './studioCatalog';
@@ -16,6 +17,7 @@ import {
   VoiceGearIcon,
 } from '../components/AssistantIcons';
 import { PopupError } from '@/components/PopupError';
+import { ApiError } from '@/core/network/apiClient';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -133,20 +135,176 @@ function VietnamFlagDot({ size = 14 }: { size?: number }) {
   );
 }
 
+function resolveImageMimeType(asset: DocumentPicker.DocumentPickerAsset): string {
+  if (asset.mimeType && /^image\/[a-z0-9.+-]+$/i.test(asset.mimeType)) {
+    return asset.mimeType.toLowerCase();
+  }
+  const target = `${asset.name || ''} ${asset.uri || ''}`.toLowerCase();
+  if (target.includes('.png')) return 'image/png';
+  if (target.includes('.webp')) return 'image/webp';
+  if (target.includes('.gif')) return 'image/gif';
+  return 'image/jpeg';
+}
+
+function normalizeImageDataUrl(dataUrl: string, fallbackMime: string): string {
+  if (!dataUrl.startsWith('data:')) return dataUrl;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) return dataUrl;
+  const header = dataUrl.slice(0, commaIdx);
+  if (/^data:image\/[a-z0-9.+-]+;base64$/i.test(header)) {
+    return dataUrl;
+  }
+  return `data:${fallbackMime};base64,${dataUrl.slice(commaIdx + 1)}`;
+}
+
 async function assetToDataUrl(asset: DocumentPicker.DocumentPickerAsset) {
-  const response = await fetch(asset.uri);
-  if (!response.ok) throw new Error('Không đọc được ảnh đã chọn.');
-  const blob = await response.blob();
-  return new Promise<string>((resolve, reject) => {
+  const mimeType = resolveImageMimeType(asset);
+  try {
+    const response = await fetch(asset.uri);
+    if (response.ok || response.status === 0) {
+      const blob = await response.blob();
+      if (blob && blob.size > 0) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Không chuyển được ảnh sang định dạng tải lên.'));
+          reader.onload = () => {
+            const raw = String(reader.result ?? '');
+            if (!raw.startsWith('data:')) reject(new Error('Ảnh không có dữ liệu hợp lệ.'));
+            else resolve(normalizeImageDataUrl(raw, mimeType));
+          };
+          reader.readAsDataURL(blob);
+        });
+        return dataUrl;
+      }
+    }
+  } catch {
+    // Fallback to LegacyFS base64 read on native devices when fetch(uri) fails.
+  }
+  if (Platform.OS !== 'web') {
+    const base64 = await LegacyFS.readAsStringAsync(asset.uri, {
+      encoding: LegacyFS.EncodingType.Base64,
+    });
+    if (base64) {
+      return `data:${mimeType};base64,${base64}`;
+    }
+  }
+  throw new Error('Không đọc được ảnh đã chọn.');
+}
+
+function dataUrlToBase64Parts(dataUrl: string): { base64: string; mimeType: string; ext: string } {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) throw new Error('Dữ liệu hình ảnh không hợp lệ.');
+  const header = dataUrl.slice(0, commaIdx);
+  const mimeMatch = /^data:([^;]+)/i.exec(header);
+  const mimeType = mimeMatch?.[1]?.toLowerCase() || 'image/png';
+  const base64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  const ext = mimeType.includes('jpeg') || mimeType.includes('jpg')
+    ? 'jpg'
+    : mimeType.includes('webp')
+      ? 'webp'
+      : 'png';
+  return { base64, mimeType, ext };
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function blobToBase64String(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Không chuyển được ảnh sang định dạng tải lên.'));
-    reader.onload = () => {
-      const dataUrl = String(reader.result ?? '');
-      if (!dataUrl.startsWith('data:')) reject(new Error('Ảnh không có dữ liệu hợp lệ.'));
-      else resolve(dataUrl);
+    reader.onerror = () => reject(new Error('Không đọc được dữ liệu hình ảnh.'));
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
     };
     reader.readAsDataURL(blob);
   });
+}
+
+const IMAGE_DOWNLOAD_DIR_KEY = 'studio.image.downloadDirUri';
+
+async function saveImageUrlExport(url: string) {
+  let base64: string;
+  let mimeType = 'image/png';
+  let ext = 'png';
+  let blob: Blob | null = null;
+
+  if (url.startsWith('data:')) {
+    const parsed = dataUrlToBase64Parts(url);
+    base64 = parsed.base64;
+    mimeType = parsed.mimeType;
+    ext = parsed.ext;
+  } else {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Không tải được hình ảnh đã tạo.');
+    blob = await response.blob();
+    mimeType = blob.type || 'image/png';
+    ext = mimeType.includes('jpeg') || mimeType.includes('jpg')
+      ? 'jpg'
+      : mimeType.includes('webp')
+        ? 'webp'
+        : 'png';
+    base64 = Platform.OS === 'android' ? await blobToBase64String(blob) : '';
+  }
+
+  const fileName = `assistant-image-${Date.now()}.${ext}`;
+
+  if (Platform.OS === 'android') {
+    const savedDirUri = await SecureStore.getItemAsync(IMAGE_DOWNLOAD_DIR_KEY).catch(() => null);
+    if (savedDirUri) {
+      try {
+        await saveBase64ToAndroidDir(savedDirUri, fileName, base64, mimeType);
+        Alert.alert('Đã tải về', `Đã lưu ảnh "${fileName}" vào máy.`);
+        return;
+      } catch {
+        // Folder permission expired or removed; request directory permission below.
+      }
+    }
+    const perm = await withAppLockSuspended(() =>
+      LegacyFS.StorageAccessFramework.requestDirectoryPermissionsAsync(),
+    );
+    if (!perm.granted || !perm.directoryUri) {
+      return;
+    }
+    await SecureStore.setItemAsync(IMAGE_DOWNLOAD_DIR_KEY, perm.directoryUri).catch(() => {});
+    await saveBase64ToAndroidDir(perm.directoryUri, fileName, base64, mimeType);
+    Alert.alert('Đã tải về', `Đã lưu ảnh "${fileName}" vào thư mục đã chọn.`);
+    return;
+  }
+
+  if (blob) {
+    await saveAndShareExport(blob, fileName, mimeType);
+  } else {
+    await saveAndShareExport(base64ToBytes(base64), fileName, mimeType);
+  }
+}
+
+function formatStudioErrorMessage(err: unknown): string {
+  const baseMsg = err instanceof Error ? err.message : 'Không thể tạo sản phẩm AI lúc này.';
+  if (!(err instanceof ApiError) || !err.details || typeof err.details !== 'object') {
+    return baseMsg;
+  }
+  const detailsObj = err.details as Record<string, unknown>;
+  const extra = detailsObj.errors ?? detailsObj.details ?? detailsObj.issues;
+  if (Array.isArray(extra) && extra.length > 0) {
+    const first = extra[0];
+    if (typeof first === 'string' && first.trim()) return `${baseMsg} (${first.trim()})`;
+    if (first && typeof first === 'object') {
+      const item = first as Record<string, unknown>;
+      const path = Array.isArray(item.path) ? item.path.join('.') : String(item.field ?? item.path ?? '');
+      const msg = String(item.message ?? item.msg ?? '').trim();
+      const summary = [path, msg].filter(Boolean).join(': ');
+      if (summary) return `${baseMsg} (${summary})`;
+    }
+  }
+  return baseMsg;
 }
 
 // --- 1. Memory Panel ---
@@ -598,11 +756,15 @@ export function StudioPanel({
   initialTool = null,
   onClearInitialTool,
   onSubpageChange,
+  onConversationHistory,
+  conversationHistory,
   userInitial = 'U',
 }: {
   initialTool?: StudioTool['id'] | 'history' | null;
   onClearInitialTool?: () => void;
   onSubpageChange?: (isOpen: boolean) => void;
+  onConversationHistory?: (mode: 'qa' | 'work', query?: string) => void;
+  conversationHistory?: Omit<ConversationHistoryListProps, 'mode'>;
   userInitial?: string;
 } = {}) {
   const [page, setPage] = useState<StudioPage | null>(initialTool ? { tool: initialTool } : null);
@@ -632,6 +794,8 @@ export function StudioPanel({
           page={page}
           userInitial={userInitial}
           onBack={() => setPage(null)}
+          onConversationHistory={onConversationHistory}
+          conversationHistory={conversationHistory}
         />
       )}
     </View>
@@ -1008,12 +1172,13 @@ async function saveBase64ToAndroidDir(
   dirUri: string,
   fileName: string,
   base64: string,
+  mimeType = 'audio/mpeg',
 ): Promise<void> {
-  const safeName = fileName.replace(/\.mp3$/i, '');
+  const safeName = fileName.replace(/\.[a-z0-9]+$/i, '');
   const destUri = await LegacyFS.StorageAccessFramework.createFileAsync(
     dirUri,
     safeName,
-    'audio/mpeg',
+    mimeType,
   );
   await LegacyFS.writeAsStringAsync(destUri, base64, {
     encoding: LegacyFS.EncodingType.Base64,
@@ -1166,7 +1331,7 @@ function SpeechAudioItem({
         hitSlop={8}
         style={({ pressed }) => [styles.speechShareBtn, pressed && { opacity: 0.65 }]}
       >
-        <Download size={18} strokeWidth={1.85} color={colors.primary} />
+        <Download size={18} strokeWidth={1.85} color={flat ? '#000000' : colors.primary} />
       </Pressable>
     </View>
   );
@@ -1186,15 +1351,20 @@ function StudioWorkspace({
   page,
   userInitial,
   onBack,
+  onConversationHistory,
+  conversationHistory,
 }: {
   page: StudioPage;
   userInitial: string;
   onBack: () => void;
+  onConversationHistory?: (mode: 'qa' | 'work', query?: string) => void;
+  conversationHistory?: Omit<ConversationHistoryListProps, 'mode'>;
 }) {
   const insets = useSafeAreaInsets();
   const tool = page.tool;
   const selected = studioTools.find((item) => item.id === tool);
   const [editor, setEditor] = useState<{ id: string; kind: 'slides' | 'charts' } | null>(null);
+  const [openedHistoryTranscript, setOpenedHistoryTranscript] = useState<AssistantStudioTranscript | null>(null);
   const [slides, setSlides] = useState<AssistantSlideHistoryItem[]>([]);
   const [charts, setCharts] = useState<AssistantChartHistoryItem[]>([]);
   const [transcripts, setTranscripts] = useState<AssistantStudioTranscript[]>([]);
@@ -1315,7 +1485,7 @@ function StudioWorkspace({
       const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({
         type: tool === 'transcribe'
           ? ['audio/*']
-          : tool === 'image' || tool === 'editImage' || tool === 'infographic'
+          : tool === 'image' || tool === 'editImage'
             ? ['image/*']
             : tool === 'chart'
               ? [
@@ -1356,10 +1526,7 @@ function StudioWorkspace({
 
   const onSaveImageUrl = useCallback(async (url: string) => {
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Không tải được hình ảnh đã tạo.');
-      const image = await response.blob();
-      await saveAndShareExport(image, 'assistant-image.png', image.type || 'image/png');
+      await saveImageUrlExport(url);
     } catch (err) {
       Alert.alert('Không lưu được ảnh', err instanceof Error ? err.message : 'Vui lòng thử lại.');
     }
@@ -1426,7 +1593,7 @@ function StudioWorkspace({
         setLatestTranscript(result);
         setLatestResult(`Đã chép lời: ${result.fileName}`);
       } else if (tool === 'image' || tool === 'infographic') {
-        const referenceImage = file ? await assetToDataUrl(file) : undefined;
+        const referenceImage = tool === 'image' && file ? await assetToDataUrl(file) : undefined;
         const layoutInstruction = infographicLayout !== 'Tự động' ? ` Sử dụng bố cục dạng ${infographicLayout}.` : '';
         const imagePrompt = tool === 'infographic'
           ? `Tạo một infographic rõ ràng, dễ đọc từ nội dung sau.${layoutInstruction} Dùng tiêu đề, các mục ngắn và bố cục trực quan. Nội dung: ${submittedPrompt}`
@@ -1487,7 +1654,7 @@ function StudioWorkspace({
       }
     } catch (err) {
       if (genTokenRef.current !== token) return;
-      const errMsg = err instanceof Error ? err.message : 'Không thể tạo sản phẩm AI lúc này.';
+      const errMsg = formatStudioErrorMessage(err);
       if (isConversationalTool) {
         setStudioTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, status: 'error', resultText: errMsg } : t)));
       } else {
@@ -1501,10 +1668,7 @@ function StudioWorkspace({
   const onSaveImage = useCallback(async () => {
     if (!latestImage) return;
     try {
-      const response = await fetch(latestImage);
-      if (!response.ok) throw new Error('Không tải được hình ảnh đã tạo.');
-      const image = await response.blob();
-      await saveAndShareExport(image, 'assistant-image.png', image.type || 'image/png');
+      await saveImageUrlExport(latestImage);
     } catch (err) {
       Alert.alert('Không lưu được ảnh', err instanceof Error ? err.message : 'Vui lòng thử lại.');
     }
@@ -2092,14 +2256,6 @@ function StudioWorkspace({
           ) : file ? (
             <View style={styles.studioResultWrap}>
               <Image source={{ uri: file.uri }} style={styles.studioResultImage} resizeMode="contain" />
-              <View style={styles.studioEditSourceActions}>
-                <Pressable onPress={() => void onPickFile()} style={styles.studioSaveBtn}>
-                  <Text style={styles.studioSaveBtnText}>Đổi ảnh gốc</Text>
-                </Pressable>
-                <Pressable onPress={() => setFile(null)} style={styles.studioRemoveSourceBtn}>
-                  <X size={16} color="#64748B" />
-                </Pressable>
-              </View>
             </View>
           ) : (
             <View style={styles.studioImageEmptyHero}>
@@ -3150,13 +3306,12 @@ function StudioWorkspace({
 
           {/* 2-Row Prompt Input Box (no magic wand) */}
           <View style={styles.studioImagePromptBox}>
-            {file ? (
+            {file && tool !== 'infographic' ? (
               <ComposerAttachmentPreview
                 items={[{
                   uri: file.uri,
                   name: file.name,
                   mimeType: file.mimeType,
-                  forceImage: tool === 'infographic',
                 }]}
                 onRemove={() => setFile(null)}
               />
@@ -3171,34 +3326,34 @@ function StudioWorkspace({
               style={styles.studioImagePromptInput}
             />
             <View style={styles.studioImagePromptFooter}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  tool === 'infographic'
-                    ? 'Chọn ảnh tham chiếu'
-                    : tool === 'mindmap'
+              {tool === 'infographic' ? (
+                <View />
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    tool === 'mindmap'
                       ? 'Chọn nguồn đầu vào Mindmap'
                       : 'Chọn tệp đính kèm'
-                }
-                disabled={creating}
-                onPress={() => {
-                  if (tool === 'mindmap') {
-                    setMindmapSourceSheetOpen(true);
-                  } else {
-                    void onPickFile();
                   }
-                }}
-                hitSlop={8}
-                style={({ pressed }) => [styles.studioPromptIconBtn, pressed && { opacity: 0.65 }]}
-              >
-                {tool === 'infographic' ? (
-                  <QuickImageIcon size={22} color={file ? colors.primary : colors.ink} />
-                ) : tool === 'mindmap' ? (
-                  <Plus size={22} strokeWidth={1.9} color={file || mindmapSourceType !== 'text' ? colors.primary : colors.ink} />
-                ) : (
-                  <FilePlus2 size={21} strokeWidth={1.85} color={file ? colors.primary : colors.ink} />
-                )}
-              </Pressable>
+                  disabled={creating}
+                  onPress={() => {
+                    if (tool === 'mindmap') {
+                      setMindmapSourceSheetOpen(true);
+                    } else {
+                      void onPickFile();
+                    }
+                  }}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.studioPromptIconBtn, pressed && { opacity: 0.65 }]}
+                >
+                  {tool === 'mindmap' ? (
+                    <Plus size={22} strokeWidth={1.9} color={file || mindmapSourceType !== 'text' ? colors.primary : colors.ink} />
+                  ) : (
+                    <FilePlus2 size={21} strokeWidth={1.85} color={file ? colors.primary : colors.ink} />
+                  )}
+                </Pressable>
+              )}
               {creating ? (
                 <Pressable
                   accessibilityRole="button"
@@ -3695,8 +3850,26 @@ function StudioWorkspace({
     );
   }
 
+  if (openedHistoryTranscript) {
+    return (
+      <StudioTranscribePanel
+        file={null}
+        creating={false}
+        latestTranscript={openedHistoryTranscript}
+        userInitial={userInitial}
+        onBack={() => setOpenedHistoryTranscript(null)}
+        onPickFile={() => void onPickFile()}
+        onClearFile={() => setFile(null)}
+        onConvert={() => void onCreate()}
+        onClearTranscript={() => setOpenedHistoryTranscript(null)}
+      />
+    );
+  }
+
   return (
     <StudioHistoryPanel
+      onConversationHistory={onConversationHistory}
+      conversationHistory={conversationHistory}
       images={savedImageHistory}
       slides={slides}
       charts={charts}
@@ -3714,6 +3887,7 @@ function StudioWorkspace({
       onBack={onBack}
       onSaveImage={(url) => void onSaveImageUrl(url)}
       onEdit={(kind, id) => setEditor({ kind, id })}
+      onOpenTranscript={(item) => setOpenedHistoryTranscript(item)}
       avatar={<StudioUserAvatar initial={userInitial} />}
     >
       {editor && <StudioAssetEditor key={editor.id} {...editor} close={() => setEditor(null)} refresh={load} />}

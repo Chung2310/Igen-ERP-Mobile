@@ -1,7 +1,7 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { BrandLoader, CenteredPageLoader } from '@/components/BrandLoader';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
-import { IgenEmptyState } from '@/components/EmptyStateIllustration';
+import { IgenQuotationEmptyState } from '@/components/EmptyStateIllustration';
 import {
   ModuleSectionSwitcher,
   useModuleSectionTransition,
@@ -108,7 +108,7 @@ import type {
 } from '@/features/quotation/types';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
-import { BudgetPlannerPanel, CatalogPanel, ContractWorkflowPanel, GeneratedFileActions, QuoteTemplatePanel } from '@/features/quotation/QuotationExtraPanels';
+import { BudgetPlannerPanel, CatalogPanel, ContractWorkflowPanel, GeneratedFilePanel, QuoteTemplatePanel, useGeneratedFileActions } from '@/features/quotation/QuotationExtraPanels';
 import { colors } from '@/theme/colors';
 
 const emptyStats: QuoteListStats = {
@@ -152,14 +152,14 @@ function statusLabel(status: QuoteStatus) {
 
 function statusTextColor(status: QuoteStatus) {
   if (status === 'approved') return '#16885A';
-  if (status === 'pending_review') return '#B45309';
+  if (status === 'pending_review') return '#EA580C';
   if (status === 'needs_info' || status === 'rejected') return '#DC2626';
   return '#64748B';
 }
 
 function statusColor(status: QuoteStatus) {
   if (status === 'approved') return { color: '#16885A', backgroundColor: '#E8F7F0' };
-  if (status === 'pending_review') return { color: '#9A6500', backgroundColor: '#FFF4D8' };
+  if (status === 'pending_review') return { color: '#EA580C', backgroundColor: '#FFF7ED' };
   if (status === 'needs_info' || status === 'rejected') return { color: '#B54745', backgroundColor: '#FDEDEC' };
   return { color: '#52627A', backgroundColor: '#EEF1F6' };
 }
@@ -600,19 +600,20 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         }}
       >
         <View style={styles.searchRow}>
-          <View style={styles.searchBox}>
-            <Search size={16} strokeWidth={1.6} color="#94A3B8" />
+          <View style={[styles.searchBox, { backgroundColor: colors.white }]}>
+            <Search size={17} color={colors.muted} />
             <TextInput
+              accessibilityLabel={kind === 'estimate' ? 'Tìm kiếm dự toán' : 'Tìm kiếm báo giá'}
               value={search}
               onChangeText={(value) => { setSearch(value); setPage(1); }}
               placeholder={kind === 'estimate' ? 'Tìm mã dự toán, khách hàng...' : 'Tìm mã báo giá, khách hàng...'}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.muted}
               style={styles.searchInput}
               returnKeyType="search"
             />
             {search ? (
-              <Pressable onPress={() => { setSearch(''); setPage(1); }} hitSlop={8}>
-                <X size={14} color="#94A3B8" />
+              <Pressable onPress={() => { setSearch(''); setPage(1); }} hitSlop={8} style={styles.clearSearchBtn} accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm">
+                <X size={15} color={colors.muted} />
               </Pressable>
             ) : null}
           </View>
@@ -622,7 +623,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
           <View style={styles.summaryInlineLine}>
             <Text numberOfLines={1} style={styles.summaryInlineText}>
               Tổng: <Text style={styles.summaryInlineVal}>{stats.total}</Text>
-              {'  ·  '}Chờ duyệt: <Text style={{ color: '#B45309', fontWeight: '600' }}>{stats.pending}</Text>
+              {'  ·  '}Chờ duyệt: <Text style={{ color: '#EA580C', fontWeight: '600' }}>{stats.pending}</Text>
               {stats.approvedRevenue > 0 ? (
                 <>
                   {'  ·  '}Đã duyệt: <Text style={{ color: '#16885A', fontWeight: '600' }}>{formatMoney(stats.approvedRevenue)}</Text>
@@ -658,7 +659,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
               ))}
             </View>
           ) : scopeReady && !error ? (
-            <IgenEmptyState
+            <IgenQuotationEmptyState
               message={search || status ? 'Không có chứng từ phù hợp bộ lọc.' : kind === 'estimate' ? 'Chưa có dự toán nào.' : 'Chưa có báo giá khách nào.'}
             />
           ) : null}
@@ -724,7 +725,6 @@ function QuoteRow({ quote, onPress }: { quote: Quote; onPress: () => void }) {
         <View style={styles.cleanRowTopLine}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
             <Text style={styles.quoteRowTitle}>{quote.customerName || 'Khách hàng chưa xác định'}</Text>
-            <Text style={styles.quoteRowCode}> · {quote.quoteNumber}</Text>
           </Text>
         </View>
         <Text numberOfLines={1} style={styles.cleanSubMeta}>
@@ -973,7 +973,19 @@ function QuoteDetail({
         ),
     );
 
+  const estimateFile = useGeneratedFileActions({
+    scope,
+    sourceId: quote._id,
+    kind: quote.status === 'approved' ? 'estimate' : 'estimate_draft',
+    updatedAt: quote.updatedAt,
+    canGenerate: canUseAi,
+    blocked: hasUnsavedChanges || needsAiRecalculation,
+    enabled: quote.kind !== 'customer',
+    onGenerate: () => queueEstimateExport(scope, quote._id, quote.status !== 'approved'),
+  });
+
   const hasAnyAction = Boolean(
+    (quote.kind !== 'customer' && (estimateFile.canDownload || canUseAi)) ||
     editable ||
       (quote.kind === 'customer' && canManage && canUseAi) ||
       (quote.status === 'approved' && quote.kind !== 'customer' && canManageContract) ||
@@ -1169,7 +1181,7 @@ function QuoteDetail({
                     <Text style={styles.lineAmount}>{formatMoney((Number(quantity) || 0) * line.unitPrice, line.currency)}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.lineAmount}>{formatMoney(line.lineTotal, line.currency)}</Text>
+                  <Text style={styles.lineAmount}>{formatMoney(line.lineTotal || (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), line.currency)}</Text>
                 )}
               </View>
             );
@@ -1303,7 +1315,7 @@ function QuoteDetail({
         </View>
       </View>
     ) : (
-      <GeneratedFileActions scope={scope} sourceId={quote._id} kind={quote.status === 'approved' ? 'estimate' : 'estimate_draft'} updatedAt={quote.updatedAt} label="File dự toán theo mẫu" canGenerate={canUseAi} blocked={hasUnsavedChanges || needsAiRecalculation} onGenerate={() => queueEstimateExport(scope, quote._id, quote.status !== 'approved')} />
+      <GeneratedFilePanel actions={estimateFile} label="File dự toán theo mẫu" showActions={false} />
     )}
 
     {rejectOpen ? (
@@ -1331,7 +1343,7 @@ function QuoteDetail({
 
   {hasAnyAction ? (
     <HrFab
-      label="Tùy chọn báo giá"
+      label={quote.kind === 'customer' ? 'Tùy chọn báo giá' : 'Tùy chọn dự toán'}
       icon={<Ellipsis size={24} strokeWidth={2.2} color={colors.white} />}
       onPress={() => setActionSheetOpen(true)}
     />
@@ -1344,6 +1356,30 @@ function QuoteDetail({
         onPress={() => {}}
       >
         <View style={styles.bottomSheetHandle} />
+
+        {quote.kind !== 'customer' && estimateFile.canDownload ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={estimateFile.downloadDisabled}
+            onPress={() => { setActionSheetOpen(false); void estimateFile.download(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, estimateFile.downloadDisabled && styles.disabled]}
+          >
+            <Files size={18} strokeWidth={1.6} color={colors.ink} />
+            <Text style={styles.actionSheetRowText}>Tải / chia sẻ</Text>
+          </Pressable>
+        ) : null}
+
+        {quote.kind !== 'customer' && canUseAi ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={estimateFile.generateDisabled}
+            onPress={() => { setActionSheetOpen(false); void estimateFile.generate(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, estimateFile.generateDisabled && styles.disabled]}
+          >
+            {estimateFile.busy || estimateFile.generating ? <ActivityIndicator size="small" color={colors.ink} /> : <RefreshCw size={18} strokeWidth={1.6} color={colors.ink} />}
+            <Text style={styles.actionSheetRowText}>{estimateFile.generateLabel}</Text>
+          </Pressable>
+        ) : null}
 
         {editable ? (
           <Pressable
@@ -2059,6 +2095,7 @@ const styles = StyleSheet.create({
   permissionTitle: { color: '#0F172A', fontSize: 16, fontWeight: '600', marginTop: 12 },
   permissionCopy: { color: '#64748B', fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 6 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  clearSearchBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99 },
   searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
   summaryInlineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 5, paddingHorizontal: 2, marginBottom: 4 },

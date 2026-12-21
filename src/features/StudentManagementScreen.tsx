@@ -1481,6 +1481,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
         } else if (entityDetail.kind === 'exam') {
           const item = entityDetail.item;
           items.push(
+            { key: 'assign', label: 'Xếp thí sinh', icon: <UsersRound size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); void openExamAssignment(item); } },
+            { key: 'scores', label: 'Nhập điểm', icon: <ClipboardCheck size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openExamScores(item); } },
             { key: 'edit', label: 'Sửa kỳ thi', icon: <Pencil size={17} color={colors.primary} />, onPress: () => { setEntityDetail(null); openEdit(item); } },
             { key: 'delete', label: 'Xóa kỳ thi', icon: <Trash2 size={17} color="#DC2626" />, destructive: true, onPress: () => { setEntityDetail(null); confirmDelete('kỳ thi', () => deleteExam(item.id, scope)); } },
           );
@@ -1543,21 +1545,6 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
                 <Text style={styles.detailLabel}>Trạng thái</Text>
                 <Badge label={entityDetail.item.status || 'Sắp diễn ra'} />
               </View>
-              {canManage ? (
-                <>
-                  <HrFormSectionTitle title="Tác vụ kỳ thi" style={{ marginTop: 18 }} />
-                  <View style={styles.twoColumns}>
-                    <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); void openExamAssignment(target); }} style={[styles.saveButton, { flex: 1, gap: 6 }]}>
-                      <UsersRound size={14} color={colors.white} />
-                      <Text style={styles.saveText}>Xếp thí sinh</Text>
-                    </Pressable>
-                    <Pressable onPress={() => { const target = entityDetail.item; setEntityDetail(null); openExamScores(target); }} style={[styles.secondaryWide, { flex: 1, marginVertical: 0 }]}>
-                      <ClipboardCheck size={14} color={colors.primary} />
-                      <Text style={styles.secondaryWideText}>Nhập điểm</Text>
-                    </Pressable>
-                  </View>
-                </>
-              ) : null}
             </>
           ) : entityDetail.kind === 'payment' ? (
             <>

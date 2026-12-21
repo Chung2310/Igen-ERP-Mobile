@@ -1,5 +1,7 @@
 import { File as ExpoFile } from 'expo-file-system';
-import { apiRequest } from '@/core/network/apiClient';
+import { ApiError, apiRequest } from '@/core/network/apiClient';
+import { getResourceUploadLimits } from '@/features/resourcesApi';
+import { checkResourceUploadSize, ResourceUploadSizeError, type ResourceUploadLimits } from '@/features/resourceUploadLimits';
 import type {
   ChatAttachment,
   ChatColleague,
@@ -132,7 +134,11 @@ export async function getChatColleagues(signal?: AbortSignal): Promise<ChatColle
   return res?.data ?? res?.users ?? [];
 }
 
-const MAX_CHAT_UPLOAD_BYTES = 25 * 1024 * 1024;
+export async function getChatUploadLimits(): Promise<ResourceUploadLimits> {
+  return getResourceUploadLimits();
+}
+
+export { checkResourceUploadSize as checkChatUploadSize, ResourceUploadSizeError as ChatUploadSizeError };
 
 function normalizeChatMimeType(mimeType?: string, fileName?: string): string {
   const raw = (mimeType || '').trim().toLowerCase();
@@ -190,14 +196,16 @@ async function blobToBase64(blob: Blob): Promise<string> {
 async function uriToDataUrl(
   uri: string,
   mimeType: string,
+  fileName: string,
+  limits: ResourceUploadLimits,
 ): Promise<{ dataUrl: string; byteSize: number }> {
+  const checkSize = (size: number) => checkResourceUploadSize({ name: fileName, mimeType, size }, limits);
+  const base64Bytes = (value: string) => Math.max(0, Math.floor(value.length * 3 / 4) - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0));
   if (uri.startsWith('data:')) {
     const commaIdx = uri.indexOf(',');
     const b64 = commaIdx >= 0 ? uri.slice(commaIdx + 1) : '';
-    const byteSize = Math.ceil(b64.length * 0.75);
-    if (byteSize > MAX_CHAT_UPLOAD_BYTES) {
-      throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
-    }
+    const byteSize = base64Bytes(b64);
+    checkSize(byteSize);
     return { dataUrl: uri, byteSize };
   }
 
@@ -210,25 +218,21 @@ async function uriToDataUrl(
   } catch {
     // Ignore stat errors on provider-backed URIs; size will be checked below.
   }
-  if (knownSize > MAX_CHAT_UPLOAD_BYTES) {
-    throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
-  }
+  checkSize(knownSize);
 
   let base64 = '';
   try {
     const response = await fetch(uri);
     if (response.ok) {
       const blob = await response.blob();
-      if (blob.size > MAX_CHAT_UPLOAD_BYTES) {
-        throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
-      }
+      checkSize(blob.size);
       if (!knownSize && blob.size > 0) {
         knownSize = blob.size;
       }
       base64 = await blobToBase64(blob);
     }
   } catch (err) {
-    if (err instanceof Error && err.message.includes('25 MB')) {
+    if (err instanceof ResourceUploadSizeError) {
       throw err;
     }
     // Fall back to ExpoFile below if fetch is unsupported for this URI.
@@ -241,10 +245,8 @@ async function uriToDataUrl(
   if (!base64) {
     throw new Error('Không đọc được dữ liệu tệp trên thiết bị.');
   }
-  const byteSize = knownSize || Math.ceil(base64.length * 0.75);
-  if (byteSize > MAX_CHAT_UPLOAD_BYTES) {
-    throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
-  }
+  const byteSize = Math.max(knownSize, base64Bytes(base64));
+  checkSize(byteSize);
   return {
     dataUrl: `data:${mimeType};base64,${base64}`,
     byteSize,
@@ -256,12 +258,14 @@ export async function uploadChatAttachment(file: {
   name: string;
   mimeType?: string;
   size?: number;
-}): Promise<ChatAttachment> {
+}, uploadLimits?: ResourceUploadLimits): Promise<ChatAttachment> {
   const mimeType = normalizeChatMimeType(file.mimeType, file.name);
-  const { dataUrl, byteSize } = await uriToDataUrl(file.uri, mimeType);
+  const limits = uploadLimits || await getChatUploadLimits();
+  checkResourceUploadSize({ ...file, mimeType }, limits);
+  const { dataUrl, byteSize } = await uriToDataUrl(file.uri, mimeType, file.name, limits);
   const finalSize =
     typeof file.size === 'number' && Number.isFinite(file.size) && file.size > 0
-      ? file.size
+      ? Math.max(file.size, byteSize)
       : byteSize;
 
   const res = await apiRequest<{
@@ -277,6 +281,11 @@ export async function uploadChatAttachment(file: {
       mimeType,
       size: finalSize,
     },
+  }).catch((cause: unknown) => {
+    if (cause instanceof ApiError && cause.status === 413) {
+      throw new ResourceUploadSizeError(`Không thể gửi tệp “${file.name}”. ${cause.message}`);
+    }
+    throw cause;
   });
   const url = res?.url ?? res?.data?.url;
   const uploadToken = res?.uploadToken ?? res?.data?.uploadToken;

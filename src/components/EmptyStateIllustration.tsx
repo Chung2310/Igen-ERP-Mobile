@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 type IgenEmptyStateProps = {
   message?: string;
@@ -8,95 +8,95 @@ type IgenEmptyStateProps = {
 };
 
 /**
- * Minh họa SVG mờ lấy cảm hứng từ robot iGen cho trạng thái chưa có dữ liệu.
- * Hiển thị text tiếng Việt nét mỏng, không hiện mã HTTP kỹ thuật.
+ * Minh họa SVG phong cách pastel xanh trời (thư mục tài liệu trống & kính lúp)
+ * cho trạng thái chưa có dữ liệu chung (không dùng mascot).
  */
 export function IgenEmptyState({
   message = 'Chưa có dữ liệu',
   compact = false,
 }: IgenEmptyStateProps) {
-  const width = compact ? 114 : 140;
-  const height = compact ? 84 : 103;
+  const width = compact ? 132 : 164;
+  const height = compact ? 96 : 120;
 
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
-      <Svg width={width} height={height} viewBox="0 0 120 88" fill="none">
-        {/* Soft pastel cloud aura behind robot */}
-        <Ellipse cx="60" cy="74" rx="34" ry="5.5" fill="#E3F2FD" fillOpacity={0.75} />
-        <Path
-          d="M27 64C19.5 64 14 58.6 14 51.6C14 45.4 18.6 40.3 24.6 39.4C26.4 29.8 34.8 22.5 45 22.5C50.2 22.5 55 24.4 58.7 27.6C62.1 24.8 66.4 23.2 71.1 23.2C81.3 23.2 89.7 31 90.6 41C97.1 42 102 47.4 102 54C102 60.6 96.6 64 90 64H27Z"
-          fill="#E5F4FD"
-          fillOpacity={0.78}
-        />
+      <Svg width={width} height={height} viewBox="0 0 160 118" fill="none">
+        {/* Soft pastel sky aura & ground shadow */}
+        <Ellipse cx="80" cy="60" rx="56" ry="40" fill="#EEF6FF" fillOpacity={0.85} />
+        <Ellipse cx="80" cy="96" rx="42" ry="7" fill="#DCEBFB" fillOpacity={0.75} />
 
-        {/* Subtle floating sparkles */}
+        {/* Subtle geometric accents */}
+        <Circle cx="30" cy="40" r="3.2" fill="#CBE4FD" />
+        <Circle cx="132" cy="36" r="2.6" fill="#BFDBFE" />
         <Path
-          d="M24 22L25.2 25.2L28.4 26.4L25.2 27.6L24 30.8L22.8 27.6L19.6 26.4L22.8 25.2L24 22Z"
-          fill="#9FD8FA"
-          fillOpacity={0.7}
-        />
-        <Circle cx="96" cy="26" r="2.6" fill="#A9DDFB" fillOpacity={0.65} />
-        <Circle cx="101" cy="34" r="1.6" fill="#BCE6FC" fillOpacity={0.65} />
-
-        {/* Minimalist muted iGen robot silhouette */}
-        {/* Tilted antenna */}
-        <Path
-          d="M58.8 26.5L55.6 16.8"
-          stroke="#95CBEF"
-          strokeWidth="2.4"
+          d="M126 24V30M123 27H129"
+          stroke="#7CC4F8"
+          strokeWidth="1.7"
           strokeLinecap="round"
         />
-        <Circle cx="54.8" cy="14.2" r="4.2" fill="#7AC8F8" fillOpacity={0.85} />
-        <Circle cx="53.6" cy="13" r="1.3" fill="#FFFFFF" fillOpacity={0.85} />
+
+        {/* Back pastel folder tab & body */}
         <Path
-          d="M53.5 27.5C54.9 24.5 64.1 24.5 65.5 27.5Z"
-          fill="#8ACFF9"
-          fillOpacity={0.85}
+          d="M42 36C42 32.7 44.7 30 48 30H66.5C68.4 30 70.2 30.9 71.3 32.4L74.5 36.8H112C115.3 36.8 118 39.5 118 42.8V82C118 85.3 115.3 88 112 88H48C44.7 88 42 85.3 42 82V36Z"
+          fill="#E5F3FE"
+          stroke="#9FD2FA"
+          strokeWidth="1.7"
         />
 
-        {/* Ear-cups */}
-        <Rect x="34.5" y="36.5" width="6.5" height="15" rx="3.25" fill="#9FD6F9" fillOpacity={0.8} />
-        <Rect x="79" y="36.5" width="6.5" height="15" rx="3.25" fill="#9FD6F9" fillOpacity={0.8} />
-
-        {/* Rounded robot head */}
+        {/* Crisp white document peeking out of folder */}
         <Rect
-          x="39"
-          y="26.5"
-          width="42"
-          height="33"
-          rx="16"
+          x="52"
+          y="25"
+          width="54"
+          height="42"
+          rx="8"
           fill="#FFFFFF"
-          fillOpacity={0.92}
-          stroke="#B5DDF7"
+          stroke="#B5DCFA"
           strokeWidth="1.6"
         />
+        <Rect x="60" y="34" width="24" height="3.6" rx="1.8" fill="#BFDBFE" />
+        <Rect x="60" y="42" width="38" height="3.2" rx="1.6" fill="#E2EEFC" />
+        <Rect x="60" y="49.5" width="30" height="3.2" rx="1.6" fill="#E2EEFC" />
 
-        {/* Soft muted visor */}
-        <Rect
-          x="44.5"
-          y="33"
-          width="31"
-          height="20"
-          rx="9.5"
-          fill="#CBE8FB"
-          fillOpacity={0.78}
-        />
-
-        {/* Gentle calm eyes & soft neutral smile (empty state expression) */}
-        <Circle cx="53.8" cy="42.5" r="2.2" fill="#5CB6EE" fillOpacity={0.82} />
-        <Circle cx="66.2" cy="42.5" r="2.2" fill="#5CB6EE" fillOpacity={0.82} />
+        {/* Front folder pocket */}
         <Path
-          d="M56.8 47.4C58.6 48.8 61.4 48.8 63.2 47.4"
-          stroke="#5CB6EE"
-          strokeOpacity={0.78}
-          strokeWidth="2"
+          d="M42 52C42 49.2 44.2 47 47 47H113C115.8 47 118 49.2 118 52V82C118 85.3 115.3 88 112 88H48C44.7 88 42 85.3 42 82V52Z"
+          fill="#FFFFFF"
+          fillOpacity={0.96}
+          stroke="#93C5FD"
+          strokeWidth="1.8"
+        />
+        <Rect x="54" y="61" width="32" height="3.6" rx="1.8" fill="#D5E8FD" />
+        <Path
+          d="M54 71.5H92"
+          stroke="#DCEBFC"
+          strokeWidth="1.8"
           strokeLinecap="round"
-          fill="none"
+          strokeDasharray="3.2 3.2"
         />
 
-        {/* Little floating robot hands */}
-        <Ellipse cx="44" cy="63.5" rx="5.5" ry="3.2" fill="#B9E1FA" fillOpacity={0.78} />
-        <Ellipse cx="76" cy="63.5" rx="5.5" ry="3.2" fill="#B9E1FA" fillOpacity={0.78} />
+        {/* Floating pastel magnifying glass at bottom-right */}
+        <Circle
+          cx="111"
+          cy="76"
+          r="10.5"
+          fill="#FFFFFF"
+          stroke="#60A5FA"
+          strokeWidth="2"
+        />
+        <Circle cx="111" cy="76" r="6.4" fill="#EBF5FF" />
+        <Path
+          d="M108 73.2C108.9 72.3 110.2 71.8 111.5 72"
+          stroke="#FFFFFF"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <Path
+          d="M118.8 83.8L125.2 90.2"
+          stroke="#3B82F6"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
       </Svg>
 
       <Text style={styles.message}>{message}</Text>
@@ -105,8 +105,8 @@ export function IgenEmptyState({
 }
 
 /**
- * Minh họa SVG mờ lấy cảm hứng từ mascot robot iGen kết hợp hộp thư trống
- * cho màn hình Thông báo / Hộp thư.
+ * Minh họa SVG hộp thư trống phong cách pastel xanh trời
+ * cho màn hình Thông báo / Hộp thư (không dùng mascot).
  */
 export function IgenInboxEmptyIllustration({
   width = 176,
@@ -127,146 +127,86 @@ export function IgenInboxEmptyIllustration({
 
       {/* Subtle floating sparkles & dots */}
       <Path
-        d="M25 28L26.3 31.4L29.7 32.7L26.3 34L25 37.4L23.7 34L20.3 32.7L23.7 31.4L25 28Z"
+        d="M28 28L29.3 31.4L32.7 32.7L29.3 34L28 37.4L26.7 34L23.3 32.7L26.7 31.4L28 28Z"
         fill="#9FD8FA"
         fillOpacity={0.75}
       />
       <Circle cx="115" cy="27" r="2.8" fill="#A9DDFB" fillOpacity={0.68} />
       <Circle cx="121" cy="36" r="1.7" fill="#BCE6FC" fillOpacity={0.7} />
-      <Circle cx="34" cy="43" r="1.6" fill="#BCE6FC" fillOpacity={0.72} />
+      <Circle cx="36" cy="45" r="1.8" fill="#BCE6FC" fillOpacity={0.72} />
 
-      {/* Tiny dotted breeze trail & mini floating paper plane from open inbox */}
+      {/* Dotted breeze trail & mini floating paper plane */}
       <Path
-        d="M84 34C88 26 95 22 102 21"
+        d="M74 32C79 23 87 19 96 18"
         stroke="#A4D8F8"
-        strokeWidth="1.4"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeDasharray="2.5 3.5"
       />
       <Path
-        d="M103 18.5L112.5 16L107.2 24.2L105.6 21.1L103 18.5Z"
-        fill="#B6E1FA"
+        d="M97 15.5L107.5 12.8L101.8 21.6L100 18.3L97 15.5Z"
+        fill="#93C5FD"
         fillOpacity={0.9}
       />
       <Path
-        d="M105.6 21.1L112.5 16"
-        stroke="#7AC8F8"
-        strokeWidth="1"
+        d="M100 18.3L107.5 12.8"
+        stroke="#3B82F6"
+        strokeWidth="1.1"
         strokeLinecap="round"
       />
 
-      {/* Open mailbox / inbox on the right */}
+      {/* Centered open mailbox */}
       {/* Mailbox post */}
-      <Rect x="84.5" y="72" width="7" height="17" rx="3" fill="#B9E1FA" fillOpacity={0.82} />
+      <Rect x="68.5" y="72" width="7" height="17" rx="3" fill="#B9E1FA" fillOpacity={0.86} />
 
-      {/* Mailbox back body */}
+      {/* Mailbox body */}
       <Path
-        d="M64 51C64 43.3 70.3 37 78 37H97C104.7 37 111 43.3 111 51V72C111 74.2 109.2 76 107 76H68C65.8 76 64 74.2 64 72V51Z"
+        d="M46 50C46 41.7 52.7 35 61 35H84C92.3 35 99 41.7 99 50V72C99 74.2 97.2 76 95 76H50C47.8 76 46 74.2 46 72V50Z"
         fill="#FFFFFF"
-        fillOpacity={0.95}
-        stroke="#B5DDF7"
-        strokeWidth="1.6"
+        fillOpacity={0.96}
+        stroke="#93C5FD"
+        strokeWidth="1.7"
       />
 
       {/* Soft shading on right side of mailbox */}
       <Path
-        d="M89 37.8H97C104.2 37.8 110.2 43.7 110.2 51V72C110.2 73.8 108.8 75.2 107 75.2H89V37.8Z"
+        d="M73 35.8H84C91.8 35.8 98.2 42.2 98.2 50V72C98.2 73.8 96.8 75.2 95 75.2H73V35.8Z"
         fill="#EAF6FE"
-        fillOpacity={0.72}
+        fillOpacity={0.75}
       />
 
       {/* Open front arch cavity */}
       <Path
-        d="M68 53C68 46.9 72.9 42 79 42C85.1 42 90 46.9 90 53V72H68V53Z"
+        d="M50 52.5C50 45.6 55.6 40 62.5 40C69.4 40 75 45.6 75 52.5V72H50V52.5Z"
         fill="#D3ECFC"
-        fillOpacity={0.85}
+        fillOpacity={0.88}
       />
 
       {/* Open front lid resting forward */}
       <Path
-        d="M66.5 72H90.5L85.5 80.5C84.8 81.6 83.6 82.3 82.3 82.3H63.8C62.2 82.3 61.3 80.5 62.2 79.1L66.5 72Z"
-        fill="#FFFFFF"
-        fillOpacity={0.95}
-        stroke="#B5DDF7"
-        strokeWidth="1.5"
-      />
-
-      {/* Small mail slot line / envelope detail inside */}
-      <Path
-        d="M73 59.5H85M75 64H83"
-        stroke="#8ACFF9"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeOpacity={0.75}
-      />
-
-      {/* Mailbox side flag (resting calmly) */}
-      <Path
-        d="M103 55V45.5H111.5V50.2H105.6"
-        fill="#8ACFF9"
-        fillOpacity={0.88}
-      />
-      <Circle cx="104.3" cy="56" r="2.2" fill="#7AC8F8" />
-
-      {/* iGen robot mascot peeking beside the mailbox on the left */}
-      {/* Tilted antenna */}
-      <Path
-        d="M52 38L49 28.8"
-        stroke="#95CBEF"
-        strokeWidth="2.3"
-        strokeLinecap="round"
-      />
-      <Circle cx="48.2" cy="26.2" r="4" fill="#7AC8F8" fillOpacity={0.88} />
-      <Circle cx="47.1" cy="25.1" r="1.2" fill="#FFFFFF" fillOpacity={0.85} />
-      <Path
-        d="M46.8 39C48.1 36.2 56.9 36.2 58.2 39Z"
-        fill="#8ACFF9"
-        fillOpacity={0.88}
-      />
-
-      {/* Ear-cups */}
-      <Rect x="29.5" y="47.2" width="6" height="14" rx="3" fill="#9FD6F9" fillOpacity={0.82} />
-      <Rect x="70.5" y="47.2" width="6" height="14" rx="3" fill="#9FD6F9" fillOpacity={0.82} />
-
-      {/* Rounded robot head */}
-      <Rect
-        x="33.5"
-        y="38"
-        width="39"
-        height="31"
-        rx="15"
+        d="M48.5 72H75.5L70 81C69.3 82.1 68.1 82.8 66.8 82.8H46C44.3 82.8 43.3 81 44.2 79.5L48.5 72Z"
         fill="#FFFFFF"
         fillOpacity={0.96}
-        stroke="#B5DDF7"
+        stroke="#93C5FD"
         strokeWidth="1.6"
       />
 
-      {/* Soft pastel visor */}
-      <Rect
-        x="38.8"
-        y="44"
-        width="28.4"
-        height="18.6"
-        rx="9"
-        fill="#CBE8FB"
-        fillOpacity={0.82}
-      />
-
-      {/* Calm friendly eyes & gentle smile looking slightly toward mailbox */}
-      <Circle cx="48.2" cy="52.6" r="2.1" fill="#5CB6EE" fillOpacity={0.86} />
-      <Circle cx="59.8" cy="52.6" r="2.1" fill="#5CB6EE" fillOpacity={0.86} />
+      {/* Subtle envelope lines inside */}
       <Path
-        d="M51 57.3C52.7 58.6 55.3 58.6 57 57.3"
-        stroke="#5CB6EE"
-        strokeOpacity={0.82}
-        strokeWidth="1.9"
+        d="M56 59H69M58 63.8H67"
+        stroke="#7CC4F8"
+        strokeWidth="1.7"
         strokeLinecap="round"
-        fill="none"
+        strokeOpacity={0.8}
       />
 
-      {/* Little floating robot hands (right hand gently resting near mailbox) */}
-      <Ellipse cx="38.5" cy="73" rx="5.2" ry="3" fill="#B9E1FA" fillOpacity={0.82} />
-      <Ellipse cx="68.5" cy="70.5" rx="5.2" ry="3" fill="#9FD6F9" fillOpacity={0.88} />
+      {/* Mailbox side flag */}
+      <Path
+        d="M90 54V43.5H99.5V48.5H92.8"
+        fill="#60A5FA"
+        fillOpacity={0.9}
+      />
+      <Circle cx="91.4" cy="55" r="2.4" fill="#3B82F6" />
     </Svg>
   );
 }
@@ -741,6 +681,131 @@ export function IgenHrEmptyState({
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <IgenHrEmptyIllustration
+        width={compact ? 144 : 176}
+        height={compact ? 106 : 130}
+      />
+      <Text style={styles.message}>{message}</Text>
+    </View>
+  );
+}
+
+/**
+ * Minh họa SVG riêng cho phân hệ Báo giá / Dự toán / Hợp đồng / Bảng giá (không dùng mascot).
+ */
+export function IgenQuotationEmptyIllustration({
+  width = 176,
+  height = 130,
+}: {
+  width?: number;
+  height?: number;
+}) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 160 118" fill="none">
+      {/* Soft pastel sky aura */}
+      <Ellipse cx="80" cy="60" rx="58" ry="42" fill="#EEF6FF" fillOpacity={0.85} />
+      <Ellipse cx="80" cy="98" rx="44" ry="7.5" fill="#DCEBFB" fillOpacity={0.75} />
+
+      {/* Subtle floating geometric accents */}
+      <Circle cx="28" cy="40" r="3.4" fill="#CBE4FD" />
+      <Circle cx="133" cy="36" r="2.6" fill="#BFDBFE" />
+      <Path
+        d="M126 24V30M123 27H129"
+        stroke="#7CC4F8"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <Path
+        d="M32 76V81M29.5 78.5H34.5"
+        stroke="#93C5FD"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+
+      {/* Back tilted price-sheet / estimate sheet */}
+      <G transform="rotate(-7 76 58)">
+        <Rect
+          x="43"
+          y="22"
+          width="58"
+          height="70"
+          rx="10"
+          fill="#F5FAFF"
+          stroke="#C8E1FA"
+          strokeWidth="1.6"
+        />
+        <Rect x="51" y="32" width="24" height="4" rx="2" fill="#D4E8FC" />
+        <Rect x="51" y="42" width="38" height="3.2" rx="1.6" fill="#E3F0FD" />
+        <Rect x="51" y="50" width="32" height="3.2" rx="1.6" fill="#E3F0FD" />
+      </G>
+
+      {/* Main crisp quotation / invoice document card */}
+      <Rect
+        x="52"
+        y="18"
+        width="62"
+        height="76"
+        rx="11"
+        fill="#FFFFFF"
+        stroke="#93C5FD"
+        strokeWidth="1.8"
+      />
+
+      {/* Document pastel header strip */}
+      <Rect x="59" y="25" width="48" height="12" rx="5" fill="#E8F3FF" />
+      <Circle cx="66" cy="31" r="2.6" fill="#60A5FA" />
+      <Rect x="72" y="29.4" width="22" height="3.2" rx="1.6" fill="#93C5FD" />
+
+      {/* Line-item rows (left description + right price pill) */}
+      <Rect x="60" y="45" width="24" height="3.4" rx="1.7" fill="#CBD5E1" />
+      <Rect x="91" y="45" width="15" height="3.4" rx="1.7" fill="#BFDBFE" />
+
+      <Rect x="60" y="54.5" width="20" height="3.4" rx="1.7" fill="#DCE5F2" />
+      <Rect x="91" y="54.5" width="15" height="3.4" rx="1.7" fill="#D5E7FC" />
+
+      <Rect x="60" y="64" width="26" height="3.4" rx="1.7" fill="#DCE5F2" />
+      <Rect x="91" y="64" width="15" height="3.4" rx="1.7" fill="#D5E7FC" />
+
+      {/* Dashed subtotal divider */}
+      <Path
+        d="M60 74.5H106"
+        stroke="#D3E7FC"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeDasharray="3 3"
+      />
+
+      {/* Total bar */}
+      <Rect x="60" y="80" width="16" height="4" rx="2" fill="#93C5FD" />
+      <Rect x="84" y="80" width="22" height="4" rx="2" fill="#3B82F6" fillOpacity={0.75} />
+
+      {/* Floating pastel price-tag / coin badge at bottom-right */}
+      <Circle
+        cx="114"
+        cy="78"
+        r="13.5"
+        fill="#FFFFFF"
+        stroke="#60A5FA"
+        strokeWidth="2"
+      />
+      <Circle cx="114" cy="78" r="9.8" fill="#EFF6FF" />
+      <Path
+        d="M114 72.2V83.8M117.1 74.6C116.5 73.7 115.4 73.3 114 73.3C112.1 73.3 111 74.2 111 75.5C111 76.9 112.1 77.4 114 77.9C115.9 78.4 117.1 79 117.1 80.5C117.1 81.9 115.8 82.8 113.9 82.8C112.3 82.8 111.2 82.2 110.7 81.3"
+        stroke="#2563EB"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function IgenQuotationEmptyState({
+  message = 'Chưa có dữ liệu',
+  compact = false,
+}: IgenEmptyStateProps) {
+  return (
+    <View style={[styles.wrap, compact && styles.wrapCompact]}>
+      <IgenQuotationEmptyIllustration
         width={compact ? 144 : 176}
         height={compact ? 106 : 130}
       />

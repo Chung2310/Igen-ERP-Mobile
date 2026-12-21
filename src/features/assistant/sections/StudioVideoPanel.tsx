@@ -15,7 +15,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
+import * as LegacyFS from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
+import * as SecureStore from 'expo-secure-store';
+import { WebView } from 'react-native-webview';
 import {
   ArrowLeft,
   Check,
@@ -25,7 +28,6 @@ import {
   Download,
   Film,
   ImagePlus,
-  Layers,
   Plus,
   Square,
   X,
@@ -138,6 +140,256 @@ function avatarImageUri(value?: string): string | null {
   return uri;
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được dữ liệu video.'));
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+const VIDEO_DOWNLOAD_DIR_KEY = 'studio.video.downloadDirUri';
+
+async function saveVideoBase64ToAndroidDir(
+  dirUri: string,
+  fileName: string,
+  base64: string,
+): Promise<void> {
+  const safeName = fileName.replace(/\.mp4$/i, '');
+  const destUri = await LegacyFS.StorageAccessFramework.createFileAsync(
+    dirUri,
+    safeName,
+    'video/mp4',
+  );
+  await LegacyFS.writeAsStringAsync(destUri, base64, {
+    encoding: LegacyFS.EncodingType.Base64,
+  });
+}
+
+async function downloadVideoJob(jobId: string, contentBase: string): Promise<void> {
+  const fileName = `${jobId}.mp4`;
+  if (Platform.OS === 'android') {
+    const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cached = new File(Paths.cache, `studio-video-${safeId}.mp4`);
+    let base64: string;
+    if (cached.exists && cached.size && cached.size > 0) {
+      base64 = await LegacyFS.readAsStringAsync(cached.uri, {
+        encoding: LegacyFS.EncodingType.Base64,
+      });
+    } else {
+      const blob = await apiRequest<Blob>(
+        `${contentBase}/${encodeURIComponent(jobId)}/content`,
+        { responseType: 'blob' },
+      );
+      base64 = await blobToBase64(blob);
+    }
+
+    const savedDirUri = await SecureStore.getItemAsync(VIDEO_DOWNLOAD_DIR_KEY).catch(() => null);
+    if (savedDirUri) {
+      try {
+        await saveVideoBase64ToAndroidDir(savedDirUri, fileName, base64);
+        Alert.alert('Đã tải về', `Đã lưu video "${fileName}" vào máy.`);
+        return;
+      } catch {
+        // Folder permission expired or removed; request directory permission below.
+      }
+    }
+    const perm = await withAppLockSuspended(() =>
+      LegacyFS.StorageAccessFramework.requestDirectoryPermissionsAsync(),
+    );
+    if (!perm.granted || !perm.directoryUri) {
+      return;
+    }
+    await SecureStore.setItemAsync(VIDEO_DOWNLOAD_DIR_KEY, perm.directoryUri).catch(() => {});
+    await saveVideoBase64ToAndroidDir(perm.directoryUri, fileName, base64);
+    Alert.alert('Đã tải về', `Đã lưu video "${fileName}" vào thư mục đã chọn.`);
+    return;
+  }
+
+  const blob = await apiRequest<Blob>(
+    `${contentBase}/${encodeURIComponent(jobId)}/content`,
+    { responseType: 'blob' },
+  );
+  await saveAndShareExport(blob, fileName, 'video/mp4');
+}
+
+function buildInlineVideoHtml(videoUrl: string): string {
+  const safeUrl = `${videoUrl}#t=0.1`.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+  video{width:100%;height:100%;max-width:100vw;max-height:100vh;object-fit:contain;background:#000;}
+</style>
+</head>
+<body>
+  <video id="v" src="${safeUrl}" controls playsinline webkit-playsinline preload="auto"></video>
+  <script>
+    (function(){
+      var v=document.getElementById('v');
+      if(!v)return;
+      var primed=false;
+      v.addEventListener('loadedmetadata',function(){
+        if(!primed&&v.paused){primed=true;try{v.currentTime=0.05;}catch(e){}}
+      });
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+function InlineSessionVideoPlayer({
+  jobId,
+  contentBase,
+  onDownload,
+  downloadDisabled,
+}: {
+  jobId: string;
+  contentBase: string;
+  onDownload: () => void;
+  downloadDisabled?: boolean;
+}) {
+  const [videoUri, setVideoUri] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    let webObjectUrl: string | null = null;
+    setLoading(true);
+    setLoadError(null);
+
+    void (async () => {
+      try {
+        const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '_');
+        if (Platform.OS !== 'web') {
+          const cached = new File(Paths.cache, `studio-video-${safeId}.mp4`);
+          if (cached.exists && cached.size && cached.size > 0) {
+            if (active) setVideoUri(cached.uri);
+            return;
+          }
+          const blob = await apiRequest<Blob>(
+            `${contentBase}/${encodeURIComponent(jobId)}/content`,
+            { responseType: 'blob' },
+          );
+          cached.create({ overwrite: true });
+          if (typeof blob.arrayBuffer === 'function') {
+            await cached.write(new Uint8Array(await blob.arrayBuffer()));
+          } else {
+            const base64 = await blobToBase64(blob);
+            await cached.write(base64, { encoding: 'base64' });
+          }
+          if (active) setVideoUri(cached.uri);
+        } else {
+          const blob = await apiRequest<Blob>(
+            `${contentBase}/${encodeURIComponent(jobId)}/content`,
+            { responseType: 'blob' },
+          );
+          webObjectUrl = URL.createObjectURL(blob);
+          if (active) setVideoUri(webObjectUrl);
+        }
+      } catch (err) {
+        if (active) {
+          setLoadError(err instanceof Error ? err.message : 'Không tải được video.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (webObjectUrl) {
+        URL.revokeObjectURL(webObjectUrl);
+      }
+    };
+  }, [contentBase, jobId, retryTick]);
+
+  if (loading) {
+    return (
+      <View style={[styles.inlineVideoBox, styles.inlineVideoCenter]}>
+        <ActivityIndicator color={colors.white} />
+      </View>
+    );
+  }
+
+  if (loadError || !videoUri) {
+    return (
+      <View style={[styles.inlineVideoBox, styles.inlineVideoCenter, { padding: 14, gap: 8 }]}>
+        <Text style={{ color: '#E2E8F0', fontSize: 12.5, textAlign: 'center' }}>
+          {loadError || 'Không phát được video.'}
+        </Text>
+        <Pressable
+          onPress={() => setRetryTick((t) => t + 1)}
+          style={styles.completedDownloadBtn}
+        >
+          <Text style={styles.completedDownloadText}>Thử lại</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (Platform.OS === 'web') {
+    return (
+      <View style={styles.inlineVideoRow}>
+        <View style={styles.inlineVideoBox}>
+          {/* @ts-expect-error HTML video element on web */}
+          <video src={`${videoUri}#t=0.1`} controls playsInline preload="auto" style={{ width: '100%', height: '100%', objectFit: 'contain', backgroundColor: '#000' }} />
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tải video"
+          disabled={downloadDisabled}
+          onPress={onDownload}
+          style={({ pressed }) => [styles.inlineVideoDownloadBtn, pressed && { opacity: 0.75 }]}
+        >
+          <Download size={18} strokeWidth={1.9} color={colors.ink} />
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.inlineVideoRow}>
+      <View style={styles.inlineVideoBox}>
+        <WebView
+          source={{ html: buildInlineVideoHtml(videoUri), baseUrl: Paths.cache.uri }}
+          style={styles.inlineVideoWebView}
+          originWhitelist={['*']}
+          allowFileAccess
+          allowFileAccessFromFileURLs
+          allowingReadAccessToURL={Paths.cache.uri}
+          androidLayerType="hardware"
+          mixedContentMode="compatibility"
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction={false}
+          allowsFullscreenVideo
+          javaScriptEnabled
+          domStorageEnabled
+          scrollEnabled={false}
+        />
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Tải video"
+        disabled={downloadDisabled}
+        onPress={onDownload}
+        style={({ pressed }) => [styles.inlineVideoDownloadBtn, pressed && { opacity: 0.75 }]}
+      >
+        <Download size={18} strokeWidth={1.9} color={colors.ink} />
+      </Pressable>
+    </View>
+  );
+}
+
 function VideoGeneratingSquare() {
   const pulse = useRef(new Animated.Value(0.62)).current;
   useEffect(() => {
@@ -195,7 +447,6 @@ function VideoWorkspace({
   const profileAvatarUri = avatarImageUri(profilePhotoURL);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [ready, setReady] = useState(false);
-  const [order, setOrder] = useState<string[]>([]);
   const [prompt, setPrompt] = useState('');
   const [selectedStyleLabel, setSelectedStyleLabel] = useState('Tự động');
   const [media, setMedia] = useState<Partial<Record<MediaKind, DocumentPicker.DocumentPickerAsset[]>>>({});
@@ -463,31 +714,16 @@ function VideoWorkspace({
                   <View style={styles.aiRow}>
                     <Text style={styles.aiBrandText}>Tạo video</Text>
                     {isRunning ? (
-                      <View style={{ gap: 6 }}>
-                        <VideoGeneratingSquare />
-                        <Text style={[styles.jobStatus, { color: meta.color }]}>{meta.label}</Text>
-                      </View>
+                      <VideoGeneratingSquare />
                     ) : job.status === 'completed' ? (
-                      <View style={styles.completedVideoCard}>
-                        <Film size={28} strokeWidth={1.6} color={colors.primary} />
-                        <Text style={styles.completedVideoLabel}>Video đã sẵn sàng</Text>
-                        <Pressable
-                          disabled={busy}
-                          onPress={() =>
-                            void run(async () => {
-                              const blob = await apiRequest<Blob>(
-                                base + '/' + encodeURIComponent(job.jobId) + '/content',
-                                { responseType: 'blob' },
-                              );
-                              await saveAndShareExport(blob, job.jobId + '.mp4', 'video/mp4');
-                            })
-                          }
-                          style={({ pressed }) => [styles.completedDownloadBtn, pressed && { opacity: 0.75 }]}
-                        >
-                          <Download size={16} strokeWidth={1.9} color={colors.ink} />
-                          <Text style={styles.completedDownloadText}>Tải video</Text>
-                        </Pressable>
-                      </View>
+                      <InlineSessionVideoPlayer
+                        jobId={job.jobId}
+                        contentBase={base}
+                        downloadDisabled={busy}
+                        onDownload={() =>
+                          void run(() => downloadVideoJob(job.jobId, base))
+                        }
+                      />
                     ) : (
                       <Text style={[styles.jobStatus, { color: meta.color }]}>{job.error || meta.label}</Text>
                     )}
@@ -636,7 +872,7 @@ function VideoWorkspace({
         {/* Popover: Thời lượng */}
         {durMenuOpen ? (
           <View style={[styles.popover, { right: 12, width: 136 }]}>
-            {[4, 6, 8, 10, 15].map((sec) => {
+            {[3, 4, 6, 8, 10, 15].map((sec) => {
               const selected = duration === sec;
               return (
                 <Pressable
@@ -878,74 +1114,30 @@ function VideoWorkspace({
             <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 8 }}>
               {jobs.map((job, idx) => {
                 const meta = getStatusMeta(job.status);
-                const orderIndex = order.indexOf(job.jobId);
-                const selectedForMerge = orderIndex >= 0;
                 return (
                   <View key={job.jobId} style={[styles.jobRow, idx > 0 && styles.jobRowDivider]}>
                     <Text numberOfLines={2} style={styles.jobTitle}>{job.title}</Text>
-                    <Text style={[styles.jobStatus, { color: meta.color }]}>
-                      {job.error || meta.label}
-                    </Text>
-                    {job.status === 'completed' ? (
-                      <View style={styles.jobActions}>
+                    <View style={styles.jobStatusRow}>
+                      <Text style={[styles.jobStatus, { color: meta.color, flex: 1 }]}>
+                        {job.error || meta.label}
+                      </Text>
+                      {job.status === 'completed' ? (
                         <Pressable
                           disabled={busy}
                           onPress={() =>
-                            void run(async () => {
-                              const blob = await apiRequest<Blob>(
-                                base + '/' + encodeURIComponent(job.jobId) + '/content',
-                                { responseType: 'blob' },
-                              );
-                              await saveAndShareExport(blob, job.jobId + '.mp4', 'video/mp4');
-                            })
+                            void run(() => downloadVideoJob(job.jobId, base))
                           }
                           style={styles.jobActionBtn}
                         >
                           <Download size={14} strokeWidth={1.8} color={colors.ink} />
                           <Text style={styles.jobActionText}>Tải video</Text>
                         </Pressable>
-                        <Pressable
-                          disabled={order.length >= 8 && !selectedForMerge}
-                          onPress={() =>
-                            setOrder((prev) =>
-                              prev.includes(job.jobId)
-                                ? prev.filter((id) => id !== job.jobId)
-                                : [...prev, job.jobId],
-                            )
-                          }
-                          style={[styles.jobActionBtn, selectedForMerge && styles.jobActionBtnActive]}
-                        >
-                          {selectedForMerge ? <Check size={14} strokeWidth={2} color={colors.ink} /> : null}
-                          <Text style={styles.jobActionText}>
-                            {selectedForMerge ? `Đã chọn #${orderIndex + 1}` : 'Chọn ghép'}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    ) : null}
+                      ) : null}
+                    </View>
                   </View>
                 );
               })}
             </ScrollView>
-
-            {order.length >= 2 ? (
-              <Pressable
-                disabled={busy}
-                onPress={() =>
-                  void run(async () => {
-                    const blob = await apiRequest<Blob>(base + '/merge', {
-                      method: 'POST',
-                      body: { jobIds: order, resolution, aspectRatio: ratio },
-                      responseType: 'blob',
-                    });
-                    await saveAndShareExport(blob, 'video-ghep.mp4', 'video/mp4');
-                  })
-                }
-                style={[styles.mergeBtn, busy && styles.disabled]}
-              >
-                <Layers size={16} strokeWidth={1.8} color={colors.white} />
-                <Text style={styles.mergeBtnText}>Ghép {order.length} video theo thứ tự</Text>
-              </Pressable>
-            ) : null}
           </Pressable>
         </Pressable>
       </Modal>
@@ -1321,6 +1513,36 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
   },
+  inlineVideoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  inlineVideoBox: {
+    width: 256,
+    height: 224,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#0F172A',
+  },
+  inlineVideoCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineVideoWebView: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  inlineVideoDownloadBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#E5ECF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   completedVideoCard: {
     width: 224,
     borderRadius: 18,
@@ -1419,6 +1641,12 @@ const styles = StyleSheet.create({
   jobStatus: {
     fontSize: 12.5,
     fontWeight: '400',
+  },
+  jobStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
   },
   jobActions: {
     flexDirection: 'row',

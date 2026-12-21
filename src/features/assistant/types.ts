@@ -127,6 +127,7 @@ export type AssistantTurnInput = {
   trainingContent?: TrainingContent;
   acceptanceLines?: { lines: { lineIndex: number; acceptedQuantity: number; acceptedDetails?: string }[] };
   research?: boolean;
+  deepResearch?: boolean;
   chatModel?: ChatModelId;
   files?: import('expo-document-picker').DocumentPickerAsset[];
   conversationId: string;

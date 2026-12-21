@@ -27,7 +27,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Stack } from 'expo-router';
-import { Pencil, Plus, Search, Trash2, UsersRound, Wallet, X } from 'lucide-react-native';
+import { Plus, Search, Trash2, UsersRound, Wallet, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import { colors } from '@/theme/colors';
@@ -462,7 +462,7 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
                     {'  ·  '}Hoa hồng: <Text style={styles.summaryInlineVal}>{money(totals.commission)}</Text>
                     {totals.unpaid > 0 ? (
                       <>
-                        {'  ·  '}Còn trả: <Text style={{ color: '#B45309', fontWeight: '600' }}>{money(totals.unpaid)}</Text>
+                        {'  ·  '}Còn trả: <Text style={{ color: '#000000', fontWeight: '600' }}>{money(totals.unpaid)}</Text>
                       </>
                     ) : null}
                   </Text>
@@ -507,14 +507,6 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
                             {partner.phone}
                             {' · '}
                             {partner.referredStudentsCount || 0} học viên
-                            {partner.unpaidBalance > 0 ? (
-                              <>
-                                {' · '}
-                                <Text style={{ color: '#B45309', fontWeight: '500' }}>
-                                  Còn trả {money(partner.unpaidBalance)}
-                                </Text>
-                              </>
-                            ) : null}
                           </Text>
                           <Text style={[styles.cleanStatusText, { color: partner.isActive ? '#16885A' : '#64748B' }]}>
                             {partner.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
@@ -551,16 +543,6 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
                         <Text style={styles.subMeta}>Từ {money(level.minTuition)} học phí</Text>
                       </View>
                       <Text style={styles.rate}>{level.commissionRate}%</Text>
-                      {canManageLevels ? (
-                        <View style={styles.levelActions}>
-                          <Pressable onPress={() => openEditLevel(level)} style={styles.iconBtn} hitSlop={6}>
-                            <Pencil size={15} color="#475569" />
-                          </Pressable>
-                          <Pressable onPress={() => confirmRemoveLevel(level)} style={styles.iconBtn} hitSlop={6}>
-                            <Trash2 size={15} color="#DC2626" />
-                          </Pressable>
-                        </View>
-                      ) : null}
                     </Pressable>
                   ))}
                 </View>
@@ -656,6 +638,23 @@ export function StudentPartnersScreen(_props: FeatureScreenProps) {
         onSave={() => void saveLevel()}
         saving={levelSaving}
         onClose={() => { if (!levelSaving) setLevelFormOpen(false); }}
+        menuItems={
+          editingLevel && canManageLevels
+            ? [
+                {
+                  key: 'delete-level',
+                  label: 'Xóa cấp hoa hồng',
+                  icon: <Trash2 size={18} color="#DC2626" />,
+                  destructive: true,
+                  onPress: () => {
+                    const target = editingLevel;
+                    setLevelFormOpen(false);
+                    confirmRemoveLevel(target);
+                  },
+                },
+              ]
+            : undefined
+        }
       >
         <View style={{ paddingBottom: 16 }}>
           <HrFormSectionTitle title="Cấu hình cấp hoa hồng" />

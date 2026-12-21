@@ -575,7 +575,7 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
     { value: '', label: 'Không gắn chính sách' },
     ...activePolicies
       .filter((p) => (filterKind === 'all' ? true : filterKind === 'official' ? p.official.enabled : p.seasonal.enabled))
-      .map((p) => ({ value: p._id, label: `${p.name} (v${p.version})`, subtitle: `Hiệu lực từ ${p.effectiveFrom.slice(0, 10)}` })),
+      .map((p) => ({ value: p._id, label: p.name, subtitle: `Hiệu lực từ ${p.effectiveFrom.slice(0, 10)}` })),
   ];
   const policyLabelById = (value: LaborPartner['defaultPolicyId']) => {
     const id = relationId(value);
@@ -690,8 +690,6 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                   ) : visible.length > 0 ? (
                     <View style={styles.listFlat}>
                       {visible.map((partner) => {
-                        const offPolicy = policyLabelById(partner.defaultOfficialPolicyId) || policyLabelById(partner.defaultPolicyId);
-                        const seaPolicy = policyLabelById(partner.defaultSeasonalPolicyId) || policyLabelById(partner.defaultPolicyId);
                         return (
                           <Pressable
                             key={partner._id}
@@ -704,16 +702,10 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                             <View style={styles.cleanRowBody}>
                               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
                                 <Text style={styles.rowTitle}>{partner.name}</Text>
-                                <Text style={styles.rowKindMuted}> · {partner.code}</Text>
                               </Text>
                               <Text numberOfLines={1} style={styles.subMeta}>
                                 {partner.phone} · {partner.referralSummary?.active || 0} hiệu lực · {partner.referralSummary?.total || 0} tổng nguồn
                               </Text>
-                              {offPolicy || seaPolicy ? (
-                                <Text numberOfLines={1} style={styles.subMeta}>
-                                  {offPolicy ? `CT: ${offPolicy}` : ''}{offPolicy && seaPolicy ? ' · ' : ''}{seaPolicy ? `TV: ${seaPolicy}` : ''}
-                                </Text>
-                              ) : null}
                               <Text style={[styles.cleanStatusText, { color: partner.status === 'active' ? '#16885A' : '#64748B' }]}>
                                 {partner.status === 'active' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                               </Text>
@@ -748,7 +740,6 @@ export function LaborPartnersScreen(_props: FeatureScreenProps) {
                           <View style={styles.cleanRowBody}>
                             <Text numberOfLines={1} style={styles.cleanTitleLine}>
                               <Text style={styles.rowTitle}>{policy.name}</Text>
-                              <Text style={styles.rowKindMuted}> · v{policy.version}</Text>
                             </Text>
                             <Text numberOfLines={1} style={styles.subMeta}>
                               Hiệu lực từ {policy.effectiveFrom.slice(0, 10)} · {policy.official.enabled ? 'Chính thức' : ''}{policy.official.enabled && policy.seasonal.enabled ? ' & ' : ''}{policy.seasonal.enabled ? 'Thời vụ' : ''}

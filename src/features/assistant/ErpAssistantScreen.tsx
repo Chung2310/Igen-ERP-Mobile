@@ -78,6 +78,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
+import { CenteringChipBar } from '@/components/CenteringChipBar';
+import { AssistantMessageContent } from './components/AssistantMessageContent';
 import { useAuth } from '@/core/auth/AuthProvider';
 import {
   createStudioSpeech,
@@ -661,11 +663,21 @@ export function ErpAssistantScreen({
   );
 
   const openHistory = useCallback(() => {
+    if (!chatOnly && activeTab === 'studio') {
+      openStudioTool('history');
+      return;
+    }
     const selectedMode: AssistantMode = activeTab === 'erp' ? 'work' : 'qa';
     setHistoryMode(selectedMode);
     setHistoryOpen(true);
     void loadHistory(historySearch, selectedMode);
-  }, [activeTab, historySearch, loadHistory]);
+  }, [activeTab, chatOnly, historySearch, loadHistory, openStudioTool]);
+
+  const onSelectHistoryCategory = useCallback((category: AssistantMode, query?: string) => {
+    setHistoryActionItem(null);
+    setHistoryMode(category);
+    void loadHistory(query ?? historySearch, category);
+  }, [historySearch, loadHistory]);
 
   const selectConversation = useCallback(
     async (item: AssistantConversationSummary) => {
@@ -742,7 +754,7 @@ export function ErpAssistantScreen({
             conversationId,
             requestId: generateUuidV4(),
             chatModel: assistantSettings?.chatModel,
-            ...(mode === 'qa' && payload.text && deepResearch ? { research: true } : {}),
+            ...(mode === 'qa' && payload.text ? { research: true, ...(deepResearch ? { deepResearch: true } : {}) } : {}),
             mode,
             ...(activeProject ? { projectId: activeProject.id } : {}),
             ...payload,
@@ -1120,7 +1132,7 @@ export function ErpAssistantScreen({
                 accessibilityLabel="Cuộc trò chuyện mới"
                 disabled={sending}
                 onPress={startNewConversation}
-                style={({ pressed }) => [styles.headerAccentPill, pressed && styles.geminiBtnPressed]}
+                style={({ pressed }) => [styles.headerAccentPill, { borderColor: colors.border }, pressed && styles.geminiBtnPressed]}
               >
                 <SquarePen size={14} strokeWidth={2} color={colors.primary} />
                 <Text style={styles.headerAccentPillText}>Mới</Text>
@@ -1128,11 +1140,11 @@ export function ErpAssistantScreen({
             ) : activeTab === 'studio' ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Lịch sử Studio"
+                accessibilityLabel="Lịch sử"
                 onPress={() => openStudioTool('history')}
-                style={({ pressed }) => [styles.headerAccentPill, pressed && styles.geminiBtnPressed]}
+                style={({ pressed }) => [styles.headerAccentPill, { borderColor: colors.border }, pressed && styles.geminiBtnPressed]}
               >
-                <Text style={styles.headerAccentPillText}>Lịch sử</Text>
+                <Text style={[styles.headerAccentPillText, { color: colors.ink }]}>Lịch sử</Text>
               </Pressable>
             ) : null}
 
@@ -1183,6 +1195,15 @@ export function ErpAssistantScreen({
           initialTool={studioInitialTool}
           onClearInitialTool={() => setStudioInitialTool(null)}
           onSubpageChange={setStudioSubpageOpen}
+          onConversationHistory={onSelectHistoryCategory}
+          conversationHistory={{
+            items: conversations,
+            loading: historyLoading,
+            hasMore: Boolean(historyCursor),
+            selectedId: conversationId,
+            onSelect: (item) => { void selectConversation(item); },
+            onLoadMore: () => { if (historyCursor) void loadHistory(historyQuery, historyMode, historyCursor); },
+          }}
           userInitial={userInitial}
         />
       ) : !chatOnly && activeTab === 'notebook' ? (
@@ -1310,9 +1331,11 @@ export function ErpAssistantScreen({
                   </View>
                 ) : null}
                 <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
-                  <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>
-                    {item.content}
-                  </Text>
+                  {isUser ? (
+                    <Text style={[styles.bubbleText, styles.bubbleTextUser]}>{item.content}</Text>
+                  ) : (
+                    <AssistantMessageContent content={item.content} textStyle={styles.bubbleText} />
+                  )}
 
                   {!isUser && mode === 'work' && item.createdAt ? <Text style={styles.metaLink} onPress={() => setDetail({ kind: 'feedback', answerAt: item.createdAt! })}>Đánh giá câu trả lời</Text> : null}
                   {item.files?.length ? (
@@ -1949,6 +1972,16 @@ export function ErpAssistantScreen({
                   </Pressable>
                 </View>
               </View>
+
+              <CenteringChipBar
+                items={[
+                  { key: 'qa', label: 'Trò chuyện' },
+                  { key: 'work', label: 'Thao tác' },
+                ]}
+                activeKey={historyMode}
+                onSelect={onSelectHistoryCategory}
+                style={{ marginBottom: 8 }}
+              />
 
               {/* Clean minimalist conversation list */}
               {historyLoading ? (
@@ -2984,7 +3017,7 @@ const styles = StyleSheet.create({
     borderColor: '#E5ECF6',
   },
   composerPillInner: {
-    backgroundColor: '#F3F5F9',
+    backgroundColor: 'transparent',
     borderRadius: 24,
     paddingLeft: 8,
     paddingRight: 6,
@@ -3127,7 +3160,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   composerResearchBox: {
-    backgroundColor: '#F3F5F9',
+    backgroundColor: 'transparent',
     borderRadius: 24,
     paddingHorizontal: 10,
     paddingTop: 10,

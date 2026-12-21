@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AssistantMessageContent } from '../components/AssistantMessageContent';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import {
@@ -605,9 +606,11 @@ export function NotebookPanel() {
                 key={`${activeNotebook.id}-${index}`}
                 style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}
               >
-                <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>
-                  {message.content}
-                </Text>
+                {isUser ? (
+                  <Text style={[styles.bubbleText, styles.bubbleTextUser]}>{message.content}</Text>
+                ) : (
+                  <AssistantMessageContent content={message.content} textStyle={styles.bubbleText} />
+                )}
               </View>
             );
           })}

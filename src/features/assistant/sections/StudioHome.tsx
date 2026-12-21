@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { ChevronRight, Star } from 'lucide-react-native';
+import { ChevronRight, History, Star } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { UseSparkleIcon } from '../components/AssistantIcons';
 import { colors } from '@/theme/colors';
 import { studioSamples, studioTools, type StudioSample, type StudioSampleGroup, type StudioTool } from './studioCatalog';
 
 const FEATURED_TOOL_IDS: Array<StudioTool['id']> = ['image', 'transcribe', 'speech'];
-const HIDDEN_TOOL_IDS: ReadonlyArray<StudioTool['id']> = ['slide', 'mindmap'];
+const HIDDEN_TOOL_IDS: ReadonlyArray<StudioTool['id']> = ['slide', 'mindmap', 'chart'];
 
 const SAMPLE_GROUPS: ReadonlyArray<StudioSampleGroup> = [
   'Nghệ thuật và sáng tạo',
@@ -28,7 +28,7 @@ export function StudioHome(props: Props) {
   return <Catalog key={key} storageKey={key} {...props} />;
 }
 
-function Catalog({ open, storageKey }: Props & { storageKey: string }) {
+function Catalog({ open, history, storageKey }: Props & { storageKey: string }) {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [previewSample, setPreviewSample] = useState<StudioSample | null>(null);
   const [ready, setReady] = useState(false);
@@ -86,6 +86,17 @@ function Catalog({ open, storageKey }: Props & { storageKey: string }) {
             Sáng tạo đa phương tiện{'\n'}với <Text style={styles.heroAccent}>AI Studio</Text>
           </Text>
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mở lịch sử"
+          onPress={history}
+          style={({ pressed }) => [styles.historyRow, pressed && styles.rowPressed]}
+        >
+          <History size={20} strokeWidth={1.7} color={colors.ink} />
+          <Text style={styles.featuredTitle}>Lịch sử</Text>
+          <ChevronRight size={20} strokeWidth={1.7} color="#64748B" />
+        </Pressable>
 
         {/* Primary Featured Tools */}
         <View style={styles.featuredList}>
@@ -255,6 +266,14 @@ const styles = StyleSheet.create({
   },
   featuredList: {
     gap: 12,
+  },
+  historyRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
   featuredRow: {
     flexDirection: 'row',

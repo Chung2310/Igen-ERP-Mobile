@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -13,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import * as Clipboard from 'expo-clipboard';
 import * as LegacyFS from 'expo-file-system/legacy';
 import * as SecureStore from 'expo-secure-store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -263,6 +265,18 @@ export function StudioTranscribePanel({
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [transcriptTitle, setTranscriptTitle] = useState('');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [renameDraft, setRenameDraft] = useState('');
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -328,12 +342,15 @@ export function StudioTranscribePanel({
   const fullText = useMemo(() => segments.map((s) => s.text).join('\n\n'), [segments]);
 
   const handleCopyText = async (text: string) => {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(text).catch(() => {});
-      showToast('Đã sao chép');
-      return;
+    try {
+      await Clipboard.setStringAsync(text);
+      showToast('Đã sao chép văn bản');
+    } catch {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(text).catch(() => {});
+        showToast('Đã sao chép văn bản');
+      }
     }
-    await Share.share({ message: text }).catch(() => {});
   };
 
   const handleResetAll = () => {
@@ -451,6 +468,7 @@ export function StudioTranscribePanel({
                               ),
                             );
                             setEditingSegmentId(null);
+                            Keyboard.dismiss();
                             showToast('Đã lưu chỉnh sửa');
                           }}
                           style={({ pressed }) => [styles.segmentIconBtn, pressed && styles.pressed]}
@@ -475,7 +493,7 @@ export function StudioTranscribePanel({
                         accessibilityRole="button"
                         accessibilityLabel="Sao chép đoạn văn"
                         hitSlop={8}
-                        onPress={() => void handleCopyText(seg.text)}
+                        onPress={() => void handleCopyText(isEditing ? editingDraft : seg.text)}
                         style={({ pressed }) => [styles.segmentIconBtn, pressed && styles.pressed]}
                       >
                         <Copy size={16} strokeWidth={1.7} color="#475569" />
@@ -502,8 +520,8 @@ export function StudioTranscribePanel({
           )}
         </ScrollView>
 
-        {/* Pinned Bottom Audio Player Bar */}
-        {lastAudioUri ? (
+        {/* Pinned Bottom Audio Player Bar (hidden while editing or keyboard is open so edit box stays visible) */}
+        {lastAudioUri && !keyboardVisible && !editingSegmentId ? (
           <View style={[styles.resultPlayerFooter, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.scrubRow}>
               <Text style={styles.timeLabel}>{formatClock(currentTime)}</Text>

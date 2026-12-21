@@ -1,7 +1,7 @@
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
-import { IgenEmptyState } from '@/components/EmptyStateIllustration';
+import { IgenQuotationEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -104,9 +104,11 @@ function date(value?: string | null) {
 function today() { const value = new Date(); return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`; }
 function messageAlert(title: string, cause: unknown) { showAppAlert({ title, message: messageOf(cause), tone: 'danger' }); }
 
-function EmptyState({ text }: { text: string }) { return <IgenEmptyState message={text} />; }
+function EmptyState({ text }: { text: string }) { return <IgenQuotationEmptyState message={text} />; }
 
-export function GeneratedFileActions({ scope, sourceId, kind, updatedAt, canGenerate, blocked = false, label, onGenerate }: { scope: QuotationScope; sourceId: string; kind: 'budget' | 'contract' | 'acceptance' | 'settlement' | 'estimate' | 'estimate_draft'; updatedAt?: string; canGenerate: boolean; blocked?: boolean; label: string; onGenerate: () => Promise<unknown> }) {
+type GeneratedFileOptions = { scope: QuotationScope; sourceId: string; kind: 'budget' | 'contract' | 'acceptance' | 'settlement' | 'estimate' | 'estimate_draft'; updatedAt?: string; canGenerate: boolean; blocked?: boolean; onGenerate: () => Promise<unknown>; enabled?: boolean };
+
+export function useGeneratedFileActions({ scope, sourceId, kind, updatedAt, canGenerate, blocked = false, onGenerate, enabled = true }: GeneratedFileOptions) {
   const [file, setFile] = useState<{ id: string; filename: string; mimeType?: string; createdAt?: string } | null>(null);
   const [status, setStatus] = useState<'queued' | 'running' | 'completed' | 'failed' | ''>('');
   const [error, setError] = useState('');
@@ -114,6 +116,7 @@ export function GeneratedFileActions({ scope, sourceId, kind, updatedAt, canGene
   const [refreshKey, setRefreshKey] = useState(0);
   const outdated = Boolean(file && updatedAt && (!file.createdAt || new Date(file.createdAt).getTime() < new Date(updatedAt).getTime()));
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
@@ -126,9 +129,15 @@ export function GeneratedFileActions({ scope, sourceId, kind, updatedAt, canGene
     }
     setFile(null); setStatus(''); setError(''); void poll();
     return () => { active = false; if (timer) clearTimeout(timer); };
-  }, [kind, scope, sourceId, refreshKey]);
+  }, [enabled, kind, scope, sourceId, refreshKey]);
+
+  const generating = status === 'queued' || status === 'running';
+  const downloadDisabled = busy || blocked;
+  const generateDisabled = busy || blocked || generating;
+  const generateLabel = blocked ? 'Lưu thay đổi trước' : outdated ? 'Tạo file mới' : file ? 'Tạo lại file' : status === 'failed' ? 'Thử lại' : 'Tạo file';
 
   async function generate() {
+    if (!enabled || !canGenerate || generateDisabled) return;
     setBusy(true); setError('');
     try { await onGenerate(); setRefreshKey((value) => value + 1); }
     catch (cause) { setError(messageOf(cause)); }
@@ -136,21 +145,32 @@ export function GeneratedFileActions({ scope, sourceId, kind, updatedAt, canGene
   }
 
   async function download() {
-    if (!file) return;
+    if (!enabled || !file || outdated || downloadDisabled) return;
     setBusy(true); setError('');
     try { const content = await downloadGeneratedFile(scope, file.id); await saveAndShareExport(content, file.filename, file.mimeType); }
     catch (cause) { setError(messageOf(cause)); }
     finally { setBusy(false); }
   }
 
+  return { file, status, error, busy, blocked, outdated, generating, canGenerate, canDownload: Boolean(file && !outdated), downloadDisabled, generateDisabled, generateLabel, generate, download };
+}
+
+export function GeneratedFileActions(props: GeneratedFileOptions & { label: string }) {
+  const actions = useGeneratedFileActions(props);
+  return <GeneratedFilePanel actions={actions} label={props.label} />;
+}
+
+export function GeneratedFilePanel({ actions, label, showActions = true }: { actions: ReturnType<typeof useGeneratedFileActions>; label: string; showActions?: boolean }) {
+  const { file, status, error, busy, blocked, outdated, generating, canGenerate, canDownload, downloadDisabled, generateDisabled, generateLabel, generate, download } = actions;
+
   return <View style={styles.generatedFilePanel}>
     <View style={styles.warningHeading}><Files size={14} color={colors.primary} /><Text style={styles.rowTitle}>{label}</Text></View>
     <Text style={styles.mutedText}>{blocked ? 'Lưu thay đổi và tính lại dự toán trước khi tải hoặc tạo file.' : outdated ? 'Dữ liệu đã thay đổi sau lần xuất file gần nhất.' : file ? `Đã lưu: ${file.filename}` : status === 'queued' || status === 'running' ? 'ERP đang tạo file...' : status === 'failed' ? 'Lần tạo file gần nhất chưa thành công.' : 'Chưa có file đã lưu.'}</Text>
     {!!error && <PopupError error={error} title="Không xuất được tệp" />}
-    <View style={styles.actionRow}>
-      {file && !outdated && <Pressable disabled={busy || blocked} onPress={() => { void download(); }} style={[styles.secondaryButton, (busy || blocked) && styles.disabled]}><Files size={14} color={colors.primary} /><Text style={styles.secondaryText}>Tải / chia sẻ</Text></Pressable>}
-      {canGenerate && <Pressable disabled={busy || blocked || status === 'queued' || status === 'running'} onPress={() => { void generate(); }} style={[styles.secondaryButton, (busy || blocked || status === 'queued' || status === 'running') && styles.disabled]}>{busy || status === 'queued' || status === 'running' ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{blocked ? 'Lưu thay đổi trước' : outdated ? 'Tạo file mới' : file ? 'Tạo lại file' : status === 'failed' ? 'Thử lại' : 'Tạo file'}</Text></Pressable>}
-    </View>
+    {showActions && <View style={styles.actionRow}>
+      {canDownload && <Pressable disabled={downloadDisabled} onPress={() => { void download(); }} style={[styles.secondaryButton, downloadDisabled && styles.disabled]}><Files size={14} color={colors.primary} /><Text style={styles.secondaryText}>Tải / chia sẻ</Text></Pressable>}
+      {canGenerate && <Pressable disabled={generateDisabled} onPress={() => { void generate(); }} style={[styles.secondaryButton, generateDisabled && styles.disabled]}>{busy || generating ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{generateLabel}</Text></Pressable>}
+    </View>}
   </View>;
 }
 
@@ -853,7 +873,6 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
             <Pressable onPress={() => setDetailItem(item)} style={styles.cleanRowBody}>
               <Text style={styles.cleanRowTitle}>{item.name}</Text>
               <Text style={styles.cleanSubMeta}>{item.sku} · {item.unit} · <Text style={styles.cleanRowMoney}>{money(item.price, item.currency)}</Text></Text>
-              <Text style={styles.cleanSubMeta}>{catalogStatusLabel(item, currentDate)} · Hiệu lực {item.effectiveFrom || 'ngay'} đến {item.effectiveTo || 'không thời hạn'}</Text>
               {Boolean(Object.keys(item.attributes ?? {}).length) && <Text numberOfLines={2} style={styles.cleanSubMeta}>{Object.entries(item.attributes ?? {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</Text>}
             </Pressable>
           </View>
@@ -1224,9 +1243,28 @@ function CatalogEditor({ visible, item, duplicate, onClose, onSave }: { visible:
   );
 }
 
+function normalizeWorkflowSearch(value: string) {
+  return value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+}
+
 export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuoteHandled, canReadContracts, canReadAcceptances, canReadTemplates, canManage, canManageAcceptance, canUseAi }: { scope: QuotationScope; view: 'contracts' | 'acceptances'; initialQuote?: Quote | null; onInitialQuoteHandled?: () => void; canReadContracts: boolean; canReadAcceptances: boolean; canReadTemplates: boolean; canManage: boolean; canManageAcceptance: boolean; canUseAi: boolean }) {
+  const [search, setSearch] = useState('');
   const [contracts, setContracts] = useState<QuotationContract[]>([]);
+  const visibleContracts = useMemo(() => {
+    const query = normalizeWorkflowSearch(search.trim());
+    return contracts.filter((contract) => normalizeWorkflowSearch([
+      contract.contractNumber, contract.quoteNumber, contract.customerName,
+      contract.customerPhone, contract.customerEmail, contract.projectName,
+    ].join(' ')).includes(query));
+  }, [contracts, search]);
   const [records, setRecords] = useState<AcceptanceRecord[]>([]);
+  const visibleRecords = useMemo(() => {
+    const query = normalizeWorkflowSearch(search.trim());
+    const matchingContractIds = new Set(visibleContracts.map((contract) => contract._id));
+    return records.filter((record) => matchingContractIds.has(record.contractId) || normalizeWorkflowSearch([
+      record.acceptanceNumber, record.contractNumber, record.location,
+    ].join(' ')).includes(query));
+  }, [records, search, visibleContracts]);
   const [approvedQuotes, setApprovedQuotes] = useState<Quote[]>([]);
   const [templates, setTemplates] = useState<QuotationTemplate[]>([]);
   const [acceptanceTemplates, setAcceptanceTemplates] = useState<QuotationTemplate[]>([]);
@@ -1390,7 +1428,7 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
     });
   }
 
-  const signedContractsWithoutRecord = contracts.filter((contract) => contract.status === 'signed' && !records.some((record) => record.contractId === contract._id));
+  const signedContractsWithoutRecord = visibleContracts.filter((contract) => contract.status === 'signed' && !records.some((record) => record.contractId === contract._id));
   const createAcceptanceFor = async (contract: QuotationContract) => {
     if (!canManageAcceptance || !canReadContracts) return;
     try {
@@ -1406,25 +1444,31 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 20) + 84;
   return <View style={styles.container}><ScrollView contentContainerStyle={[styles.pageContent, { paddingBottom: bottomPad }]} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(true); }} tintColor={colors.primary} colors={[colors.primary]} />}>
+    <View style={styles.searchRow}>
+      <View style={[styles.searchBox, { backgroundColor: colors.white }]}>
+        <Search size={17} color={colors.muted} />
+        <TextInput value={search} onChangeText={setSearch} accessibilityLabel={view === 'contracts' ? 'Tìm kiếm hợp đồng' : 'Tìm kiếm nghiệm thu'} placeholder={view === 'contracts' ? 'Tìm mã hợp đồng, khách hàng, công trình...' : 'Tìm biên bản, khách hàng, địa điểm...'} placeholderTextColor={colors.muted} style={styles.searchInput} returnKeyType="search" />
+        {search ? <Pressable onPress={() => setSearch('')} accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm" hitSlop={8} style={styles.clearSearchBtn}><X size={15} color={colors.muted} /></Pressable> : null}
+      </View>
+    </View>
     {!!error && <ErrorCard error={error} />}
     {loading ? <CenteredPageLoader /> : view === 'contracts' ? (
-      contracts.length > 0 ? (
+      visibleContracts.length > 0 ? (
         <View style={styles.listFlat}>
-          {contracts.map((contract) => {
+          {visibleContracts.map((contract) => {
             const rawProject = (contract.projectName || '').trim();
-            const projectOrQuote =
+            const projectName =
               rawProject && !/^(không có|chưa có|none|n\/a|-)$/i.test(rawProject)
                 ? rawProject
-                : (contract.quoteNumber || '').trim();
+                : '';
             return (
               <Pressable key={contract._id} onPress={() => { void openContract(contract._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
                 <View style={styles.cleanRowBody}>
                   <Text numberOfLines={1} style={styles.cleanTitleLine}>
                     <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
-                    <Text style={styles.cleanRowCode}> · {contract.contractNumber}</Text>
                   </Text>
                   <Text numberOfLines={1} style={styles.cleanSubMeta}>
-                    {projectOrQuote ? `${projectOrQuote} · ` : ''}
+                    {projectName ? `${projectName} · ` : ''}
                     <Text style={styles.cleanRowMoney}>{money(contract.total, contract.currency)}</Text>
                   </Text>
                 </View>
@@ -1432,17 +1476,16 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
             );
           })}
         </View>
-      ) : <EmptyState text="Chưa có hợp đồng." />
+      ) : <EmptyState text={search.trim() ? 'Không tìm thấy hợp đồng phù hợp.' : 'Chưa có hợp đồng.'} />
     ) : (
       <>
-        {records.length > 0 ? (
+        {visibleRecords.length > 0 ? (
           <View style={styles.listFlat}>
-            {records.map((record) => (
+            {visibleRecords.map((record) => (
               <Pressable key={record._id} onPress={() => { void openAcceptanceRecord(record._id); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
                 <View style={styles.cleanRowBody}>
                   <Text numberOfLines={1} style={styles.cleanTitleLine}>
                     <Text style={styles.cleanRowTitle}>{record.acceptanceNumber}</Text>
-                    <Text style={styles.cleanRowCode}> · HĐ {record.contractNumber}</Text>
                   </Text>
                   <Text numberOfLines={1} style={styles.cleanSubMeta}>
                     {date(record.acceptedDate)}{record.location ? ` · ${record.location}` : ''} · <Text style={styles.cleanRowMoney}>{money(record.settlementAmount)}</Text>
@@ -1455,19 +1498,17 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
             ))}
           </View>
         ) : !(canReadContracts && signedContractsWithoutRecord.length > 0) ? (
-          <EmptyState text="Chưa có biên bản nghiệm thu." />
+          <EmptyState text={search.trim() ? 'Không tìm thấy nghiệm thu phù hợp.' : 'Chưa có biên bản nghiệm thu.'} />
         ) : null}
         {canReadContracts && signedContractsWithoutRecord.length > 0 ? (
-          <View style={[styles.subSection, { marginTop: records.length > 0 ? 16 : 4 }]}>
-            <Text style={styles.sectionTitle}>Hợp đồng đã ký, chưa nghiệm thu</Text>
+          <View style={[styles.subSection, { marginTop: visibleRecords.length > 0 ? 16 : 4 }]}>
             <View style={styles.listFlat}>
               {signedContractsWithoutRecord.map((contract) => (
                 <Pressable key={contract._id} onPress={() => { void createAcceptanceFor(contract); }} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
                   <View style={styles.cleanRowBody}>
                     <Text style={styles.cleanRowTitle}>{contract.customerName}</Text>
-                    <Text style={styles.cleanSubMeta}>{contract.contractNumber} · {money(contract.total, contract.currency)}</Text>
+                    <Text style={styles.cleanSubMeta}>{money(contract.total, contract.currency)}</Text>
                   </View>
-                  {canManageAcceptance && <ChevronRight size={16} color="#94A3B8" />}
                 </Pressable>
               ))}
             </View>
@@ -1527,7 +1568,7 @@ function ContractDetailSheet({ scope, contract, canManage, canManageAcceptance, 
     <Text style={styles.sectionTitle}>Thông tin hai bên</Text>
     {[['Khách hàng', contract.customerName], ['Địa chỉ khách hàng', contract.customerAddress], ['Người đại diện', contract.customerRepresentative], ['Email / điện thoại', [contract.customerEmail, contract.customerPhone].filter(Boolean).join(' · ')], ['Đơn vị thực hiện', contract.companyName], ['Đại diện bên thực hiện', contract.companyRepresentative], ['Địa chỉ đơn vị', contract.companyAddress], ['MST đơn vị', contract.companyTaxId]].map(([label, value]) => <InfoRow key={label} label={label} value={value} />)}
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Hạng mục hợp đồng ({contract.lines.length})</Text></View>
-    {contract.lines.map((line, index) => <View key={`${line.catalogItemId}-${index}`} style={styles.budgetLine}><View style={styles.budgetLineCopy}><Text style={styles.rowTitle}>{line.name}</Text><Text style={styles.mutedText}>{line.quantity} {line.unit} · {money(line.unitPrice, line.currency)}</Text></View><Text style={styles.lineTotal}>{money(line.lineTotal, line.currency)}</Text></View>)}
+    {contract.lines.map((line, index) => <View key={`${line.catalogItemId}-${index}`} style={styles.budgetLine}><View style={styles.budgetLineCopy}><Text style={styles.rowTitle}>{line.name}</Text><Text style={styles.mutedText}>{line.quantity} {line.unit} · {money(line.unitPrice, line.currency)}</Text></View><Text style={styles.lineTotal}>{money(line.lineTotal || (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), line.currency)}</Text></View>)}
     <View style={styles.subSection}><Text style={styles.sectionTitle}>Điều khoản</Text>{fields.map(([key, label, multiline]) => editable ? (key === 'signedDate' ? <DateTimeField key={key} label={label} mode="date" value={form[key] ?? ''} onChange={(value) => set(key, value)} /> : <Field key={key} label={label} value={form[key] ?? ''} onChangeText={(value) => set(key, value)} multiline={multiline} keyboardType={key === 'depositAmount' ? 'decimal-pad' : undefined} />) : <InfoRow key={key} label={label.replace(' *', '')} value={key === 'depositAmount' ? money(contract.depositAmount ?? 0, contract.currency) : key === 'signedDate' ? date(form[key]) : form[key] ?? ''} />)}</View>
     {!!contract.template && <InfoRow label="Mẫu sử dụng" value={contract.template.name || contract.template.originalFilename} />}
     {!!error && <ErrorCard error={error} />}
@@ -1880,6 +1921,7 @@ const styles = StyleSheet.create({
   rowTitle: { color: '#0F172A', fontSize: 13.5, fontWeight: '400' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  clearSearchBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', borderRadius: 99 },
   searchInput: { flex: 1, minWidth: 0, color: '#111827', fontSize: 13.5, paddingVertical: 0 },
   searchIconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F6F8FC', borderWidth: 1, borderColor: '#DCE5F2', alignItems: 'center', justifyContent: 'center' },

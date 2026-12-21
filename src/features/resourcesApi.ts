@@ -1,5 +1,20 @@
 import type { DocumentPickerAsset } from 'expo-document-picker';
-import { apiRequest } from '@/core/network/apiClient';
+import { ApiError, apiRequest } from '@/core/network/apiClient';
+import { checkResourceUploadSize, DEFAULT_RESOURCE_UPLOAD_LIMITS, ResourceUploadSizeError, type ResourceUploadLimits } from './resourceUploadLimits';
+
+export async function getResourceUploadLimits(signal?: AbortSignal): Promise<ResourceUploadLimits> {
+  try {
+    const response = await apiRequest<{ limits: ResourceUploadLimits }>('/media/upload-limits', { signal });
+    const limits = response.limits;
+    if (!limits || ![limits.image, limits.video, limits.raw].every((value) => Number.isSafeInteger(value) && value > 0)) {
+      throw new Error('Không đọc được giới hạn dung lượng tải lên. Vui lòng thử lại.');
+    }
+    return limits;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) return { ...DEFAULT_RESOURCE_UPLOAD_LIMITS };
+    throw cause;
+  }
+}
 
 export type ResourceShare = {
   targetId: string;
@@ -58,12 +73,29 @@ export async function createResourceFolder(name: string, parentId: string | null
   return response.item;
 }
 
-async function assetToDataUrl(asset: DocumentPickerAsset) {
-  const response = await fetch(asset.uri);
+function checkUploadAborted(signal?: AbortSignal) {
+  if (!signal?.aborted) return;
+  const error = new Error('Đã hủy tải tệp lên.');
+  error.name = 'AbortError';
+  throw error;
+}
+
+async function assetToDataUrl(asset: DocumentPickerAsset, limits: ResourceUploadLimits, signal?: AbortSignal) {
+  checkUploadAborted(signal);
+  const response = await fetch(asset.uri, { signal });
   if (!response.ok) throw new Error('Không đọc được tệp đã chọn trên thiết bị.');
   const blob = await response.blob();
+  checkUploadAborted(signal);
+  checkResourceUploadSize({ ...asset, size: blob.size }, limits);
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
+    const onAbort = () => reader.abort();
+    reader.onloadend = () => signal?.removeEventListener('abort', onAbort);
+    reader.onabort = () => {
+      const error = new Error('Đã hủy tải tệp lên.');
+      error.name = 'AbortError';
+      reject(error);
+    };
     reader.onerror = () => reject(new Error('Không chuyển được tệp sang định dạng tải lên.'));
     reader.onload = () => {
       const dataUrl = String(reader.result ?? '');
@@ -71,19 +103,33 @@ async function assetToDataUrl(asset: DocumentPickerAsset) {
       else resolve(dataUrl);
     };
     reader.readAsDataURL(blob);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
   });
 }
 
-export async function uploadResourceFile(asset: DocumentPickerAsset, parentId: string | null, roomId?: string | null) {
-  const file = await assetToDataUrl(asset);
+export async function uploadResourceFile(asset: DocumentPickerAsset, parentId: string | null, roomId?: string | null, signal?: AbortSignal, uploadLimits?: ResourceUploadLimits) {
+  const limits = uploadLimits || await getResourceUploadLimits(signal);
+  checkUploadAborted(signal);
+  checkResourceUploadSize(asset, limits);
+  const file = await assetToDataUrl(asset, limits, signal);
+  checkUploadAborted(signal);
   const uploaded = await apiRequest<{ url?: string }>('/media/upload', {
     method: 'POST',
-    body: { file, folder: 'igen_erp/resources' },
+    signal,
+    body: { file, folder: 'igen_erp/resources', fileName: asset.name, mimeType: asset.mimeType, size: asset.size },
+  }).catch((cause: unknown) => {
+    if (cause instanceof ApiError && cause.status === 413) {
+      throw new ResourceUploadSizeError(`Không thể tải tệp “${asset.name}”. ${cause.message}`);
+    }
+    throw cause;
   });
   if (!uploaded?.url) throw new Error('Máy chủ không trả về đường dẫn tệp đã tải lên.');
 
+  checkUploadAborted(signal);
   const response = await apiRequest<{ item: ResourceItem }>('/resources/file', {
     method: 'POST',
+    signal,
     body: {
       name: asset.name,
       fileUrl: uploaded.url,
