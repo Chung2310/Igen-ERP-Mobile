@@ -37,7 +37,7 @@ import {
   type LaborSettlementDetail,
   type LaborWorker,
 } from '@/features/laborPartnersApi';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveAndShareExport, saveExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -54,9 +54,26 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 type Scope = { companyCode: string; branchId?: string };
 type ActivityTab = 'referrals' | 'kpi' | 'settlements';
+
+function SettlementFilterIcon({ size = 16, color = '#475569' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M4.5 4.75H19.5C20.15 4.75 20.48 5.52 20.04 6L14.2 12.45C13.91 12.77 13.75 13.18 13.75 13.61V18.25L10.25 20V13.61C10.25 13.18 10.09 12.77 9.8 12.45L3.96 6C3.52 5.52 3.85 4.75 4.5 4.75Z"
+        fill={color}
+        fillOpacity={0.06}
+        stroke={color}
+        strokeWidth={1.65}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const monthStart = () => `${today().slice(0, 7)}-01`;
@@ -70,6 +87,11 @@ function shiftMonth(isoMonthStart: string, delta: number): string {
 function formatMonthLabel(isoMonthStart: string): string {
   const [y, m] = isoMonthStart.split('-');
   return `Tháng ${m}/${y}`;
+}
+
+function formatSettlementDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(value);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
 }
 
 const cash = (amount = 0) => {
@@ -124,7 +146,7 @@ function settlementStatusMeta(status: LaborSettlement['status']) {
 }
 
 function partnerName(value: LaborSettlement['partnerId']) {
-  return typeof value === 'string' ? value : `${value.code} · ${value.name}`;
+  return typeof value === 'string' ? value : value.name;
 }
 
 export function LaborPartnerActivities({
@@ -221,10 +243,10 @@ export function LaborPartnerActivities({
   const resolvePolicyLabel = useCallback(
     (value: LaborReferral['policyId']) => {
       if (typeof value !== 'string') {
-        return value?.name ? `${value.name} · v${value.version}` : 'Chính sách';
+        return value?.name || 'Chính sách';
       }
       const found = policyById.get(value);
-      return found ? `${found.name} · v${found.version}` : 'Chính sách';
+      return found?.name || 'Chính sách';
     },
     [policyById],
   );
@@ -707,11 +729,18 @@ export function LaborPartnerActivities({
         periodStart: /^\d{4}-\d{2}-\d{2}$/.test(periodStartFilter) ? periodStartFilter : undefined,
         periodEnd: /^\d{4}-\d{2}-\d{2}$/.test(periodEndFilter) ? periodEndFilter : undefined,
       });
-      await saveAndShareExport(
+      const saved = await saveExport(
         file,
         'bao-cao-hoa-hong-doi-tac-lao-dong.xlsx',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
+      if (saved) {
+        showAppAlert({
+          title: 'Đã lưu báo cáo Excel',
+          message: 'Tệp đã được lưu vào thư mục bạn chọn trên điện thoại hoặc thư mục tải xuống của trình duyệt.',
+          tone: 'success',
+        });
+      }
     } catch (cause) {
       showAppAlert({
         title: 'Không xuất được báo cáo',
@@ -981,7 +1010,7 @@ export function LaborPartnerActivities({
                 <View style={styles.summaryDivider} />
                 <SummaryMetric label="Đã chi" value={cash(overview.totals.paidAmount)} />
                 <View style={styles.summaryDivider} />
-                <SummaryMetric label="Còn phải chi" value={cash(overview.totals.balanceAmount)} accent />
+                <SummaryMetric label="Còn phải chi" value={cash(overview.totals.balanceAmount)} />
               </View>
             ) : null}
 
@@ -1107,7 +1136,6 @@ export function LaborPartnerActivities({
                       <View style={styles.cleanRowBody}>
                         <Text numberOfLines={1} style={styles.cleanTitleLine}>
                           <Text style={styles.rowTitle}>{row.partner.name}</Text>
-                          <Text style={styles.rowKindMuted}> · {row.partner.code}</Text>
                         </Text>
                         <Text numberOfLines={1} style={styles.subMeta}>
                           Chỉ tiêu: {row.targetReferrals} · Thực tế: {row.actualReferrals}
@@ -1130,7 +1158,7 @@ export function LaborPartnerActivities({
 
         {tab === 'settlements' ? (
           <>
-            <View style={styles.flatFormGroup}>
+            <View style={[styles.flatFormGroup, { marginBottom: 2 }]}>
               <HrFormSelectRow
                 label="Đối tác"
                 sheetTitle="Chọn đối tác lao động"
@@ -1141,7 +1169,7 @@ export function LaborPartnerActivities({
                   ...partners.map((p) => ({
                     value: p._id,
                     label: p.name,
-                    subtitle: `${p.code}${p.phone ? ` · ${p.phone}` : ''}`,
+                    subtitle: p.phone || undefined,
                   })),
                 ]}
                 onSelect={(id) => {
@@ -1180,7 +1208,6 @@ export function LaborPartnerActivities({
               <SummaryMetric
                 label="Còn phải chi"
                 value={cash(settlements.reduce((sum, item) => sum + item.balanceAmount, 0))}
-                accent
               />
             </View>
 
@@ -1188,7 +1215,7 @@ export function LaborPartnerActivities({
               <Text style={styles.sectionSubheadText}>Kỳ đối soát ({settlements.length})</Text>
               <View style={styles.settlementToolbarActions}>
                 <Pressable onPress={() => setFilterOpen(true)} style={styles.compactPillBtn}>
-                  <SlidersHorizontal size={13} color={activeAdvancedFilterCount > 0 ? colors.primary : '#475569'} />
+                  <SettlementFilterIcon color={activeAdvancedFilterCount > 0 ? colors.primary : '#475569'} />
                   <Text
                     style={[
                       styles.compactPillText,
@@ -1199,8 +1226,8 @@ export function LaborPartnerActivities({
                   </Text>
                 </Pressable>
                 <Pressable onPress={() => void exportReport()} style={styles.compactPillBtn}>
-                  <FileSpreadsheet size={13} color={colors.primary} />
-                  <Text style={[styles.compactPillText, { color: colors.primary }]}>Xuất Excel</Text>
+                  <FileSpreadsheet size={13} color="#000000" />
+                  <Text style={[styles.compactPillText, { color: '#000000' }]}>Xuất Excel</Text>
                 </Pressable>
               </View>
             </View>
@@ -1219,10 +1246,10 @@ export function LaborPartnerActivities({
                     >
                       <View style={styles.cleanRowBody}>
                         <Text numberOfLines={1} style={styles.cleanTitleLine}>
-                          <Text style={styles.rowTitle}>
-                            {item.periodStart} – {item.periodEnd}
-                          </Text>
-                          <Text style={styles.rowKindMuted}> · {partnerName(item.partnerId)}</Text>
+                          <Text style={styles.rowTitle}>{partnerName(item.partnerId)}</Text>
+                        </Text>
+                        <Text numberOfLines={1} style={styles.subMeta}>
+                          {formatSettlementDate(item.periodStart)} – {formatSettlementDate(item.periodEnd)}
                         </Text>
                         <Text numberOfLines={1} style={styles.subMeta}>
                           Tổng {cash(item.totalAmount)} · Đã chi {cash(item.paidAmount)} · Còn{' '}
@@ -1342,7 +1369,7 @@ export function LaborPartnerActivities({
               )
               .map((policy) => ({
                 value: policy._id,
-                label: `${policy.name} (v${policy.version})`,
+                label: policy.name,
                 subtitle: `Hiệu lực từ ${policy.effectiveFrom.slice(0, 10)}`,
               }))}
             onSelect={(policyId) => setReferralForm((form) => ({ ...form, policyId }))}
@@ -1539,7 +1566,7 @@ export function LaborPartnerActivities({
           <View style={{ paddingBottom: 16 }}>
             <HrFormSectionTitle title="Tổng quan kỳ đối soát" />
             <InfoRow label="Đối tác" value={partnerName(detail.partnerId)} />
-            <InfoRow label="Kỳ" value={`${detail.periodStart} – ${detail.periodEnd}`} />
+            <InfoRow label="Kỳ" value={`${formatSettlementDate(detail.periodStart)} – ${formatSettlementDate(detail.periodEnd)}`} />
             <InfoRow label="Trạng thái" value={settlementStatusMeta(detail.status).label} />
             <InfoRow label="Tổng hoa hồng" value={cash(detail.totalAmount)} />
             <InfoRow label="Chính thức" value={cash(detail.officialAmount)} />

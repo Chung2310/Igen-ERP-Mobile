@@ -34,11 +34,14 @@ import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } f
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/core/auth/AuthProvider';
 import {
+  ChatUploadSizeError,
+  checkChatUploadSize,
   createChatRoom,
   deleteChatMessage,
   getChatColleagues,
   getChatMessages,
   getChatRooms,
+  getChatUploadLimits,
   markChatRoomAsRead,
   pinChatMessage,
   reactToChatMessage,
@@ -47,6 +50,7 @@ import {
   uploadChatAttachment,
 } from '@/features/chat/chatApi';
 import { EMOJI_CATEGORIES } from '@/features/chat/chatEmojiData';
+import { CHAT_EMOJIS, DEFAULT_QUICK_EMOJI, chatQuickEmojiKey, loadChatQuickEmoji, saveChatQuickEmoji } from '@/features/chat/chatQuickEmoji';
 import type { ChatAttachment, ChatColleague, ChatMessage, ChatRoom } from '@/features/chat/types';
 import { colors } from '@/theme/colors';
 import { privacyApi } from '@/features/privacy/privacyApi';
@@ -244,6 +248,44 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
   const [pendingAttachments, setPendingAttachments] = useState<Array<{ uri: string; name: string; mimeType: string; size?: number }>>([]);
   const [composerDrawer, setComposerDrawer] = useState<'none' | 'attach' | 'emoji'>('none');
   const [emojiCategoryIdx, setEmojiCategoryIdx] = useState(0);
+  const [emojiPickerMode, setEmojiPickerMode] = useState<'message' | 'quick'>('message');
+  const [quickEmoji, setQuickEmoji] = useState(DEFAULT_QUICK_EMOJI);
+  const [quickEmojiReady, setQuickEmojiReady] = useState(false);
+  const quickEmojiStorageKey = useMemo(() => activeRoom && myId
+    ? chatQuickEmojiKey(user?.companyCode || '', myId, activeRoom._id)
+    : null, [activeRoom?._id, myId, user?.companyCode]);
+
+  useEffect(() => {
+    let active = true;
+    setQuickEmoji(DEFAULT_QUICK_EMOJI);
+    setQuickEmojiReady(false);
+    setEmojiPickerMode('message');
+    setComposerDrawer('none');
+    if (!quickEmojiStorageKey) {
+      setQuickEmojiReady(true);
+      return;
+    }
+    void loadChatQuickEmoji(quickEmojiStorageKey).then((emoji) => {
+      if (!active) return;
+      setQuickEmoji(emoji);
+      setQuickEmojiReady(true);
+    });
+    return () => { active = false; };
+  }, [quickEmojiStorageKey]);
+
+  const onPickComposerEmoji = useCallback(async (emoji: string) => {
+    if (emojiPickerMode === 'message') {
+      setDraft((prev) => `${prev}${emoji}`);
+      return;
+    }
+    setQuickEmoji(emoji);
+    setEmojiPickerMode('message');
+    setComposerDrawer('none');
+    if (quickEmojiStorageKey) {
+      try { await saveChatQuickEmoji(quickEmojiStorageKey, emoji); }
+      catch { Alert.alert('Chưa lưu được cảm xúc nhanh', 'Lựa chọn đang dùng tạm thời. Vui lòng chọn lại sau.'); }
+    }
+  }, [emojiPickerMode, quickEmojiStorageKey]);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -485,9 +527,11 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
         const mimeType = asset.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg');
         return { uri: asset.uri, name, mimeType, size: asset.fileSize };
       });
+      const limits = await getChatUploadLimits();
+      for (const file of mapped) checkChatUploadSize(file, limits);
       setPendingAttachments((prev) => [...prev, ...mapped]);
     } catch (err) {
-      Alert.alert('Không chọn được ảnh/video', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+      Alert.alert(err instanceof ChatUploadSizeError ? 'Tệp vượt dung lượng cho phép' : 'Không chọn được ảnh/video', err instanceof Error ? err.message : 'Vui lòng thử lại.');
     }
   }, []);
 
@@ -504,9 +548,11 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
         mimeType: asset.mimeType || 'application/octet-stream',
         size: asset.size,
       }));
+      const limits = await getChatUploadLimits();
+      for (const file of mapped) checkChatUploadSize(file, limits);
       setPendingAttachments((prev) => [...prev, ...mapped]);
     } catch (err) {
-      Alert.alert('Không chọn được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+      Alert.alert(err instanceof ChatUploadSizeError ? 'Tệp vượt dung lượng cho phép' : 'Không chọn được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
     }
   }, []);
 
@@ -635,7 +681,7 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
       if (optimisticId) {
         setMessages((prev) => prev.filter((m) => m._id !== optimisticId));
       }
-      Alert.alert('Không gửi được ghi âm', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+      Alert.alert(err instanceof ChatUploadSizeError ? 'Tệp vượt dung lượng cho phép' : 'Không gửi được ghi âm', err instanceof Error ? err.message : 'Vui lòng thử lại.');
     } finally {
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
     }
@@ -680,9 +726,11 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
     try {
       let uploadedAttachments: ChatAttachment[] | undefined;
       if (filesToSend.length > 0) {
+        const limits = await getChatUploadLimits();
+        for (const item of filesToSend) checkChatUploadSize(item, limits);
         uploadedAttachments = [];
         for (const item of filesToSend) {
-          const uploaded = await uploadChatAttachment(item);
+          const uploaded = await uploadChatAttachment(item, limits);
           // Cache remote URL -> local URI so chat renders instantly from local cache without flicker
           chatMediaCache.set(uploaded.url, item.uri);
           const absRemote = resolveRemoteMediaUrl(uploaded.url);
@@ -717,7 +765,7 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
       }
       if (currentReply) setReplyTo(currentReply);
       Alert.alert(
-        'Không gửi được tin nhắn',
+        err instanceof ChatUploadSizeError ? 'Tệp vượt dung lượng cho phép' : 'Không gửi được tin nhắn',
         err instanceof Error ? err.message : 'Vui lòng thử lại.',
       );
     }
@@ -1010,7 +1058,7 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
               const prevDateKey = index > 0 ? getDateKey(messages[index - 1]?.createdAt) : '';
               const currDateKey = getDateKey(item.createdAt);
               const showDatePill = Boolean(currDateKey) && currDateKey !== prevDateKey;
-              const isEmojiOnly = !item.isDeleted && !item.attachments?.length && !item.replyTo && (item.content?.trim() === '👍');
+              const isEmojiOnly = !item.isDeleted && !item.attachments?.length && !item.replyTo && CHAT_EMOJIS.has(item.content?.trim() || '');
               const replyObj =
                 item.replyTo && typeof item.replyTo === 'object' ? item.replyTo : null;
               const isImageOnly = Boolean(
@@ -1409,7 +1457,9 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
                     </View>
                   )}
                   <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel={`Bỏ ${item.name}`}
+                    hitSlop={6}
                     onPress={() => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))}
                     style={styles.pendingRemoveBtn}
                   >
@@ -1506,6 +1556,7 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
                 hitSlop={6}
                 onPress={() => {
                   Keyboard.dismiss();
+                  setEmojiPickerMode('message');
                   setComposerDrawer((d) => (d === 'emoji' ? 'none' : 'emoji'));
                 }}
                 style={({ pressed }) => [styles.emojiTriggerBtn, pressed && { opacity: 0.6 }]}
@@ -1537,15 +1588,21 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
             ) : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Gửi thích"
-                disabled={sending}
+                accessibilityLabel={`Gửi cảm xúc nhanh ${quickEmoji}`}
+                accessibilityHint="Nhấn giữ để đổi cảm xúc nhanh"
+                disabled={sending || !quickEmojiReady}
                 hitSlop={6}
                 onPress={() => {
-                  void onSend('👍');
+                  void onSend(quickEmoji);
+                }}
+                onLongPress={() => {
+                  Keyboard.dismiss();
+                  setEmojiPickerMode('quick');
+                  setComposerDrawer('emoji');
                 }}
                 style={({ pressed }) => [styles.likeQuickBtn, pressed && { opacity: 0.6 }]}
               >
-                <Text style={styles.likeQuickEmoji}>👍</Text>
+                <Text style={styles.likeQuickEmoji}>{quickEmoji}</Text>
               </Pressable>
             )}
           </View>
@@ -1579,6 +1636,14 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
         {/* Full ERP Emoji Picker Drawer */}
         {composerDrawer === 'emoji' ? (
           <View style={styles.emojiDrawer}>
+            {emojiPickerMode === 'quick' ? (
+              <View style={styles.quickEmojiHeader}>
+                <Text style={styles.quickEmojiTitle}>Chọn cảm xúc nhanh</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Đóng chọn cảm xúc nhanh" hitSlop={8} onPress={() => setComposerDrawer('none')}>
+                  <X size={18} color={colors.ink} />
+                </Pressable>
+              </View>
+            ) : null}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -1607,7 +1672,9 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
               {EMOJI_CATEGORIES[emojiCategoryIdx].emojis.map((em, idx) => (
                 <Pressable
                   key={`${em}-${idx}`}
-                  onPress={() => setDraft((prev) => `${prev}${em}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={emojiPickerMode === 'quick' ? `Dùng ${em} làm cảm xúc nhanh` : `Chèn ${em}`}
+                  onPress={() => { void onPickComposerEmoji(em); }}
                   style={({ pressed }) => [styles.emojiCell, pressed && styles.emojiCellPressed]}
                 >
                   <Text style={styles.emojiCellText}>{em}</Text>
@@ -3102,8 +3169,10 @@ const styles = StyleSheet.create({
   },
   pendingItemWrap: {
     position: 'relative',
-    paddingTop: 7,
-    paddingRight: 7,
+    paddingTop: 12,
+    paddingRight: 12,
+    paddingBottom: 2,
+    paddingLeft: 2,
   },
   pendingThumb: {
     width: 56,
@@ -3131,13 +3200,14 @@ const styles = StyleSheet.create({
   },
   pendingRemoveBtn: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    top: 2,
+    right: 2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    zIndex: 1,
     backgroundColor: '#334155',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -3206,6 +3276,14 @@ const styles = StyleSheet.create({
     color: '#334155',
     textAlign: 'center',
   },
+  quickEmojiHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  quickEmojiTitle: { color: colors.ink, fontSize: 14, fontWeight: '500' },
   emojiDrawer: {
     height: 256,
     backgroundColor: colors.white,

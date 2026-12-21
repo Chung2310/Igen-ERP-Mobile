@@ -1,4 +1,5 @@
 import { CenteredPageLoader } from '@/components/BrandLoader';
+import { AssistantMessageContent } from '../components/AssistantMessageContent';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
@@ -579,9 +580,11 @@ export function AgentsPanel({
             const isThisVoiceLoading = speakingMsgIdx === index && aiVoiceLoading;
             return (
               <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
-                <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>
-                  {item.content}
-                </Text>
+                {isUser ? (
+                  <Text style={[styles.bubbleText, styles.bubbleTextUser]}>{item.content}</Text>
+                ) : (
+                  <AssistantMessageContent content={item.content} textStyle={styles.bubbleText} />
+                )}
                 {!isUser ? (
                   <Pressable
                     accessibilityRole="button"

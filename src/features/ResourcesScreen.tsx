@@ -3,7 +3,7 @@ import { CenteredPageLoader } from '@/components/BrandLoader';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { PopupError } from '@/components/PopupError';
 import { HrFormInputRow, HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -50,6 +50,7 @@ import {
   createResourceFolder,
   getResourceBreadcrumb,
   getResourceShares,
+  getResourceUploadLimits,
   listResourceTrash,
   listResources,
   moveResource,
@@ -63,6 +64,7 @@ import {
   type ResourceShare,
 } from '@/features/resourcesApi';
 import { colors } from '@/theme/colors';
+import { checkResourceUploadSize, ResourceUploadSizeError } from './resourceUploadLimits';
 
 type LocalView = 'mine' | 'shared' | 'trash';
 type LayoutMode = 'list' | 'cards';
@@ -134,6 +136,12 @@ export function ResourcesScreen() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [uploading, setUploading] = useState(false);
+  const uploadControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    uploadControllerRef.current?.abort();
+    uploadControllerRef.current = null;
+  }, []);
 
   const [folderModal, setFolderModal] = useState(false);
   const [folderName, setFolderName] = useState('');
@@ -266,22 +274,36 @@ export function ResourcesScreen() {
   }
 
   async function pickAndUpload() {
+    if (uploadControllerRef.current) return;
+    const controller = new AbortController();
+    uploadControllerRef.current = controller;
+    let started = false;
     setFabOpen(false);
     try {
       const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ type: '*/*', multiple: true, copyToCacheDirectory: true }));
-      if (result.canceled) return;
+      if (result.canceled || controller.signal.aborted) return;
+      started = true;
       setUploading(true);
+      const limits = await getResourceUploadLimits(controller.signal);
+      if (controller.signal.aborted) return;
+      for (const asset of result.assets) checkResourceUploadSize(asset, limits);
       let uploaded = 0;
       for (const asset of result.assets) {
-        await uploadResourceFile(asset, folderId, selectedRoomId);
+        if (controller.signal.aborted) return;
+        await uploadResourceFile(asset, folderId, selectedRoomId, controller.signal, limits);
         uploaded += 1;
       }
-      refresh();
+      if (controller.signal.aborted) return;
       showAppAlert({ title: 'Đã tải tệp lên', message: `${uploaded} tệp đã được lưu vào thư mục hiện tại.`, tone: 'success' });
     } catch (cause) {
-      showAppAlert({ title: 'Chưa tải được tệp', message: cause instanceof Error ? cause.message : 'ERP không xử lý được tệp đã chọn.', tone: 'danger' });
+      if (controller.signal.aborted) return;
+      showAppAlert({ title: cause instanceof ResourceUploadSizeError ? 'Tệp vượt dung lượng cho phép' : 'Chưa tải được tệp', message: cause instanceof Error ? cause.message : 'ERP không xử lý được tệp đã chọn.', tone: 'danger' });
     } finally {
-      setUploading(false);
+      if (uploadControllerRef.current === controller) {
+        uploadControllerRef.current = null;
+        setUploading(false);
+        if (started) refresh();
+      }
     }
   }
 
@@ -555,6 +577,15 @@ export function ResourcesScreen() {
           <View style={styles.uploadingBanner}>
             <ActivityIndicator size="small" color={colors.primary} />
             <Text style={styles.uploadingText}>Đang tải tệp lên...</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hủy tải tệp lên"
+              onPress={() => uploadControllerRef.current?.abort()}
+              hitSlop={8}
+              style={styles.cancelUploadButton}
+            >
+              <X size={18} color={colors.primary} />
+            </Pressable>
           </View>
         ) : null}
 
@@ -1233,7 +1264,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF6FF',
     marginBottom: 10,
   },
-  uploadingText: { color: colors.primary, fontSize: 13, fontWeight: '500' },
+  uploadingText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '500' },
+  cancelUploadButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   driveList: {
     gap: 8,
   },

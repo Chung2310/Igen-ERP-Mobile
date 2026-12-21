@@ -1095,7 +1095,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                     <View style={styles.cleanRowBody}>
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
                         <Text style={styles.rowTitle}>{project.name}</Text>
-                        <Text style={styles.rowKindMuted}> · {project.code}</Text>
                       </Text>
                       <Text numberOfLines={1} style={styles.subMeta}>
                         {formatShortDateRange(project.startDate, project.endDate)} · {project.workerIds.length}/{project.quota || '∞'} LĐ · {project.startTime}–{project.endTime}
@@ -1153,7 +1152,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
               {'  ·  '}
               Đã hết hạn: <Text style={{ color: '#DC2626', fontWeight: '600' }}>{contractAlerts.expiredCount}</Text>
             </Text>
-            <Text style={[styles.alertInlineToggle, contractAlertOnly && { color: colors.primary, fontWeight: '600' }]}>
+            <Text style={styles.alertInlineToggle}>
               {contractAlertOnly ? 'Đang lọc' : 'Lọc cảnh báo'}
             </Text>
           </Pressable>
@@ -1188,7 +1187,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                     <View style={styles.cleanRowBody}>
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
                         <Text style={styles.rowTitle}>{workerName}</Text>
-                        <Text style={styles.rowKindMuted}> · {contract.code}</Text>
                       </Text>
                       <Text numberOfLines={1} style={styles.subMeta}>{contract.clientName}</Text>
                       <Text numberOfLines={1} style={styles.subMeta}>
@@ -1390,7 +1388,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           </View>
           <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.filterSheetBody} showsVerticalScrollIndicator={false}>
             <View style={styles.filterBlock}>
-              <Text style={styles.filterFieldLabel}>Khách hàng / Đơn vị sử dụng</Text>
               <View style={{ marginHorizontal: -14 }}>
                 {['all', ...contractClients].map((client) => {
                   const selected = contractClient === client;
@@ -2194,7 +2191,7 @@ const styles = StyleSheet.create({
   /* Subtle 1-line inline bars (contract alert summary & bulk selection) */
   alertInlineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 6, paddingHorizontal: 2, marginBottom: 4 },
   alertInlineText: { color: '#475569', fontSize: 12.5, fontWeight: '400' },
-  alertInlineToggle: { color: '#64748B', fontSize: 12, fontWeight: '500' },
+  alertInlineToggle: { color: '#000000', fontSize: 12, fontWeight: '400' },
   selectionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -14, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: '#F8FAFC', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
   selectionSelectAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   selectionBarText: { color: colors.ink, fontSize: 13.5, fontWeight: '400' },

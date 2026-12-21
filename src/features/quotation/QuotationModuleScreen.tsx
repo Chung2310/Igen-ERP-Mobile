@@ -108,7 +108,7 @@ import type {
 } from '@/features/quotation/types';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
-import { BudgetPlannerPanel, CatalogPanel, ContractWorkflowPanel, GeneratedFileActions, QuoteTemplatePanel } from '@/features/quotation/QuotationExtraPanels';
+import { BudgetPlannerPanel, CatalogPanel, ContractWorkflowPanel, GeneratedFilePanel, QuoteTemplatePanel, useGeneratedFileActions } from '@/features/quotation/QuotationExtraPanels';
 import { colors } from '@/theme/colors';
 
 const emptyStats: QuoteListStats = {
@@ -725,7 +725,6 @@ function QuoteRow({ quote, onPress }: { quote: Quote; onPress: () => void }) {
         <View style={styles.cleanRowTopLine}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
             <Text style={styles.quoteRowTitle}>{quote.customerName || 'Khách hàng chưa xác định'}</Text>
-            <Text style={styles.quoteRowCode}> · {quote.quoteNumber}</Text>
           </Text>
         </View>
         <Text numberOfLines={1} style={styles.cleanSubMeta}>
@@ -974,7 +973,19 @@ function QuoteDetail({
         ),
     );
 
+  const estimateFile = useGeneratedFileActions({
+    scope,
+    sourceId: quote._id,
+    kind: quote.status === 'approved' ? 'estimate' : 'estimate_draft',
+    updatedAt: quote.updatedAt,
+    canGenerate: canUseAi,
+    blocked: hasUnsavedChanges || needsAiRecalculation,
+    enabled: quote.kind !== 'customer',
+    onGenerate: () => queueEstimateExport(scope, quote._id, quote.status !== 'approved'),
+  });
+
   const hasAnyAction = Boolean(
+    (quote.kind !== 'customer' && (estimateFile.canDownload || canUseAi)) ||
     editable ||
       (quote.kind === 'customer' && canManage && canUseAi) ||
       (quote.status === 'approved' && quote.kind !== 'customer' && canManageContract) ||
@@ -1304,7 +1315,7 @@ function QuoteDetail({
         </View>
       </View>
     ) : (
-      <GeneratedFileActions scope={scope} sourceId={quote._id} kind={quote.status === 'approved' ? 'estimate' : 'estimate_draft'} updatedAt={quote.updatedAt} label="File dự toán theo mẫu" canGenerate={canUseAi} blocked={hasUnsavedChanges || needsAiRecalculation} onGenerate={() => queueEstimateExport(scope, quote._id, quote.status !== 'approved')} />
+      <GeneratedFilePanel actions={estimateFile} label="File dự toán theo mẫu" showActions={false} />
     )}
 
     {rejectOpen ? (
@@ -1332,7 +1343,7 @@ function QuoteDetail({
 
   {hasAnyAction ? (
     <HrFab
-      label="Tùy chọn báo giá"
+      label={quote.kind === 'customer' ? 'Tùy chọn báo giá' : 'Tùy chọn dự toán'}
       icon={<Ellipsis size={24} strokeWidth={2.2} color={colors.white} />}
       onPress={() => setActionSheetOpen(true)}
     />
@@ -1345,6 +1356,30 @@ function QuoteDetail({
         onPress={() => {}}
       >
         <View style={styles.bottomSheetHandle} />
+
+        {quote.kind !== 'customer' && estimateFile.canDownload ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={estimateFile.downloadDisabled}
+            onPress={() => { setActionSheetOpen(false); void estimateFile.download(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, estimateFile.downloadDisabled && styles.disabled]}
+          >
+            <Files size={18} strokeWidth={1.6} color={colors.ink} />
+            <Text style={styles.actionSheetRowText}>Tải / chia sẻ</Text>
+          </Pressable>
+        ) : null}
+
+        {quote.kind !== 'customer' && canUseAi ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={estimateFile.generateDisabled}
+            onPress={() => { setActionSheetOpen(false); void estimateFile.generate(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, estimateFile.generateDisabled && styles.disabled]}
+          >
+            {estimateFile.busy || estimateFile.generating ? <ActivityIndicator size="small" color={colors.ink} /> : <RefreshCw size={18} strokeWidth={1.6} color={colors.ink} />}
+            <Text style={styles.actionSheetRowText}>{estimateFile.generateLabel}</Text>
+          </Pressable>
+        ) : null}
 
         {editable ? (
           <Pressable
