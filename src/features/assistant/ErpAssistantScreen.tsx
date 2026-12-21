@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { AssistantUserAvatar } from './components/AssistantUserAvatar';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -1753,10 +1754,10 @@ export function ErpAssistantScreen({
                   setComposerMenuOpen(false);
                   setTimeout(() => { void pickImageAttachments(); }, 150);
                 }}
-                style={({ pressed }) => [styles.plusQuickTile, pressed && styles.plusQuickTilePressed]}
+                style={({ pressed }) => [[styles.plusQuickTile, pressed && styles.plusQuickTilePressed], fileUploadStyles.button]}
               >
-                <ImageIcon size={22} strokeWidth={1.8} color={colors.ink} />
-                <Text style={styles.plusQuickLabel}>Ảnh</Text>
+                <ImageIcon size={22} strokeWidth={1.8} color={FILE_UPLOAD_COLOR} />
+                <Text style={[styles.plusQuickLabel, fileUploadStyles.text]}>Ảnh</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1765,10 +1766,10 @@ export function ErpAssistantScreen({
                   setComposerMenuOpen(false);
                   setTimeout(() => { void captureCameraAttachment(); }, 150);
                 }}
-                style={({ pressed }) => [styles.plusQuickTile, pressed && styles.plusQuickTilePressed]}
+                style={({ pressed }) => [[styles.plusQuickTile, pressed && styles.plusQuickTilePressed], fileUploadStyles.button]}
               >
-                <Camera size={22} strokeWidth={1.8} color={colors.ink} />
-                <Text style={styles.plusQuickLabel}>Camera</Text>
+                <Camera size={22} strokeWidth={1.8} color={FILE_UPLOAD_COLOR} />
+                <Text style={[styles.plusQuickLabel, fileUploadStyles.text]}>Camera</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1777,10 +1778,10 @@ export function ErpAssistantScreen({
                   setComposerMenuOpen(false);
                   setTimeout(() => { void pickAttachments(); }, 150);
                 }}
-                style={({ pressed }) => [styles.plusQuickTile, pressed && styles.plusQuickTilePressed]}
+                style={({ pressed }) => [[styles.plusQuickTile, pressed && styles.plusQuickTilePressed], fileUploadStyles.button]}
               >
-                <Paperclip size={22} strokeWidth={1.8} color={colors.ink} />
-                <Text style={styles.plusQuickLabel}>Tệp</Text>
+                <Paperclip size={22} strokeWidth={1.8} color={FILE_UPLOAD_COLOR} />
+                <Text style={[styles.plusQuickLabel, fileUploadStyles.text]}>Tệp</Text>
               </Pressable>
             </View>
 

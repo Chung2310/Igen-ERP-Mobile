@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
@@ -648,10 +649,10 @@ export function ResourcesScreen() {
                 <Pressable
                   disabled={uploading}
                   onPress={() => { void pickAndUpload(); }}
-                  style={({ pressed }) => [styles.fabPillItem, pressed && { opacity: 0.85 }]}
+                  style={({ pressed }) => [[styles.fabPillItem, pressed && { opacity: 0.85 }], fileUploadStyles.button]}
                 >
-                  <Upload size={18} strokeWidth={1.9} color={colors.primary} />
-                  <Text style={styles.fabPillText}>Tải lên</Text>
+                  <Upload size={18} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
+                  <Text style={[styles.fabPillText, fileUploadStyles.text]}>Tải lên</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => {

@@ -87,7 +87,7 @@ function escapeCsvCell(value: unknown) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-export async function saveAndShareCsv(headers: string[], rows: unknown[][], filename: string) {
+export async function saveCsv(headers: string[], rows: unknown[][], filename: string) {
   const content = '\uFEFF' + [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
-  await saveAndShareExport(new Blob([content], { type: 'text/csv;charset=utf-8' }), filename, 'text/csv');
+  return saveExport(new Blob([content], { type: 'text/csv;charset=utf-8' }), filename, 'text/csv');
 }

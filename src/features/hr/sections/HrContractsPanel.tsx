@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -964,10 +965,10 @@ export function HrContractsPanel({
             <Pressable
               disabled={Boolean(uploadingKind)}
               onPress={() => void pickAndUpload('contract')}
-              style={[styles.uploadBtn, { marginTop: 4 }]}
+              style={[[styles.uploadBtn, { marginTop: 4 }], fileUploadStyles.button]}
             >
-              <Upload size={13} color={colors.primary} />
-              <Text style={styles.uploadBtnText}>
+              <Upload size={13} color={FILE_UPLOAD_COLOR} />
+              <Text style={[styles.uploadBtnText, fileUploadStyles.text]}>
                 {uploadingKind === 'contract'
                   ? 'Đang tải tệp...'
                   : cFileName || (cFileUrl ? 'Đã có tệp hợp đồng (Bấm để thay)' : 'Tải tệp hợp đồng lên')}
@@ -978,10 +979,10 @@ export function HrContractsPanel({
             <Pressable
               disabled={Boolean(uploadingKind)}
               onPress={() => void pickAndUpload('signed')}
-              style={[styles.uploadBtn, { marginTop: 4 }]}
+              style={[[styles.uploadBtn, { marginTop: 4 }], fileUploadStyles.button]}
             >
-              <Upload size={13} color={colors.primary} />
-              <Text style={styles.uploadBtnText}>
+              <Upload size={13} color={FILE_UPLOAD_COLOR} />
+              <Text style={[styles.uploadBtnText, fileUploadStyles.text]}>
                 {uploadingKind === 'signed'
                   ? 'Đang tải ảnh...'
                   : cSignedName || (cSignedUrl ? 'Đã có ảnh đã ký (Bấm để thay)' : 'Tải ảnh đã ký lên')}
@@ -1102,10 +1103,10 @@ export function HrContractsPanel({
             <Pressable
               disabled={Boolean(uploadingKind)}
               onPress={() => void pickAndUpload('extension')}
-              style={[styles.uploadBtn, { marginTop: 4 }]}
+              style={[[styles.uploadBtn, { marginTop: 4 }], fileUploadStyles.button]}
             >
-              <Upload size={13} color={colors.primary} />
-              <Text style={styles.uploadBtnText}>
+              <Upload size={13} color={FILE_UPLOAD_COLOR} />
+              <Text style={[styles.uploadBtnText, fileUploadStyles.text]}>
                 {uploadingKind === 'extension'
                   ? 'Đang tải...'
                   : extFileName || 'Tải file phụ lục gia hạn'}

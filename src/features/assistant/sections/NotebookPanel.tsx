@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AssistantMessageContent } from '../components/AssistantMessageContent';
 import * as DocumentPicker from 'expo-document-picker';
@@ -472,10 +473,10 @@ export function NotebookPanel() {
             <Pressable
               disabled={busy}
               onPress={() => void onAddFile()}
-              style={[styles.kindChip, styles.kindChipFile, busy && styles.disabled]}
+              style={[[styles.kindChip, styles.kindChipFile, busy && styles.disabled], fileUploadStyles.button]}
             >
-              <FilePlus2 size={14} strokeWidth={1.8} color={colors.primary} />
-              <Text style={[styles.kindText, styles.kindTextActive]}>Tệp đính kèm</Text>
+              <FilePlus2 size={14} strokeWidth={1.8} color={FILE_UPLOAD_COLOR} />
+              <Text style={[[styles.kindText, styles.kindTextActive], fileUploadStyles.text]}>Tệp đính kèm</Text>
             </Pressable>
           </View>
 

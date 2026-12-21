@@ -8,6 +8,7 @@ import { CenteredPageLoader } from '@/components/BrandLoader';
 import { IgenEmptyState } from '@/components/EmptyStateIllustration';
 import { PopupError } from '@/components/PopupError';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1508,12 +1509,12 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
                 Keyboard.dismiss();
                 setComposerDrawer((d) => (d === 'attach' ? 'none' : 'attach'));
               }}
-              style={({ pressed }) => [styles.composerToolBtn, pressed && { opacity: 0.6 }]}
+              style={({ pressed }) => [styles.composerToolBtn, pressed && { opacity: 0.6 }, fileUploadStyles.button]}
             >
               <PlusCircle
                 size={23}
                 strokeWidth={1.8}
-                color={composerDrawer === 'attach' ? colors.primary : '#2563EB'}
+                color={FILE_UPLOAD_COLOR}
               />
             </Pressable>
 
@@ -1523,9 +1524,9 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
               disabled={sending}
               hitSlop={6}
               onPress={() => { void onPickImage(false, ['images']); }}
-              style={({ pressed }) => [styles.composerToolBtn, pressed && { opacity: 0.6 }]}
+              style={({ pressed }) => [styles.composerToolBtn, pressed && { opacity: 0.6 }, fileUploadStyles.button]}
             >
-              <ImageIcon size={22} strokeWidth={1.7} color="#334155" />
+              <ImageIcon size={22} strokeWidth={1.7} color={FILE_UPLOAD_COLOR} />
             </Pressable>
 
             <Pressable
@@ -1534,9 +1535,9 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
               disabled={sending}
               hitSlop={6}
               onPress={() => { void onStartVoiceRecording(); }}
-              style={({ pressed }) => [styles.composerToolBtn, pressed && { opacity: 0.6 }]}
+              style={({ pressed }) => [styles.composerToolBtn, pressed && { opacity: 0.6 }, fileUploadStyles.button]}
             >
-              <Mic size={22} strokeWidth={1.7} color="#334155" />
+              <Mic size={22} strokeWidth={1.7} color={FILE_UPLOAD_COLOR} />
             </Pressable>
 
             <View style={styles.composerPill}>
@@ -1612,22 +1613,22 @@ export function InternalChatScreen({ embedded = false }: { embedded?: boolean } 
         {composerDrawer === 'attach' ? (
           <View style={styles.attachDrawer}>
             {[
-              { label: 'Camera', bg: '#4F46E5', Icon: Camera, onPress: () => void onPickImage(true, ['images']) },
-              { label: 'Video', bg: '#6366F1', Icon: Video, onPress: () => void onPickImage(false, ['videos']) },
-              { label: 'Tệp', bg: '#0284C7', Icon: FileText, onPress: () => void onPickDocument() },
-              { label: 'Thư viện', bg: '#DC2626', Icon: ImageIcon, onPress: () => void onPickImage(false, ['images', 'videos']) },
-              { label: 'Ghi âm', bg: '#059669', Icon: Mic, onPress: () => void onStartVoiceRecording() },
-            ].map(({ label, bg, Icon, onPress }) => (
+              { label: 'Camera', Icon: Camera, onPress: () => void onPickImage(true, ['images']) },
+              { label: 'Video', Icon: Video, onPress: () => void onPickImage(false, ['videos']) },
+              { label: 'Tệp', Icon: FileText, onPress: () => void onPickDocument() },
+              { label: 'Thư viện', Icon: ImageIcon, onPress: () => void onPickImage(false, ['images', 'videos']) },
+              { label: 'Ghi âm', Icon: Mic, onPress: () => void onStartVoiceRecording() },
+            ].map(({ label, Icon, onPress }) => (
               <Pressable
                 key={label}
                 accessibilityRole="button"
                 onPress={onPress}
-                style={({ pressed }) => [styles.attachTile, pressed && { opacity: 0.72 }]}
+                style={({ pressed }) => [styles.attachTile, pressed && { opacity: 0.72 }, fileUploadStyles.button]}
               >
-                <View style={[styles.attachTileCircle, { backgroundColor: bg }]}>
-                  <Icon size={22} strokeWidth={1.9} color={colors.white} />
+                <View style={[styles.attachTileCircle, fileUploadStyles.button]}>
+                  <Icon size={22} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
                 </View>
-                <Text numberOfLines={1} style={styles.attachTileLabel}>{label}</Text>
+                <Text numberOfLines={1} style={[styles.attachTileLabel, fileUploadStyles.text]}>{label}</Text>
               </Pressable>
             ))}
           </View>

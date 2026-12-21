@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import { File as ExpoFile, Paths } from 'expo-file-system';
@@ -288,18 +289,18 @@ export function MeetingNotesPanel() {
           accessibilityRole="button"
           disabled={uploading}
           onPress={() => void onTranscribe()}
-          style={({ pressed }) => [
+          style={({ pressed }) => [[
             styles.primaryPillBtn,
             uploading && styles.disabled,
             pressed && styles.pressed,
-          ]}
+          ], fileUploadStyles.button]}
         >
           {uploading ? (
-            <ActivityIndicator size="small" color={colors.white} />
+            <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} />
           ) : (
-            <FilePlus2 size={15} strokeWidth={2} color={colors.white} />
+            <FilePlus2 size={15} strokeWidth={2} color={FILE_UPLOAD_COLOR} />
           )}
-          <Text style={styles.primaryPillBtnText}>
+          <Text style={[styles.primaryPillBtnText, fileUploadStyles.text]}>
             {uploading ? 'Đang xử lý…' : 'Tải bản ghi'}
           </Text>
         </Pressable>

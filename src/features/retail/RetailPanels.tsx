@@ -12,7 +12,9 @@ import {
   View,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { saveExport } from '@/features/quotation/fileExport';
 import { Check, ChevronDown, Coins, Gift, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, User, X } from 'lucide-react-native';
 import { AppSwitch } from '@/components/AppSwitch';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
@@ -1407,11 +1409,8 @@ function ReportsPanel({ scope }: { scope: RetailScope }) {
       const url = `${base}${retailApi.reportExportUrl(scope, filters)}`;
       const result = await FileSystem.downloadAsync(url, `${root}bao-cao-ban-hang.xlsx`, { headers: { Authorization: `Bearer ${token}` } });
       if (result.status < 200 || result.status >= 300) throw new Error(`ERP không xuất được báo cáo (HTTP ${result.status}).`);
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(result.uri, { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dialogTitle: 'Báo cáo bán lẻ' });
-      } else {
-        Alert.alert('Đã tải báo cáo Excel', result.uri);
-      }
+      const saved = await saveExport(await new File(result.uri).bytes(), 'bao-cao-ban-hang.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (saved) Alert.alert('Đã lưu báo cáo Excel', 'Tệp đã được lưu vào thư mục bạn chọn.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không xuất được báo cáo Excel.');
     } finally {

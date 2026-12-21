@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { BrandLoader, CenteredPageLoader } from '@/components/BrandLoader';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
@@ -106,7 +107,7 @@ import type {
   QuoteTemplate,
   QuotationScope,
 } from '@/features/quotation/types';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveExport } from '@/features/quotation/fileExport';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
 import { BudgetPlannerPanel, CatalogPanel, ContractWorkflowPanel, GeneratedFilePanel, QuoteTemplatePanel, useGeneratedFileActions } from '@/features/quotation/QuotationExtraPanels';
 import { colors } from '@/theme/colors';
@@ -960,7 +961,7 @@ function QuoteDetail({
     setExportBusy(true); setExportError('');
     try {
       const blob = await downloadGeneratedFile(scope, savedExport.id);
-      await saveAndShareExport(blob, savedExport.filename, savedExport.mimeType);
+      await saveExport(blob, savedExport.filename, savedExport.mimeType);
     } catch (cause) { setExportError(errorMessage(cause)); }
     finally { setExportBusy(false); }
   }
@@ -1890,7 +1891,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
                 last
               />
               <View style={styles.requestFileRow}>
-                <Pressable disabled={busy || Boolean(requestId)} onPress={() => { void chooseRequestFile(); }} style={[styles.secondaryButton, (busy || Boolean(requestId)) && styles.disabled]}><Paperclip size={14} color={colors.primary} /><Text style={styles.secondaryText}>{requestFile ? 'Thay file yêu cầu' : 'Đính kèm file yêu cầu'}</Text></Pressable>
+                <Pressable disabled={busy || Boolean(requestId)} onPress={() => { void chooseRequestFile(); }} style={[[styles.secondaryButton, (busy || Boolean(requestId)) && styles.disabled], fileUploadStyles.button]}><Paperclip size={14} color={FILE_UPLOAD_COLOR} /><Text style={[styles.secondaryText, fileUploadStyles.text]}>{requestFile ? 'Thay file yêu cầu' : 'Đính kèm file yêu cầu'}</Text></Pressable>
                 <Text numberOfLines={1} style={styles.requestFileName}>{requestFile?.name ?? 'PDF, DOCX, TXT, XLSX, XLS, CSV · tối đa 10 MB'}</Text>
                 {!!requestFile && !requestId && <Pressable accessibilityLabel="Bỏ file yêu cầu" onPress={() => { setRequestFile(null); setUploadedRequestFile(null); }}><X size={16} color={colors.muted} /></Pressable>}
               </View>

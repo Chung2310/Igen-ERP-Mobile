@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { PopupError } from '@/components/PopupError';
@@ -166,10 +167,10 @@ export function KnowledgeScreen() {
           <Card style={styles.summaryCard}><Text style={styles.summaryValue}>{documents.filter((item) => item.sourceType === 'manual').length}</Text><Text style={styles.summaryLabel}>Tệp đã nạp</Text></Card>
         </View>
 
-        <Pressable disabled={saving} onPress={confirmAddDocuments} style={[styles.uploadButton, saving && styles.uploadDisabled]}>
-          <View style={styles.uploadIcon}>{saving ? <ActivityIndicator color={colors.white} /> : <Upload size={17} color={colors.white} />}</View>
-          <View style={styles.uploadCopy}><Text style={styles.uploadTitle}>Thêm tài liệu</Text><Text style={styles.uploadHint}>PDF, Word, Excel hoặc TXT</Text></View>
-          <ChevronRight size={18} color={colors.primary} />
+        <Pressable disabled={saving} onPress={confirmAddDocuments} style={[[styles.uploadButton, saving && styles.uploadDisabled], fileUploadStyles.button]}>
+          <View style={[styles.uploadIcon, fileUploadStyles.button]}>{saving ? <ActivityIndicator color={FILE_UPLOAD_COLOR} /> : <Upload size={17} color={FILE_UPLOAD_COLOR} />}</View>
+          <View style={styles.uploadCopy}><Text style={[styles.uploadTitle, fileUploadStyles.text]}>Thêm tài liệu</Text><Text style={[styles.uploadHint, fileUploadStyles.text]}>PDF, Word, Excel hoặc TXT</Text></View>
+          <ChevronRight size={18} color={FILE_UPLOAD_COLOR} />
         </Pressable>
 
         <TextInput value={query} onChangeText={setQuery} placeholder="Tìm tên tài liệu..." placeholderTextColor={colors.muted} style={styles.search} />

@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenEmptyState } from '@/components/EmptyStateIllustration';
@@ -405,14 +406,14 @@ export function ProjectsPanel({
                       <Pressable
                         disabled={uploadingProjectId === project.id}
                         onPress={() => void onUploadFile(project)}
-                        style={({ pressed }) => [
+                        style={({ pressed }) => [[
                           styles.softPillBtn,
                           uploadingProjectId === project.id && styles.disabled,
                           pressed && styles.pressed,
-                        ]}
+                        ], fileUploadStyles.button]}
                       >
-                        <FilePlus2 size={13} strokeWidth={1.9} color={colors.primary} />
-                        <Text style={styles.softPillBtnText}>
+                        <FilePlus2 size={13} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
+                        <Text style={[styles.softPillBtnText, fileUploadStyles.text]}>
                           {uploadingProjectId === project.id ? 'Đang tải…' : 'Tải tệp lên'}
                         </Text>
                       </Pressable>

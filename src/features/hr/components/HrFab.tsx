@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus } from 'lucide-react-native';
 import { colors } from '@/theme/colors';
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 
 export function HrFab({
   label,
@@ -13,7 +14,7 @@ export function HrFab({
   label: string;
   onPress: () => void;
   icon?: ReactNode;
-  variant?: 'primary' | 'surface';
+  variant?: 'primary' | 'surface' | 'plain';
 }) {
   const insets = useSafeAreaInsets();
   const isSurface = variant === 'surface';
@@ -25,11 +26,12 @@ export function HrFab({
       style={({ pressed }) => [
         styles.fab,
         isSurface && styles.fabSurface,
+        variant === 'plain' && fileUploadStyles.button,
         { bottom: Math.max(insets.bottom, 16) + 12 },
         pressed && styles.fabPressed,
       ]}
     >
-      {icon ?? <Plus size={25} strokeWidth={2.3} color={isSurface ? colors.ink : colors.white} />}
+      {icon ?? <Plus size={25} strokeWidth={2.3} color={variant === 'plain' ? FILE_UPLOAD_COLOR : isSurface ? colors.ink : colors.white} />}
     </Pressable>
   );
 }

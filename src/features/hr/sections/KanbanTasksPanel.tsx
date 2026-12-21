@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { PopupError } from '@/components/PopupError';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import {
@@ -1860,10 +1861,10 @@ export function KanbanTasksPanel({
                 <Pressable
                   onPress={() => void pickTaskAttachments()}
                   disabled={uploadingTaskAttachment || recordingTaskAudio}
-                  style={[styles.attachmentAction, (uploadingTaskAttachment || recordingTaskAudio) && styles.disabled]}
+                  style={[[styles.attachmentAction, (uploadingTaskAttachment || recordingTaskAudio) && styles.disabled], fileUploadStyles.button]}
                 >
-                  <Paperclip size={14} color={colors.primary} />
-                  <Text style={styles.attachmentActionText}>Chọn tệp</Text>
+                  <Paperclip size={14} color={FILE_UPLOAD_COLOR} />
+                  <Text style={[styles.attachmentActionText, fileUploadStyles.text]}>Chọn tệp</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void (recordingTaskAudio ? stopTaskAudioRecording() : recordTaskAudio())}

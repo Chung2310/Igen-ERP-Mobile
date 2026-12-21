@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,7 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { Download, FileUp, MoreHorizontal, QrCode, X } from 'lucide-react-native';
 import { bulkCreateStudents, previewBulkStudents, type BulkStudentInput, type StudentManagementScope, type StudentRecord, type BatchRecord } from '@/features/studentManagementApi';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
 
 type ImportRow = { input: BulkStudentInput; row: number; error: string; tuitionUpdate?: boolean };
@@ -166,7 +167,7 @@ export function StudentDataTransfer({
       const fee = Number(String(student.fee || '').replace(/\D/g, '')) || 0; const paid = Number(student.paidAmount || 0);
       return [student.fullName, student.phone, student.email, student.birthday, student.idCard, student.address, student.referral, student.registrationDate, student.enrollmentDate, fee, paid, Math.max(0, fee - paid), student.batchCode || batches.find((batch) => (batch.learnerIds || []).includes(student.id))?.code || ''];
     });
-    await saveAndShareExport(makeXlsx([headers, ...body]), filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    await saveExport(makeXlsx([headers, ...body]), filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
   async function chooseImport() {
@@ -239,10 +240,10 @@ export function StudentDataTransfer({
               setSheetOpen(false);
               setTimeout(() => { void chooseImport(); }, 120);
             }}
-            style={({ pressed }) => [styles.toolSheetRow, pressed && styles.toolSheetRowPressed]}
+            style={({ pressed }) => [[styles.toolSheetRow, pressed && styles.toolSheetRowPressed], fileUploadStyles.button]}
           >
-            <FileUp size={17} strokeWidth={1.7} color={colors.primary} />
-            <Text style={styles.toolSheetRowText}>Nhập CSV/XLSX</Text>
+            <FileUp size={17} strokeWidth={1.7} color={FILE_UPLOAD_COLOR} />
+            <Text style={[styles.toolSheetRowText, fileUploadStyles.text]}>Nhập CSV/XLSX</Text>
           </Pressable>
           {onOpenQr ? (
             <Pressable
@@ -266,7 +267,7 @@ export function StudentDataTransfer({
         {result ? <ScrollView contentContainerStyle={styles.preview}><Text style={styles.title}>Đã thêm {result.importedCount} học viên</Text>{result.updatedFeeCount ? <Text style={styles.meta}>Đã cập nhật học phí: {result.updatedFeeCount}</Text> : null}<Text style={styles.meta}>Bỏ qua: {result.skippedCount} · Lỗi: {result.errors?.length || 0}</Text>{result.errors?.slice(0, 30).map((item, index) => <Text key={`${item.row}-${index}`} style={styles.error}>Dòng {item.row}: {item.reason}</Text>)}</ScrollView> : <>
           <View style={styles.summary}><Text style={styles.meta}>Hợp lệ: {rows.filter((row) => !row.error).length}</Text><Text style={styles.meta}>Lỗi: {rows.filter((row) => Boolean(row.error)).length}</Text><Text style={styles.meta}>Cập nhật học phí: {rows.filter((row) => row.tuitionUpdate).length}</Text></View>
           <ScrollView contentContainerStyle={styles.preview}>{rows.slice(0, 100).map((row) => <View key={`${row.row}-${row.input.phone}`} style={styles.previewRow}><Text style={styles.rowTitle}>Dòng {row.row} · {row.input.fullName || 'Thiếu họ tên'}</Text><Text style={styles.meta}>{row.input.phone} · {row.input.email || 'Không có email'}{row.tuitionUpdate ? ' · Cập nhật học phí' : ''}</Text>{row.error ? <Text style={styles.error}>{row.error}</Text> : null}</View>)}{rows.length > 100 ? <Text style={styles.meta}>Đang hiển thị 100/{rows.length} dòng đầu.</Text> : null}</ScrollView>
-          <View style={styles.footer}><Pressable disabled={busy} onPress={() => setOpen(false)} style={styles.button}><Text style={styles.buttonText}>Đóng</Text></Pressable><Pressable disabled={busy || !rows.some((row) => !row.error)} onPress={() => void importRows()} style={[styles.button, styles.primary]}><FileUp size={13} color={colors.white} />{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Text style={styles.primaryText}>Nhập {rows.filter((row) => !row.error).length} dòng</Text>}</Pressable></View>
+          <View style={styles.footer}><Pressable disabled={busy} onPress={() => setOpen(false)} style={styles.button}><Text style={styles.buttonText}>Đóng</Text></Pressable><Pressable disabled={busy || !rows.some((row) => !row.error)} onPress={() => void importRows()} style={[[styles.button, styles.primary], fileUploadStyles.button]}><FileUp size={13} color={FILE_UPLOAD_COLOR} />{busy ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <Text style={[styles.primaryText, fileUploadStyles.text]}>Nhập {rows.filter((row) => !row.error).length} dòng</Text>}</Pressable></View>
         </>}
       </View>
     </Modal>

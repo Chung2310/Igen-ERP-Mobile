@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { AssistantMessageContent } from '../components/AssistantMessageContent';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
@@ -655,12 +656,12 @@ export function AgentsPanel({
               disabled={sending || extractingFile}
               onPress={() => void onPickAgentFile()}
               hitSlop={8}
-              style={({ pressed }) => [styles.composerIconBtn, pressed && { opacity: 0.65 }]}
+              style={({ pressed }) => [[styles.composerIconBtn, pressed && { opacity: 0.65 }], fileUploadStyles.button]}
             >
               {extractingFile ? (
-                <ActivityIndicator size="small" color={colors.primary} />
+                <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} />
               ) : (
-                <Paperclip size={19} strokeWidth={1.9} color={attachedFile ? colors.primary : '#0F172A'} />
+                <Paperclip size={19} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
               )}
             </Pressable>
 

@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -38,10 +39,10 @@ import { useAuth } from '@/core/auth/AuthProvider';
 import { apiRequest } from '@/core/network/apiClient';
 import { SendPaperPlaneIcon } from '@/features/assistant/components/AssistantIcons';
 import { ComposerAttachmentPreview } from './ComposerAttachmentPreview';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveAndShareExport, saveExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
 
-type Job = { jobId: string; title: string; status: string; error?: string };
+type Job = { jobId: string; title: string; status: string; error?: string; sourceJobIds?: string[]; resolution?: '360p' | '720p' | '1080p' | '4K'; aspectRatio?: '16:9' | '9:16' };
 type MediaKind = 'referenceImages' | 'referenceVideos';
 
 type VideoSample = {
@@ -218,6 +219,16 @@ async function downloadVideoJob(jobId: string, contentBase: string): Promise<voi
   await saveAndShareExport(blob, fileName, 'video/mp4');
 }
 
+async function downloadExtendedVideo(job: Job): Promise<void> {
+  const jobIds = [...(job.sourceJobIds ?? []), job.jobId];
+  const cached = Platform.OS === 'web' ? null : new File(Paths.cache, `studio-video-merged-${job.jobId.replace(/[^a-zA-Z0-9_-]/g, '_')}.mp4`);
+  const video = cached?.exists && cached.size ? await cached.bytes() : await apiRequest<Blob>(`${base}/merge`, {
+    method: 'POST', body: { jobIds, resolution: job.resolution ?? '720p', aspectRatio: job.aspectRatio ?? '16:9' }, responseType: 'blob',
+  });
+  const saved = await saveExport(video, `video-mo-rong-${job.jobId}.mp4`, 'video/mp4');
+  if (saved) Alert.alert('Đã tải về', 'Video mở rộng đã được lưu vào thư mục bạn chọn.');
+}
+
 function buildInlineVideoHtml(videoUrl: string): string {
   const safeUrl = `${videoUrl}#t=0.1`.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   return `<!DOCTYPE html>
@@ -248,12 +259,20 @@ function buildInlineVideoHtml(videoUrl: string): string {
 function InlineSessionVideoPlayer({
   jobId,
   contentBase,
+  mergedJobIds,
+  resolution,
+  aspectRatio,
   onDownload,
+  onExtend,
   downloadDisabled,
 }: {
   jobId: string;
   contentBase: string;
+  mergedJobIds?: string[];
+  resolution?: Job['resolution'];
+  aspectRatio?: Job['aspectRatio'];
   onDownload: () => void;
+  onExtend: () => void;
   downloadDisabled?: boolean;
 }) {
   const [videoUri, setVideoUri] = useState<string | null>(null);
@@ -269,17 +288,17 @@ function InlineSessionVideoPlayer({
 
     void (async () => {
       try {
-        const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeId = `${mergedJobIds ? 'merged-' : ''}${jobId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        const loadVideo = () => mergedJobIds
+          ? apiRequest<Blob>(`${contentBase}/merge`, { method: 'POST', body: { jobIds: mergedJobIds, resolution: resolution ?? '720p', aspectRatio: aspectRatio ?? '16:9' }, responseType: 'blob' })
+          : apiRequest<Blob>(`${contentBase}/${encodeURIComponent(jobId)}/content`, { responseType: 'blob' });
         if (Platform.OS !== 'web') {
           const cached = new File(Paths.cache, `studio-video-${safeId}.mp4`);
           if (cached.exists && cached.size && cached.size > 0) {
             if (active) setVideoUri(cached.uri);
             return;
           }
-          const blob = await apiRequest<Blob>(
-            `${contentBase}/${encodeURIComponent(jobId)}/content`,
-            { responseType: 'blob' },
-          );
+          const blob = await loadVideo();
           cached.create({ overwrite: true });
           if (typeof blob.arrayBuffer === 'function') {
             await cached.write(new Uint8Array(await blob.arrayBuffer()));
@@ -289,10 +308,7 @@ function InlineSessionVideoPlayer({
           }
           if (active) setVideoUri(cached.uri);
         } else {
-          const blob = await apiRequest<Blob>(
-            `${contentBase}/${encodeURIComponent(jobId)}/content`,
-            { responseType: 'blob' },
-          );
+          const blob = await loadVideo();
           webObjectUrl = URL.createObjectURL(blob);
           if (active) setVideoUri(webObjectUrl);
         }
@@ -311,7 +327,7 @@ function InlineSessionVideoPlayer({
         URL.revokeObjectURL(webObjectUrl);
       }
     };
-  }, [contentBase, jobId, retryTick]);
+  }, [contentBase, jobId, mergedJobIds?.join(','), resolution, aspectRatio, retryTick]);
 
   if (loading) {
     return (
@@ -340,9 +356,19 @@ function InlineSessionVideoPlayer({
   if (Platform.OS === 'web') {
     return (
       <View style={styles.inlineVideoRow}>
+        <View style={styles.inlineVideoFrame}>
         <View style={styles.inlineVideoBox}>
           {/* @ts-expect-error HTML video element on web */}
           <video src={`${videoUri}#t=0.1`} controls playsInline preload="auto" style={{ width: '100%', height: '100%', objectFit: 'contain', backgroundColor: '#000' }} />
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mở rộng video"
+          onPress={onExtend}
+          style={styles.inlineVideoExtendBtn}
+        >
+          <Plus size={18} strokeWidth={1.9} color={colors.ink} />
+        </Pressable>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -359,6 +385,7 @@ function InlineSessionVideoPlayer({
 
   return (
     <View style={styles.inlineVideoRow}>
+      <View style={styles.inlineVideoFrame}>
       <View style={styles.inlineVideoBox}>
         <WebView
           source={{ html: buildInlineVideoHtml(videoUri), baseUrl: Paths.cache.uri }}
@@ -376,6 +403,15 @@ function InlineSessionVideoPlayer({
           domStorageEnabled
           scrollEnabled={false}
         />
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Mở rộng video"
+        onPress={onExtend}
+        style={styles.inlineVideoExtendBtn}
+      >
+        <Plus size={18} strokeWidth={1.9} color={colors.ink} />
+      </Pressable>
       </View>
       <Pressable
         accessibilityRole="button"
@@ -457,6 +493,7 @@ function VideoWorkspace({
   const [busy, setBusy] = useState(false);
   const [sessionJobIds, setSessionJobIds] = useState<string[]>([]);
   const [creatingPrompt, setCreatingPrompt] = useState<string | null>(null);
+  const [extensionSource, setExtensionSource] = useState<Job | null>(null);
   const videoRunTokenRef = useRef(0);
 
   useEffect(() => setAvatarImageFailed(false), [profilePhotoURL]);
@@ -719,9 +756,18 @@ function VideoWorkspace({
                       <InlineSessionVideoPlayer
                         jobId={job.jobId}
                         contentBase={base}
+                        mergedJobIds={job.sourceJobIds?.length ? [...job.sourceJobIds, job.jobId] : undefined}
+                        resolution={job.resolution}
+                        aspectRatio={job.aspectRatio}
                         downloadDisabled={busy}
+                        onExtend={() => {
+                          setExtensionSource(job);
+                          setRatio(job.aspectRatio ?? ratio);
+                          setResolution(job.resolution ?? resolution);
+                          setPrompt('');
+                        }}
                         onDownload={() =>
-                          void run(() => downloadVideoJob(job.jobId, base))
+                          void run(() => job.sourceJobIds?.length ? downloadExtendedVideo(job) : downloadVideoJob(job.jobId, base))
                         }
                       />
                     ) : (
@@ -769,6 +815,14 @@ function VideoWorkspace({
 
       {/* Floating Bottom Controls Card (synced with Tạo ảnh) */}
       <View style={[styles.dock, { marginBottom: Math.max(insets.bottom, 10) }]}>
+        {extensionSource ? (
+          <View style={styles.extensionBanner}>
+            <Text style={styles.extensionLabel} numberOfLines={1}>Mở rộng video · {extensionSource.title}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Hủy mở rộng video" onPress={() => setExtensionSource(null)} hitSlop={8}>
+              <X size={17} color={colors.ink} />
+            </Pressable>
+          </View>
+        ) : null}
         {/* Style Thumbnails */}
         <ScrollView
           horizontal
@@ -988,9 +1042,9 @@ function VideoWorkspace({
                 setPlusSheetOpen(true);
               }}
               hitSlop={8}
-              style={({ pressed }) => [styles.promptIconBtn, pressed && { opacity: 0.65 }]}
+              style={({ pressed }) => [styles.promptIconBtn, pressed && { opacity: 0.65 }, fileUploadStyles.button]}
             >
-              <Plus size={22} strokeWidth={1.9} color={attachedChips.length ? colors.primary : colors.ink} />
+              <Plus size={22} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
             </Pressable>
             {busy ? (
               <Pressable
@@ -1015,6 +1069,16 @@ function VideoWorkspace({
                     closePopovers();
                     const referenceImages = await Promise.all((media.referenceImages ?? []).map(dataUrl));
                     const referenceVideos = await Promise.all((media.referenceVideos ?? []).map(dataUrl));
+                    const source = extensionSource;
+                    const sourceJobIds = source ? [...(source.sourceJobIds ?? []), source.jobId] : undefined;
+                    if (sourceJobIds && sourceJobIds.length >= 8) throw new Error('Chỉ hỗ trợ ghép tối đa 8 đoạn video.');
+                    if (source && duration > 10 && referenceVideos.length > 0) throw new Error('Video trên 10 giây chỉ hỗ trợ video gốc làm tham chiếu.');
+                    if (source) {
+                      const sourceVideo = await apiRequest<Blob>(`${base}/${encodeURIComponent(source.jobId)}/content`, { responseType: 'blob' });
+                      if (sourceVideo.size > 15 * 1024 * 1024) throw new Error('Video gốc vượt giới hạn 15 MB để làm video tham chiếu.');
+                      referenceVideos.unshift(`data:video/mp4;base64,${await blobToBase64(sourceVideo)}`);
+                      if (referenceVideos.length > 3) throw new Error('Chỉ hỗ trợ tối đa 3 video tham chiếu, gồm cả video gốc.');
+                    }
                     const { data } = await apiRequest<{ data: Job }>(base, {
                       method: 'POST',
                       body: {
@@ -1027,10 +1091,11 @@ function VideoWorkspace({
                       },
                     });
                     if (videoRunTokenRef.current !== token) return;
-                    const job = { jobId: data.jobId, status: data.status, title: submitted };
+                    const job: Job = { jobId: data.jobId, status: data.status, title: submitted, resolution, aspectRatio: ratio, ...(sourceJobIds ? { sourceJobIds } : {}) };
                     videoRecords(storageKey, [job, ...videoRecords(storageKey)]);
                     setJobs((prev) => [job, ...prev]);
                     setSessionJobIds((prev) => [...prev, job.jobId]);
+                    setExtensionSource(null);
                     setCreatingPrompt(null);
                   }).finally(() => {
                     if (videoRunTokenRef.current === token) setCreatingPrompt(null);
@@ -1067,12 +1132,12 @@ function VideoWorkspace({
                 setPlusSheetOpen(false);
                 setTimeout(() => { void run(() => pickMedia('referenceImages')); }, 150);
               }}
-              style={({ pressed }) => [styles.sheetRow, pressed && styles.sheetRowPressed]}
+              style={({ pressed }) => [[styles.sheetRow, pressed && styles.sheetRowPressed], fileUploadStyles.button]}
             >
-              <ImagePlus size={20} strokeWidth={1.75} color={colors.ink} />
+              <ImagePlus size={20} strokeWidth={1.75} color={FILE_UPLOAD_COLOR} />
               <View style={styles.sheetRowCopy}>
-                <Text style={styles.sheetRowTitle}>Chọn nhiều ảnh tham chiếu</Text>
-                <Text style={styles.sheetRowSub}>
+                <Text style={[styles.sheetRowTitle, fileUploadStyles.text]}>Chọn nhiều ảnh tham chiếu</Text>
+                <Text style={[styles.sheetRowSub, fileUploadStyles.text]}>
                   Tối đa 6 ảnh · Đã chọn {(media.referenceImages ?? []).length}/6
                 </Text>
               </View>
@@ -1082,12 +1147,12 @@ function VideoWorkspace({
                 setPlusSheetOpen(false);
                 setTimeout(() => { void run(() => pickMedia('referenceVideos')); }, 150);
               }}
-              style={({ pressed }) => [styles.sheetRow, pressed && styles.sheetRowPressed]}
+              style={({ pressed }) => [[styles.sheetRow, pressed && styles.sheetRowPressed], fileUploadStyles.button]}
             >
-              <Film size={20} strokeWidth={1.75} color={colors.ink} />
+              <Film size={20} strokeWidth={1.75} color={FILE_UPLOAD_COLOR} />
               <View style={styles.sheetRowCopy}>
-                <Text style={styles.sheetRowTitle}>Chọn nhiều video tham chiếu</Text>
-                <Text style={styles.sheetRowSub}>
+                <Text style={[styles.sheetRowTitle, fileUploadStyles.text]}>Chọn nhiều video tham chiếu</Text>
+                <Text style={[styles.sheetRowSub, fileUploadStyles.text]}>
                   Tối đa 3 video · Đã chọn {(media.referenceVideos ?? []).length}/3
                 </Text>
               </View>
@@ -1516,10 +1581,11 @@ const styles = StyleSheet.create({
   inlineVideoRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
+    gap: 20,
   },
+  inlineVideoFrame: { width: 248, height: 224, position: 'relative' },
   inlineVideoBox: {
-    width: 256,
+    width: 248,
     height: 224,
     borderRadius: 18,
     overflow: 'hidden',
@@ -1543,6 +1609,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  inlineVideoExtendBtn: {
+    position: 'absolute', right: -25, top: 93, width: 38, height: 38,
+    borderRadius: 19, backgroundColor: colors.white, borderWidth: 1,
+    borderColor: '#E5ECF6', alignItems: 'center', justifyContent: 'center',
+    zIndex: 2, elevation: 3,
+  },
+  extensionBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7,
+    borderRadius: 10, backgroundColor: '#F3F5F9', marginBottom: 8,
+  },
+  extensionLabel: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '500' },
   completedVideoCard: {
     width: 224,
     borderRadius: 18,
