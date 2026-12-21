@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -872,18 +873,18 @@ export function HrWorkflowsPanel({
                 <Pressable
                   onPress={() => void pickStepAttachments()}
                   disabled={uploadingStepAttachments || savingStep}
-                  style={[
+                  style={[[
                     styles.attachmentAddBtn,
                     { alignSelf: 'flex-start' },
                     (uploadingStepAttachments || savingStep) && styles.disabled,
-                  ]}
+                  ], fileUploadStyles.button]}
                 >
                   {uploadingStepAttachments ? (
-                    <ActivityIndicator size="small" color={colors.primary} />
+                    <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} />
                   ) : (
-                    <Paperclip size={14} color={colors.primary} />
+                    <Paperclip size={14} color={FILE_UPLOAD_COLOR} />
                   )}
-                  <Text style={styles.attachmentAddText}>
+                  <Text style={[styles.attachmentAddText, fileUploadStyles.text]}>
                     {uploadingStepAttachments ? 'Đang tải...' : 'Thêm tệp'}
                   </Text>
                 </Pressable>

@@ -1,3 +1,4 @@
+import { fileUploadStyles } from '@/theme/fileUpload';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -717,9 +718,9 @@ export function StudioTranscribePanel({
               accessibilityRole="button"
               accessibilityLabel="Chọn tệp âm thanh"
               onPress={onPickFile}
-              style={({ pressed }) => [styles.primaryCtaBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [[styles.primaryCtaBtn, pressed && styles.pressed], fileUploadStyles.button]}
             >
-              <Text style={styles.primaryCtaText}>Chọn tệp</Text>
+              <Text style={[styles.primaryCtaText, fileUploadStyles.text]}>Chọn tệp</Text>
             </Pressable>
           </View>
         ) : (

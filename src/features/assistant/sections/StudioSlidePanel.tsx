@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -449,9 +450,9 @@ export function StudioSlidePanel({
               disabled={creating}
               onPress={() => void pickDocument()}
               hitSlop={8}
-              style={({ pressed }) => [styles.promptIconBtn, pressed && { opacity: 0.65 }]}
+              style={({ pressed }) => [[styles.promptIconBtn, pressed && { opacity: 0.65 }], fileUploadStyles.button]}
             >
-              <Plus size={22} strokeWidth={1.9} color={file ? colors.primary : colors.ink} />
+              <Plus size={22} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
             </Pressable>
             <Pressable
               accessibilityRole="button"

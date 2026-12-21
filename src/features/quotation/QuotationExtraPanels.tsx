@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { CenteringChipBar } from '@/components/CenteringChipBar';
@@ -75,7 +76,7 @@ import type {
   SavedBudgetPlan,
   TemplateCategory,
 } from '@/features/quotation/types';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveExport } from '@/features/quotation/fileExport';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
 import { colors } from '@/theme/colors';
 
@@ -147,7 +148,7 @@ export function useGeneratedFileActions({ scope, sourceId, kind, updatedAt, canG
   async function download() {
     if (!enabled || !file || outdated || downloadDisabled) return;
     setBusy(true); setError('');
-    try { const content = await downloadGeneratedFile(scope, file.id); await saveAndShareExport(content, file.filename, file.mimeType); }
+    try { const content = await downloadGeneratedFile(scope, file.id); await saveExport(content, file.filename, file.mimeType); }
     catch (cause) { setError(messageOf(cause)); }
     finally { setBusy(false); }
   }
@@ -410,7 +411,7 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
 
   async function downloadTemplate(item: QuotationTemplate) {
     setDownloadingId(item.id); setError('');
-    try { const blob = await downloadQuotationTemplate(scope, item.id); await saveAndShareExport(blob, item.originalFilename, blob.type); }
+    try { const blob = await downloadQuotationTemplate(scope, item.id); await saveExport(blob, item.originalFilename, blob.type); }
     catch (cause) { setError(messageOf(cause)); }
     finally { setDownloadingId(''); }
   }
@@ -444,7 +445,7 @@ export function QuoteTemplatePanel({ scope, canManage }: { scope: QuotationScope
       </View>
     ) : <EmptyState text="Chưa có mẫu trong nhóm này." />}
   </ScrollView>
-  {canManage ? <HrFab onPress={() => { void upload(); }} label={busy ? 'Đang tải...' : 'Tải mẫu'} /> : null}
+  {canManage ? <HrFab onPress={() => { void upload(); }} label={busy ? 'Đang tải...' : 'Tải mẫu'} variant="plain" icon={busy ? <ActivityIndicator color={FILE_UPLOAD_COLOR} /> : <Upload size={24} color={FILE_UPLOAD_COLOR} />} /> : null}
   <FullScreenFormModal
     visible={Boolean(selectedTemplate)}
     title={selectedTemplate?.name || selectedTemplate?.originalFilename || 'Chi tiết mẫu tài liệu'}
@@ -677,7 +678,7 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
       }));
       const bytes = makeCatalogWorkbook(rows, headers);
       const filename = `bang-gia-${currentDate}${selectionOnly ? '-da-chon' : ''}.xlsx`;
-      await saveAndShareExport(bytes, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      await saveExport(bytes, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       showAppAlert({ title: 'Đã xuất Excel', message: `${exportedProducts.length} sản phẩm đã được xuất theo bộ lọc hiện tại.`, tone: 'success' });
     } catch (cause) { setError(messageOf(cause)); }
     finally { setExporting(false); }
@@ -780,7 +781,7 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
 
   async function downloadPriceList(file: { _id: string; originalFilename: string }) {
     setDownloadingPriceList(file._id); setError('');
-    try { const blob = await downloadPriceListFile(scope, file._id); await saveAndShareExport(blob, file.originalFilename, blob.type); }
+    try { const blob = await downloadPriceListFile(scope, file._id); await saveExport(blob, file.originalFilename, blob.type); }
     catch (cause) { setError(messageOf(cause)); }
     finally { setDownloadingPriceList(''); }
   }
@@ -918,10 +919,10 @@ export function CatalogPanel({ scope, canManage }: { scope: QuotationScope; canM
             <Pressable
               disabled={importBusy}
               onPress={() => { setToolsSheetOpen(false); void choosePriceList(); }}
-              style={({ pressed }) => [styles.sheetActionRow, priceLists.length === 0 && styles.sheetActionRowLast, importBusy && styles.disabled, pressed && { opacity: 0.75 }]}
+              style={({ pressed }) => [[styles.sheetActionRow, priceLists.length === 0 && styles.sheetActionRowLast, importBusy && styles.disabled, pressed && { opacity: 0.75 }], fileUploadStyles.button]}
             >
-              {importBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Upload size={18} strokeWidth={1.7} color={colors.primary} />}
-              <Text style={styles.sheetActionText}>{importBusy ? 'Đang đọc tệp bảng giá...' : 'Nhập từ Excel / CSV'}</Text>
+              {importBusy ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <Upload size={18} strokeWidth={1.7} color={FILE_UPLOAD_COLOR} />}
+              <Text style={[styles.sheetActionText, fileUploadStyles.text]}>{importBusy ? 'Đang đọc tệp bảng giá...' : 'Nhập từ Excel / CSV'}</Text>
             </Pressable>
           ) : null}
           {priceLists.length > 0 ? (
@@ -1123,7 +1124,7 @@ function PriceListImportSheet({ pending, busy, error, onClose, onUpdate, onConfi
       </Card>;
     })}
     {!!error && <ErrorCard error={error} />}
-    <View style={styles.modalActions}><Pressable disabled={busy} onPress={onClose} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={busy} onPress={onConfirm} style={[styles.primaryButton, busy && styles.disabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={15} color={colors.white} />}<Text style={styles.primaryText}>{busy ? 'Đang nhập...' : 'Xác nhận nhập'}</Text></Pressable></View>
+    <View style={styles.modalActions}><Pressable disabled={busy} onPress={onClose} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable disabled={busy} onPress={onConfirm} style={[styles.primaryButton, busy && styles.disabled, fileUploadStyles.button]}>{busy ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <Check size={15} color={FILE_UPLOAD_COLOR} />}<Text style={[styles.primaryText, fileUploadStyles.text]}>{busy ? 'Đang nhập...' : 'Xác nhận nhập'}</Text></Pressable></View>
   </View></FullScreenFormModal>;
 }
 

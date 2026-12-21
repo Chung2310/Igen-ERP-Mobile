@@ -28,7 +28,7 @@ import { listHrEmployees } from '@/features/hr/hrApi';
 import type { HrEmployee } from '@/features/hr/types';
 import { listWorkerCompanies } from '@/features/workerManagementApi';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
-import { saveAndShareCsv } from '@/features/quotation/fileExport';
+import { saveCsv } from '@/features/quotation/fileExport';
 import { BatchAssignmentsModal, BatchAttendanceHistoryModal, BatchDetailModal } from '@/features/BatchExtraModals';
 import { StudentDataTransfer } from '@/features/StudentDataTransfer';
 import { listStudentPartners, type StudentPartner } from '@/features/studentPartnersApi';
@@ -448,7 +448,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const resultCount = area === 'students' ? visibleStudents.length : area === 'courses' ? visibleCourses.length : area === 'batches' ? visibleBatches.length : area === 'quality' ? visibleQuality.length : area === 'exams' ? visibleExams.length : area === 'fees' ? Math.max(visiblePayments.length, visibleFeeStudents.length) : area === 'retention' ? visibleEnrollments.length : area === 'notifications' ? visibleNotifications.length : area === 'roadmap' ? Math.max(visibleRoadmaps.length, visibleWaitlist.length) : visibleResources.length;
 
   async function exportCurrentArea() {
-    const csv = (headers: string[], rows: unknown[][]) => saveAndShareCsv(headers, rows, `hoc-vien-${area}-${today()}.csv`);
+    const csv = (headers: string[], rows: unknown[][]) => saveCsv(headers, rows, `hoc-vien-${area}-${today()}.csv`);
     try {
       if (area === 'courses') await csv(['Mã khóa', 'Tên khóa', 'Danh mục', 'Thời lượng', 'Học phí', 'Sĩ số tối đa', 'Trạng thái'], visibleCourses.map((item) => [item.code, item.title, item.category, item.duration, item.fee, item.maxLearners, item.status]));
       else if (area === 'batches') await csv(['Mã lớp', 'Tên lớp', 'Khóa học', 'Giảng viên', 'Ngày bắt đầu', 'Ngày kết thúc', 'Sĩ số', 'Trạng thái'], visibleBatches.map((item) => [item.code, item.name, item.courseTitle, item.instructorName, item.startDate, item.endDate, item.learnerIds?.length, item.status]));

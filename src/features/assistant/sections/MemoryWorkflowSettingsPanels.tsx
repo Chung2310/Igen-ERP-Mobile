@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { StudioHistoryPanel } from './StudioHistoryPanel';
 import type { ConversationHistoryListProps } from './ConversationHistoryList';
 import { AssistantUserAvatar } from '../components/AssistantUserAvatar';
@@ -1990,9 +1991,9 @@ function StudioWorkspace({
                 disabled={creating}
                 onPress={() => void onPickFile()}
                 hitSlop={8}
-                style={({ pressed }) => [styles.studioPromptIconBtn, pressed && { opacity: 0.65 }]}
+                style={({ pressed }) => [[styles.studioPromptIconBtn, pressed && { opacity: 0.65 }], fileUploadStyles.button]}
               >
-                <QuickImageIcon size={22} color={file ? colors.primary : colors.ink} />
+                <QuickImageIcon size={22} color={FILE_UPLOAD_COLOR} />
               </Pressable>
               {creating ? (
                 <Pressable
@@ -2055,16 +2056,17 @@ function StudioWorkspace({
                         style={({ pressed }) => [
                           styles.mindmapSheetRow,
                           active && styles.mindmapSheetRowActive,
+                          opt.value === 'document' && fileUploadStyles.button,
                           pressed && { opacity: 0.75 },
                         ]}
                       >
                         <View style={{ flex: 1 }}>
-                          <Text style={[styles.mindmapSheetTitle, active && styles.mindmapSheetTitleActive]}>
+                          <Text style={[styles.mindmapSheetTitle, active && styles.mindmapSheetTitleActive, opt.value === 'document' && fileUploadStyles.text]}>
                             {opt.label}
                           </Text>
-                          <Text style={styles.mindmapSheetSub}>{opt.desc}</Text>
+                          <Text style={[styles.mindmapSheetSub, opt.value === 'document' && fileUploadStyles.text]}>{opt.desc}</Text>
                         </View>
-                        {active ? <Check size={17} strokeWidth={2.2} color={colors.primary} /> : null}
+                        {active ? <Check size={17} strokeWidth={2.2} color={opt.value === 'document' ? FILE_UPLOAD_COLOR : colors.primary} /> : null}
                       </Pressable>
                     );
                   })}
@@ -2281,10 +2283,10 @@ function StudioWorkspace({
                 accessibilityRole="button"
                 disabled={creating}
                 onPress={() => void onPickFile()}
-                style={({ pressed }) => [styles.studioSaveBtn, { marginTop: 6 }, pressed && styles.studioPressed]}
+                style={({ pressed }) => [[styles.studioSaveBtn, { marginTop: 6 }, pressed && styles.studioPressed], fileUploadStyles.button]}
               >
-                <QuickImageIcon size={17} color={colors.primary} />
-                <Text style={styles.studioSaveBtnText}>Chọn ảnh cần chỉnh sửa</Text>
+                <QuickImageIcon size={17} color={FILE_UPLOAD_COLOR} />
+                <Text style={[styles.studioSaveBtnText, fileUploadStyles.text]}>Chọn ảnh cần chỉnh sửa</Text>
               </Pressable>
             </View>
           )}
@@ -2335,9 +2337,9 @@ function StudioWorkspace({
                 disabled={creating}
                 onPress={() => void onPickFile()}
                 hitSlop={8}
-                style={({ pressed }) => [styles.studioPromptIconBtn, pressed && { opacity: 0.65 }]}
+                style={({ pressed }) => [[styles.studioPromptIconBtn, pressed && { opacity: 0.65 }], fileUploadStyles.button]}
               >
-                <QuickImageIcon size={22} color={file ? colors.primary : colors.ink} />
+                <QuickImageIcon size={22} color={FILE_UPLOAD_COLOR} />
               </Pressable>
               {creating ? (
                 <Pressable
@@ -2400,16 +2402,17 @@ function StudioWorkspace({
                         style={({ pressed }) => [
                           styles.mindmapSheetRow,
                           active && styles.mindmapSheetRowActive,
+                          opt.value === 'document' && fileUploadStyles.button,
                           pressed && { opacity: 0.75 },
                         ]}
                       >
                         <View style={{ flex: 1 }}>
-                          <Text style={[styles.mindmapSheetTitle, active && styles.mindmapSheetTitleActive]}>
+                          <Text style={[styles.mindmapSheetTitle, active && styles.mindmapSheetTitleActive, opt.value === 'document' && fileUploadStyles.text]}>
                             {opt.label}
                           </Text>
-                          <Text style={styles.mindmapSheetSub}>{opt.desc}</Text>
+                          <Text style={[styles.mindmapSheetSub, opt.value === 'document' && fileUploadStyles.text]}>{opt.desc}</Text>
                         </View>
-                        {active ? <Check size={17} strokeWidth={2.2} color={colors.primary} /> : null}
+                        {active ? <Check size={17} strokeWidth={2.2} color={opt.value === 'document' ? FILE_UPLOAD_COLOR : colors.primary} /> : null}
                       </Pressable>
                     );
                   })}
@@ -2709,12 +2712,12 @@ function StudioWorkspace({
                 accessibilityRole="button"
                 disabled={speechExtracting || creating}
                 onPress={() => void onPickSpeechDocument()}
-                style={({ pressed }) => [styles.studioBigCtaBtn, (speechExtracting || creating) && styles.disabled, pressed && styles.studioPressed]}
+                style={({ pressed }) => [[styles.studioBigCtaBtn, (speechExtracting || creating) && styles.disabled, pressed && styles.studioPressed], fileUploadStyles.button]}
               >
                 {speechExtracting ? (
-                  <ActivityIndicator size="small" color={colors.white} />
+                  <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} />
                 ) : (
-                  <Text style={styles.studioBigCtaText}>
+                  <Text style={[styles.studioBigCtaText, fileUploadStyles.text]}>
                     {speechDocName ? 'Chọn tài liệu khác' : 'Chọn tệp tài liệu'}
                   </Text>
                 )}
@@ -3189,10 +3192,10 @@ function StudioWorkspace({
                   accessibilityRole="button"
                   disabled={creating}
                   onPress={() => void onPickFile()}
-                  style={({ pressed }) => [styles.studioSaveBtn, { marginTop: 6 }, pressed && styles.studioPressed]}
+                  style={({ pressed }) => [[styles.studioSaveBtn, { marginTop: 6 }, pressed && styles.studioPressed], fileUploadStyles.button]}
                 >
-                  <FilePlus2 size={16} color={colors.primary} />
-                  <Text style={styles.studioSaveBtnText}>Chọn tệp Excel, CSV, PDF, Word</Text>
+                  <FilePlus2 size={16} color={FILE_UPLOAD_COLOR} />
+                  <Text style={[styles.studioSaveBtnText, fileUploadStyles.text]}>Chọn tệp Excel, CSV, PDF, Word</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -3345,12 +3348,12 @@ function StudioWorkspace({
                     }
                   }}
                   hitSlop={8}
-                  style={({ pressed }) => [styles.studioPromptIconBtn, pressed && { opacity: 0.65 }]}
+                  style={({ pressed }) => [[styles.studioPromptIconBtn, pressed && { opacity: 0.65 }], fileUploadStyles.button]}
                 >
                   {tool === 'mindmap' ? (
-                    <Plus size={22} strokeWidth={1.9} color={file || mindmapSourceType !== 'text' ? colors.primary : colors.ink} />
+                    <Plus size={22} strokeWidth={1.9} color={FILE_UPLOAD_COLOR} />
                   ) : (
-                    <FilePlus2 size={21} strokeWidth={1.85} color={file ? colors.primary : colors.ink} />
+                    <FilePlus2 size={21} strokeWidth={1.85} color={FILE_UPLOAD_COLOR} />
                   )}
                 </Pressable>
               )}
@@ -3415,16 +3418,17 @@ function StudioWorkspace({
                         style={({ pressed }) => [
                           styles.mindmapSheetRow,
                           active && styles.mindmapSheetRowActive,
+                          opt.value === 'document' && fileUploadStyles.button,
                           pressed && { opacity: 0.75 },
                         ]}
                       >
                         <View style={{ flex: 1 }}>
-                          <Text style={[styles.mindmapSheetTitle, active && styles.mindmapSheetTitleActive]}>
+                          <Text style={[styles.mindmapSheetTitle, active && styles.mindmapSheetTitleActive, opt.value === 'document' && fileUploadStyles.text]}>
                             {opt.label}
                           </Text>
-                          <Text style={styles.mindmapSheetSub}>{opt.desc}</Text>
+                          <Text style={[styles.mindmapSheetSub, opt.value === 'document' && fileUploadStyles.text]}>{opt.desc}</Text>
                         </View>
-                        {active ? <Check size={17} strokeWidth={2.2} color={colors.primary} /> : null}
+                        {active ? <Check size={17} strokeWidth={2.2} color={opt.value === 'document' ? FILE_UPLOAD_COLOR : colors.primary} /> : null}
                       </Pressable>
                     );
                   })}
@@ -3593,20 +3597,20 @@ function StudioWorkspace({
               <Pressable
                 disabled={creating}
                 onPress={() => void onPickFile()}
-                style={({ pressed }) => [
+                style={({ pressed }) => [[
                   styles.studioDropzone,
                   file && styles.studioDropzoneFilled,
                   pressed && { opacity: 0.8 },
-                ]}
+                ], fileUploadStyles.button]}
               >
-                <View style={styles.studioDropzoneIcon}>
-                  <FilePlus2 size={20} strokeWidth={1.8} color={colors.primary} />
+                <View style={[styles.studioDropzoneIcon, fileUploadStyles.button]}>
+                  <FilePlus2 size={20} strokeWidth={1.8} color={FILE_UPLOAD_COLOR} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text numberOfLines={1} style={styles.studioDropzoneTitle}>
+                  <Text numberOfLines={1} style={[styles.studioDropzoneTitle, fileUploadStyles.text]}>
                     {file ? file.name : 'Chọn tệp Excel hoặc CSV'}
                   </Text>
-                  <Text style={styles.studioDropzoneHint}>
+                  <Text style={[styles.studioDropzoneHint, fileUploadStyles.text]}>
                     {file ? 'Chạm để đổi tệp dữ liệu khác' : 'Hỗ trợ .xlsx, .csv · AI tự phân tích cột dữ liệu'}
                   </Text>
                 </View>
@@ -3772,14 +3776,14 @@ function StudioWorkspace({
               <Pressable
                 disabled={creating}
                 onPress={() => void onPickFile()}
-                style={({ pressed }) => [styles.studioAttachRow, pressed && { opacity: 0.75 }]}
+                style={({ pressed }) => [[styles.studioAttachRow, pressed && { opacity: 0.75 }], fileUploadStyles.button]}
               >
                 {tool === 'infographic' ? (
-                  <ImagePlus size={18} strokeWidth={1.75} color="#475569" />
+                  <ImagePlus size={18} strokeWidth={1.75} color={FILE_UPLOAD_COLOR} />
                 ) : (
-                  <FilePlus2 size={18} strokeWidth={1.75} color="#475569" />
+                  <FilePlus2 size={18} strokeWidth={1.75} color={FILE_UPLOAD_COLOR} />
                 )}
-                <Text numberOfLines={1} style={file ? styles.studioAttachName : styles.studioAttachPlaceholder}>
+                <Text numberOfLines={1} style={[file ? styles.studioAttachName : styles.studioAttachPlaceholder, fileUploadStyles.text]}>
                   {file
                     ? file.name
                     : tool === 'infographic'
@@ -3800,7 +3804,7 @@ function StudioWorkspace({
                     <X size={15} color="#64748B" />
                   </Pressable>
                 ) : (
-                  <Text style={styles.studioAttachPick}>Chọn</Text>
+                  <Text style={[styles.studioAttachPick, fileUploadStyles.text]}>Chọn</Text>
                 )}
               </Pressable>
             </View>

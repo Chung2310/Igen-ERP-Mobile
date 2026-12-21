@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { PrivacyControls } from "@/features/privacy/PrivacyControls";
 import { PopupError } from '@/components/PopupError';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
@@ -371,8 +372,8 @@ function AvatarCameraDuotoneIcon({ size = 25 }: { size?: number }) {
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
         d="M4.5 7.5H7.2L8.7 5.2C9 4.75 9.5 4.5 10.05 4.5H13.95C14.5 4.5 15 4.75 15.3 5.2L16.8 7.5H19.5C20.6 7.5 21.5 8.4 21.5 9.5V17.5C21.5 18.6 20.6 19.5 19.5 19.5H4.5C3.4 19.5 2.5 18.6 2.5 17.5V9.5C2.5 8.4 3.4 7.5 4.5 7.5Z"
-        fill="#DBEAFE"
-        stroke="#1E7CE8"
+        fill="none"
+        stroke={FILE_UPLOAD_COLOR}
         strokeWidth="1.65"
         strokeLinejoin="round"
       />
@@ -380,11 +381,11 @@ function AvatarCameraDuotoneIcon({ size = 25 }: { size?: number }) {
         cx="12"
         cy="13.2"
         r="3.4"
-        fill="#FFFFFF"
-        stroke="#1E7CE8"
+        fill="none"
+        stroke={FILE_UPLOAD_COLOR}
         strokeWidth="1.65"
       />
-      <Circle cx="17.7" cy="10.4" r="0.9" fill="#1E7CE8" />
+      <Circle cx="17.7" cy="10.4" r="0.9" fill={FILE_UPLOAD_COLOR} />
     </Svg>
   );
 }
@@ -398,15 +399,15 @@ function AvatarGalleryDuotoneIcon({ size = 25 }: { size?: number }) {
         width="18.5"
         height="16"
         rx="3"
-        fill="#EFF6FF"
-        stroke="#1E7CE8"
+        fill="none"
+        stroke={FILE_UPLOAD_COLOR}
         strokeWidth="1.65"
       />
-      <Circle cx="16.2" cy="8.7" r="1.6" fill="#BFDBFE" stroke="#1E7CE8" strokeWidth="1.35" />
+      <Circle cx="16.2" cy="8.7" r="1.6" fill="none" stroke={FILE_UPLOAD_COLOR} strokeWidth="1.35" />
       <Path
         d="M3.5 17.6L8.4 11.7C8.95 11.05 9.95 11.05 10.5 11.7L14.2 16.1L16.1 14C16.65 13.4 17.6 13.42 18.12 14.05L20.6 17.2C20.9 17.6 20.95 18.15 20.7 18.6C20.42 19.15 19.85 19.5 19.2 19.5H4.8C3.9 19.5 3.2 18.6 3.5 17.6Z"
-        fill="#BFDBFE"
-        stroke="#1E7CE8"
+        fill="none"
+        stroke={FILE_UPLOAD_COLOR}
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
@@ -730,26 +731,26 @@ function AccountDetailSection() {
               accessibilityRole="button"
               accessibilityLabel="Chụp ảnh"
               onPress={() => void onSelectAvatar('camera')}
-              style={({ pressed }) => [
+              style={({ pressed }) => [[
                 styles.avatarSheetOption,
                 pressed && styles.avatarSheetOptionPressed,
-              ]}
+              ], fileUploadStyles.button]}
             >
               <AvatarCameraDuotoneIcon size={25} />
-              <Text style={styles.avatarSheetOptionText}>Chụp ảnh</Text>
+              <Text style={[styles.avatarSheetOptionText, fileUploadStyles.text]}>Chụp ảnh</Text>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Chọn ảnh từ thư viện"
               onPress={() => void onSelectAvatar('library')}
-              style={({ pressed }) => [
+              style={({ pressed }) => [[
                 styles.avatarSheetOption,
                 pressed && styles.avatarSheetOptionPressed,
-              ]}
+              ], fileUploadStyles.button]}
             >
               <AvatarGalleryDuotoneIcon size={25} />
-              <Text style={styles.avatarSheetOptionText}>Chọn ảnh từ thư viện</Text>
+              <Text style={[styles.avatarSheetOptionText, fileUploadStyles.text]}>Chọn ảnh từ thư viện</Text>
             </Pressable>
           </View>
         </View>

@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { PopupError } from '@/components/PopupError';
@@ -9,7 +10,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { Download, FileSpreadsheet, FileUp, Upload } from 'lucide-react-native';
 import { bulkCreateStudentPartners, type StudentPartner } from '@/features/studentPartnersApi';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
 
 type ImportRow = { name: string; phone: string; email: string; bankName: string; bankAccountNo: string; bankAccountName: string; isActive: boolean; notes: string };
@@ -142,7 +143,7 @@ export function StudentPartnerDataTransfer({ partners, centerId, branchId, onImp
   const [result, setResult] = useState<{ importedCount: number; skippedCount: number; errors: Array<{ row: number; name: string; phone: string; reason: string }> } | null>(null);
   async function exportRows(rows: StudentPartner[], fileName: string) {
     const content = [exportHeaders, ...rows.map((row) => [row.name, row.phone, row.email, row.bankName, row.bankAccountNo, row.bankAccountName, row.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động', row.notes, row.referredStudentsCount, row.totalReferredTuition, row.totalCommission, row.totalPaid, row.unpaidBalance, row.levelName, row.ownerId])];
-    await saveAndShareExport(makeXlsx(content), fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    await saveExport(makeXlsx(content), fileName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
   async function chooseImport() {
     setError(''); setResult(null);
@@ -188,7 +189,7 @@ export function StudentPartnerDataTransfer({ partners, centerId, branchId, onImp
             <Text style={styles.sheetRowText}>Xuất danh sách Excel</Text>
           </Pressable>
           <Pressable
-            onPress={() => { setSheetOpen(false); void saveAndShareExport(makeXlsx([headers, ['Nguyễn Văn A', '0912345678', 'nguyenvana@example.com', 'MB Bank', '0123456789', 'NGUYEN VAN A', 'Đang hoạt động', 'Ghi chú']]), 'mau_import_doi_tac.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }}
+            onPress={() => { setSheetOpen(false); void saveExport(makeXlsx([headers, ['Nguyễn Văn A', '0912345678', 'nguyenvana@example.com', 'MB Bank', '0123456789', 'NGUYEN VAN A', 'Đang hoạt động', 'Ghi chú']]), 'mau_import_doi_tac.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }}
             style={({ pressed }) => [styles.sheetRow, pressed && { opacity: 0.75 }]}
           >
             <Download size={18} strokeWidth={1.7} color={colors.primary} />
@@ -197,10 +198,10 @@ export function StudentPartnerDataTransfer({ partners, centerId, branchId, onImp
           <Pressable
             disabled={busy}
             onPress={() => { setSheetOpen(false); void chooseImport(); }}
-            style={({ pressed }) => [styles.sheetRow, styles.sheetRowLast, busy && styles.disabled, pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [[styles.sheetRow, styles.sheetRowLast, busy && styles.disabled, pressed && { opacity: 0.75 }], fileUploadStyles.button]}
           >
-            <Upload size={18} strokeWidth={1.7} color={colors.primary} />
-            <Text style={styles.sheetRowText}>Nhập từ CSV / XLSX</Text>
+            <Upload size={18} strokeWidth={1.7} color={FILE_UPLOAD_COLOR} />
+            <Text style={[styles.sheetRowText, fileUploadStyles.text]}>Nhập từ CSV / XLSX</Text>
           </Pressable>
         </Pressable>
       </Pressable>
@@ -218,9 +219,9 @@ export function StudentPartnerDataTransfer({ partners, centerId, branchId, onImp
             <Pressable onPress={() => setOpen(false)} disabled={busy} style={styles.cancelBtn}>
               <Text style={styles.cancelBtnText}>Đóng</Text>
             </Pressable>
-            <Pressable disabled={busy || !preview?.rows.length} onPress={() => void importRows()} style={[styles.primaryBtn, (busy || !preview?.rows.length) && styles.disabled]}>
-              {busy ? <ActivityIndicator size="small" color={colors.white} /> : <FileUp size={15} color={colors.white} />}
-              <Text style={styles.primaryBtnText}>{busy ? 'Đang nhập…' : `Nhập ${preview?.rows.length || 0} dòng`}</Text>
+            <Pressable disabled={busy || !preview?.rows.length} onPress={() => void importRows()} style={[[styles.primaryBtn, (busy || !preview?.rows.length) && styles.disabled], fileUploadStyles.button]}>
+              {busy ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <FileUp size={15} color={FILE_UPLOAD_COLOR} />}
+              <Text style={[styles.primaryBtnText, fileUploadStyles.text]}>{busy ? 'Đang nhập…' : `Nhập ${preview?.rows.length || 0} dòng`}</Text>
             </Pressable>
           </View>
         )

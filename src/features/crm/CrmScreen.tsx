@@ -10,6 +10,7 @@ import { Card } from '@/components/Card';
 import { createErpLead, loadConversationMessages, loadCrmWorkspace, markConversationRead, resumeConversationAI, sendConversationReply } from '@/features/crm/crmApi';
 import type { ConversationMode, CrmConversation, CrmLead, CrmLeadDraft, CrmMessage } from '@/features/crm/types';
 import { colors } from '@/theme/colors';
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 
 type CrmSection = 'inbox' | 'leads' | 'automation';
 type InboxFilter = 'all' | 'unread' | 'unassigned';
@@ -341,7 +342,7 @@ function ConversationDetail({
       </ScrollView>
 
       <View style={styles.composer}>
-        <Pressable style={styles.attachButton} onPress={() => Alert.alert('Đính kèm', 'Dự án ERP hiện chưa cung cấp API gửi tệp đính kèm từ ứng dụng mobile.') }><Paperclip size={16} color={colors.primary} /></Pressable>
+        <Pressable style={[styles.attachButton, fileUploadStyles.button]} onPress={() => Alert.alert('Đính kèm', 'Dự án ERP hiện chưa cung cấp API gửi tệp đính kèm từ ứng dụng mobile.') }><Paperclip size={16} color={FILE_UPLOAD_COLOR} /></Pressable>
         <TextInput value={draft} onChangeText={onDraftChange} placeholder="Nhập tin nhắn..." placeholderTextColor={colors.muted} style={styles.messageInput} multiline />
         <Pressable disabled={sending || !draft.trim()} onPress={onSend} style={[styles.sendButton, (!draft.trim() || sending) && styles.sendButtonDisabled]}>{sending ? <ActivityIndicator size="small" color={colors.white} /> : <Send size={15} color={colors.white} />}</Pressable>
       </View>

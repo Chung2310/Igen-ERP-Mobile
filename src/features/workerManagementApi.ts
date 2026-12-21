@@ -99,7 +99,11 @@ export async function getLaborContractAlerts(scope: WorkerScope) {
   return response.data;
 }
 export async function saveLaborContract(scope: WorkerScope, input: LaborContractInput, id?: string) {
-  const response = await workerApiRequest<{ data?: LaborContract }>(`/worker-management/labor-contracts${id ? `/${encodeURIComponent(id)}` : ''}${query(scope)}`, scope, { method: id ? 'PATCH' : 'POST', body: input });
+  const { workerId, status, ...fields } = input;
+  const body = id
+    ? { ...fields, ...(['draft', 'active', 'terminated'].includes(status || '') ? { status } : {}) }
+    : input;
+  const response = await workerApiRequest<{ data?: LaborContract }>(`/worker-management/labor-contracts${id ? `/${encodeURIComponent(id)}` : ''}${query(scope)}`, scope, { method: id ? 'PATCH' : 'POST', body });
   if (!response.data) throw new Error('IGen-ERP không trả về hợp đồng đã lưu.');
   return response.data;
 }

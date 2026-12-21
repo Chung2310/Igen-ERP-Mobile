@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
@@ -25,7 +26,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { FeatureScreenProps } from '@/features/modules/featureScreenRegistry';
 import { Stack } from 'expo-router';
-import { ActivityIndicator, Alert, Animated, BackHandler, Linking, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, BackHandler, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
@@ -36,7 +37,7 @@ import { getErpWebUrl } from '@/core/network/erpWebLinks';
 import { colors } from '@/theme/colors';
 import { createLaborReferral, listLaborCommissionPolicies, listLaborPartners, listLaborReferralsForWorker, updateLaborReferralStatus, type LaborCommissionPolicy, type LaborPartner, type LaborReferral } from '@/features/laborPartnersApi';
 import { fetchCompanyBranches, type ErpBranch } from '@/features/overview/overviewApi';
-import { saveAndShareExport } from '@/features/quotation/fileExport';
+import { saveExport } from '@/features/quotation/fileExport';
 import {
   addWorkersToProject, adjustWorkerAttendance, bulkImportWorkers, bulkRemoveWorkers, closeWorkerQrSession, createWorkerNotification, createWorkerQrSession,
   getLaborContractAlerts, getLaborContractHistory, getWorkerQrStatus, getWorkerQrToken, listLaborContracts, listWorkerAttendance, listWorkerCompanies, listWorkerNotifications,
@@ -240,6 +241,32 @@ function formatViDate(val?: string): string {
   const parts = raw.split('-');
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : raw;
 }
+function formatAttendanceTime(value?: string | null): string {
+  const raw = value?.trim();
+  if (!raw) return '—';
+  if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(date);
+}
+function attendanceTimeToIso(value: string, workDate: string): string | null {
+  const time = value.trim();
+  if (!time) return null;
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
+    throw new Error('Giờ chấm công phải có định dạng HH:mm.');
+  }
+  return new Date(`${workDate}T${time}:00+07:00`).toISOString();
+}
+function manualAttendanceState(logs: WorkerAttendance[], workerId: string, workDate: string): 'check-in' | 'check-out' | 'completed' {
+  const log = logs.find((item) => item.workerId === workerId && item.date?.slice(0, 10) === workDate);
+  if (log?.checkOut?.time) return 'completed';
+  return log?.checkIn?.time ? 'check-out' : 'check-in';
+}
 function formatShortDateRange(start?: string, end?: string): string {
   const s = formatViDate(start);
   const e = formatViDate(end);
@@ -332,11 +359,13 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]); const [importProjectId, setImportProjectId] = useState(''); const [importPreview, setImportPreview] = useState<Array<{ row: number; worker: { fullName: string; phone: string; partnerCode?: string; email?: string; idCard?: string; birthday?: string; address?: string; note?: string; registrationDate?: string; laborType?: WorkerLaborType; commissionScheme?: 'official_monthly' | 'seasonal_hourly'; nationality?: string; workPermitNumber?: string; workPermitExpiry?: string }; error?: string }> | null>(null);
   const [projectModal, setProjectModal] = useState(false); const [editingProject, setEditingProject] = useState<WorkerProject | null>(null); const [projectForm, setProjectForm] = useState<WorkerProjectInput>(blankProject()); const [projectDetail, setProjectDetail] = useState<WorkerProject | null>(null); const [projectWorkerPicker, setProjectWorkerPicker] = useState(false); const [projectWorkerSelection, setProjectWorkerSelection] = useState<string[]>([]);
   const [projectSearch, setProjectSearch] = useState(''); const [projectStatusFilter, setProjectStatusFilter] = useState('all');
-  const [attendanceProject, setAttendanceProject] = useState<WorkerProject | null>(null); const [attendance, setAttendance] = useState<WorkerAttendance[]>([]); const [attendanceFrom, setAttendanceFrom] = useState(today().slice(0, 7) + '-01'); const [attendanceTo, setAttendanceTo] = useState(today()); const [attendanceEdit, setAttendanceEdit] = useState<WorkerAttendance | null>(null); const [attendanceCheckIn, setAttendanceCheckIn] = useState(''); const [attendanceCheckOut, setAttendanceCheckOut] = useState(''); const [attendanceNote, setAttendanceNote] = useState(''); const [qrSession, setQrSession] = useState<{ id: string; checkinUrl: string; expiresAt: number } | null>(null); const [qrCheckedIn, setQrCheckedIn] = useState(0); const [qrWorkers, setQrWorkers] = useState<Array<{ workerId: string; fullName: string; phone: string; checkinAt: number }>>([]);
+  const [attendanceProject, setAttendanceProject] = useState<WorkerProject | null>(null); const [attendance, setAttendance] = useState<WorkerAttendance[]>([]); const [attendanceFrom] = useState(today().slice(0, 7) + '-01'); const [attendanceTo] = useState(today()); const [attendanceEdit, setAttendanceEdit] = useState<WorkerAttendance | null>(null); const [attendanceCheckIn, setAttendanceCheckIn] = useState(''); const [attendanceCheckOut, setAttendanceCheckOut] = useState(''); const [attendanceNote, setAttendanceNote] = useState(''); const [qrSession, setQrSession] = useState<{ id: string; checkinUrl: string; expiresAt: number } | null>(null);
   const [contractSearch, setContractSearch] = useState(''); const [contractStatus, setContractStatus] = useState('all'); const [contractAlertOnly, setContractAlertOnly] = useState(false); const [contractClient, setContractClient] = useState('all'); const [contractClients, setContractClients] = useState<string[]>([]); const [contractAlerts, setContractAlerts] = useState<{ expiringCount: number; expiredCount: number } | null>(null);
   const [contractFiltersOpen, setContractFiltersOpen] = useState(false);
   const [contractModal, setContractModal] = useState<'create' | 'edit' | 'renew' | null>(null); const [editingContract, setEditingContract] = useState<LaborContract | null>(null); const [contractForm, setContractForm] = useState<LaborContractInput>(blankContract()); const [contractDetail, setContractDetail] = useState<LaborContract | null>(null); const [contractHistory, setContractHistory] = useState<LaborContract[] | null>(null);
   const [notificationTitle, setNotificationTitle] = useState(''); const [notificationContent, setNotificationContent] = useState(''); const [notificationModal, setNotificationModal] = useState(false); const [notificationError, setNotificationError] = useState('');
+  const [projectWorkerSearch, setProjectWorkerSearch] = useState('');
+  const [qrOnly, setQrOnly] = useState(false);
 
   useEffect(() => {
     if (!isSuperAdmin) { setCompanyCode(user?.companyCode || ''); return; }
@@ -404,17 +433,25 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
     const poll = async () => {
       try {
         const status = await getWorkerQrStatus(scope, qrSession.id);
-        if (active && status) { setQrCheckedIn(status.checkedIn || 0); setQrWorkers(status.workers || []); if (status.closed) setQrSession(null); }
+        if (active && status?.closed) setQrSession(null);
       } catch { /* Poll errors should not interrupt the active QR session. */ }
     };
     void poll();
     const timer = setInterval(() => { void poll(); }, 4000);
-    const expiry = setTimeout(() => { if (active) { setQrSession(null); setQrCheckedIn(0); setQrWorkers([]); } }, Math.max(0, qrSession.expiresAt - Date.now()));
+    const expiry = setTimeout(() => { if (active) { setQrSession(null);  } }, Math.max(0, qrSession.expiresAt - Date.now()));
     return () => { active = false; clearInterval(timer); clearTimeout(expiry); };
   }, [qrSession, scope]);
   const refresh = () => { setRefreshing(true); void loadActive(false); };
 
   const activeLaborPartners = useMemo(() => laborPartners.filter((partner) => partner.status === 'active'), [laborPartners]);
+  const availableProjectWorkers = useMemo(
+    () => workers.filter((worker) => !projectDetail?.workerIds.includes(worker._id)),
+    [projectDetail?.workerIds, workers],
+  );
+  const filteredProjectWorkers = useMemo(() => {
+    const query = normalize(projectWorkerSearch);
+    return availableProjectWorkers.filter((worker) => !query || normalize(`${worker.fullName} ${worker.phone || ''} ${worker.email || ''}`).includes(query));
+  }, [availableProjectWorkers, projectWorkerSearch]);
   const selectedLaborPartner = activeLaborPartners.find((partner) => partner._id === workerPartnerId);
   useEffect(() => {
     if (!workerModal) return;
@@ -569,11 +606,11 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   }
   async function exportWorkers() {
     const header = ['Họ tên', 'Điện thoại', 'Mã đối tác giới thiệu', 'Ngày sinh', 'CCCD/CMND', 'Email', 'Địa chỉ', 'Ngày tiếp nhận', 'Loại lao động', 'Quốc tịch', 'Số GPLĐ/visa', 'Ngày hết hạn GPLĐ/visa', 'Ghi chú', 'Trạng thái'];
-    await saveAndShareExport(new TextEncoder().encode(csv([header, ...visibleWorkers.map((worker) => [worker.fullName, worker.phone, worker.partnerCode, worker.birthday, worker.idCard, worker.email, worker.address, worker.registrationDate, laborTypeLabel(worker.laborType), worker.nationality, worker.workPermitNumber, worker.workPermitExpiry, worker.note, workerStatusLabel(worker.status)])])), 'danh-sach-lao-dong.csv', 'text/csv;charset=utf-8');
+    await saveExport(new TextEncoder().encode(csv([header, ...visibleWorkers.map((worker) => [worker.fullName, worker.phone, worker.partnerCode, worker.birthday, worker.idCard, worker.email, worker.address, worker.registrationDate, laborTypeLabel(worker.laborType), worker.nationality, worker.workPermitNumber, worker.workPermitExpiry, worker.note, workerStatusLabel(worker.status)])])), 'danh-sach-lao-dong.csv', 'text/csv;charset=utf-8');
   }
   async function exportWorkerTemplate() {
     const header = ['Họ và tên', 'Số điện thoại', 'Mã đối tác giới thiệu', 'Ngày sinh', 'CCCD / CMND', 'Email', 'Địa chỉ', 'Ngày tiếp nhận', 'Loại lao động', 'Cơ chế hoa hồng (tùy chọn)', 'Quốc tịch', 'Số GPLĐ / visa', 'Ngày hết hạn GPLĐ / visa', 'Ghi chú'];
-    await saveAndShareExport(new TextEncoder().encode(csv([header])), 'mau-nhap-lao-dong.csv', 'text/csv;charset=utf-8');
+    await saveExport(new TextEncoder().encode(csv([header])), 'mau-nhap-lao-dong.csv', 'text/csv;charset=utf-8');
   }
   async function chooseWorkerImport() {
     if (!scope) return;
@@ -663,6 +700,11 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không lưu được dự án.'); }
     finally { setBusy(false); }
   }
+  function openProjectWorkerPicker() {
+    setProjectWorkerSelection([]);
+    setProjectWorkerSearch('');
+    setProjectWorkerPicker(true);
+  }
   async function saveProjectWorkers() {
     if (!scope || !projectDetail || !projectWorkerSelection.length) return;
     setBusy(true);
@@ -670,10 +712,26 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không thêm được lao động vào dự án.'); }
     finally { setBusy(false); }
   }
-  async function detachWorker(project: WorkerProject, workerId: string) {
-    if (!scope) return;
-    try { const updated = await removeWorkerFromProject(scope, project._id, workerId); if (updated) setProjectDetail(updated); await Promise.all([loadProjects(), loadWorkers()]); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Không gỡ được lao động khỏi dự án.'); }
+  function confirmDetachWorker(project: WorkerProject, workerId: string) {
+    if (!scope || !canManage || busy) return;
+    const workerName = workers.find((worker) => worker._id === workerId)?.fullName || 'lao động này';
+    showHrConfirm({
+      title: 'Gỡ lao động khỏi dự án?',
+      message: `Bạn có muốn gỡ ${workerName} khỏi dự án "${project.name}"?`,
+      confirmLabel: 'Gỡ khỏi dự án',
+      cancelLabel: 'Hủy',
+      destructive: true,
+      onConfirm: async () => {
+        setBusy(true); setError('');
+        try {
+          const updated = await removeWorkerFromProject(scope, project._id, workerId);
+          if (updated) setProjectDetail(updated);
+          await Promise.all([loadProjects(), loadWorkers()]);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : 'Không gỡ được lao động khỏi dự án.');
+        } finally { setBusy(false); }
+      },
+    });
   }
   function confirmProjectDelete(project: WorkerProject) {
     showHrConfirm({
@@ -692,23 +750,29 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       },
     });
   }
-  async function openAttendance(project: WorkerProject) { setAttendanceProject(project); setQrSession(null); setQrCheckedIn(0); setQrWorkers([]); await loadAttendance(project._id); }
+  async function openAttendance(project: WorkerProject, showQrOnly = false) {
+    setQrOnly(showQrOnly);
+    setAttendanceProject(project);
+    setQrSession(null);
+    setError('');
+    if (!showQrOnly) await loadAttendance(project._id);
+  }
   async function loadAttendance(projectId = attendanceProject?._id) {
     if (!projectId) return;
     try { const response = await listWorkerAttendance(scope, projectId, attendanceFrom, attendanceTo); setAttendance(response.data || []); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không tải được chấm công dự án.'); }
   }
-  function openAttendanceEdit(log: WorkerAttendance) { setAttendanceEdit(log); setAttendanceCheckIn(log.checkIn?.time || ''); setAttendanceCheckOut(log.checkOut?.time || ''); setAttendanceNote(log.note || ''); }
+  function openAttendanceEdit(log: WorkerAttendance) { setAttendanceEdit(log); setAttendanceCheckIn(log.checkIn?.time ? formatAttendanceTime(log.checkIn.time) : ''); setAttendanceCheckOut(log.checkOut?.time ? formatAttendanceTime(log.checkOut.time) : ''); setAttendanceNote(log.note || ''); }
   async function saveAttendanceEdit() {
     if (!attendanceEdit || !attendanceProject) return;
     setBusy(true);
-    try { await adjustWorkerAttendance(scope, attendanceEdit._id, attendanceProject._id, { checkInAt: attendanceCheckIn || null, checkOutAt: attendanceCheckOut || null, note: attendanceNote }); setAttendanceEdit(null); await loadAttendance(); }
+    try { await adjustWorkerAttendance(scope, attendanceEdit._id, attendanceProject._id, { checkInAt: attendanceTimeToIso(attendanceCheckIn, attendanceEdit.date.slice(0, 10)), checkOutAt: attendanceTimeToIso(attendanceCheckOut, attendanceEdit.date.slice(0, 10)), note: attendanceNote }); setAttendanceEdit(null); await loadAttendance(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không cập nhật được chấm công.'); }
     finally { setBusy(false); }
   }
-  async function manualCheckIn(workerId: string) {
+  async function manualMarkAttendance(workerId: string) {
     if (!attendanceProject) return;
-    setBusy(true);
+    setBusy(true); setError('');
     try { await markWorkerAttendance(scope, attendanceProject._id, workerId); await loadAttendance(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không ghi nhận được chấm công.'); }
     finally { setBusy(false); }
@@ -725,12 +789,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         const { token } = await getWorkerQrToken(scope, created.id);
         const checkinUrl = getErpWebUrl(`worker/checkin/${encodeURIComponent(token)}`);
         if (!checkinUrl) throw new Error('Chưa cấu hình địa chỉ web IGen-ERP để tạo liên kết điểm danh.');
-        setQrCheckedIn(0); setQrWorkers([]); setQrSession({ id: created.id, checkinUrl, expiresAt: created.expiresAt });
-        Alert.alert('Link chấm công', checkinUrl, [
-          { text: 'Đóng', style: 'cancel' },
-          { text: 'Mở link', onPress: () => { void Linking.openURL(checkinUrl).catch(() => setError('Không mở được link chấm công trên thiết bị.')); } },
-          { text: 'Chia sẻ', onPress: () => { void Share.share({ message: checkinUrl }); } },
-        ]);
+        setQrSession({ id: created.id, checkinUrl, expiresAt: created.expiresAt });
       } catch (cause) {
         await closeWorkerQrSession(scope, created.id).catch(() => undefined);
         throw cause;
@@ -743,19 +802,14 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
     if (!qrSession) return;
     try { await closeWorkerQrSession(scope, qrSession.id); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không đóng được phiên QR.'); }
-    finally { setQrSession(null); setQrCheckedIn(0); setQrWorkers([]); }
-  }
-  async function openQrCheckinLink() {
-    if (!qrSession?.checkinUrl) return;
-    try { await Linking.openURL(qrSession.checkinUrl); }
-    catch { setError('Không mở được link chấm công trên thiết bị.'); }
+    finally { setQrSession(null); }
   }
   async function closeAttendance() {
     if (qrSession) await stopQrSession();
     setAttendanceProject(null);
   }
   async function openProjectQr(project: WorkerProject) {
-    await openAttendance(project);
+    await openAttendance(project, true);
     await startQrSession(project);
   }
 
@@ -802,7 +856,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       : contracts.filter((c) => (c.clientName || '').trim() === contractClient)
   ), [contractClient, contracts]);
 
-  async function exportContracts() { await saveAndShareExport(new TextEncoder().encode(csv([['Mã hợp đồng', 'Người lao động', 'Khách hàng/đơn vị', 'Ngày bắt đầu', 'Ngày kết thúc', 'Trạng thái', 'Ghi chú'], ...visibleContracts.map((contract) => [contract.code, workers.find((worker) => worker._id === contract.workerId)?.fullName || contract.workerId, contract.clientName, contract.startDate, contract.endDate, contractStatusLabel(contract.status), contract.note])])), 'hop-dong-lao-dong.csv', 'text/csv;charset=utf-8'); }
+  async function exportContracts() { await saveExport(new TextEncoder().encode(csv([['Mã hợp đồng', 'Người lao động', 'Khách hàng/đơn vị', 'Ngày bắt đầu', 'Ngày kết thúc', 'Trạng thái', 'Ghi chú'], ...visibleContracts.map((contract) => [contract.code, workers.find((worker) => worker._id === contract.workerId)?.fullName || contract.workerId, contract.clientName, contract.startDate, contract.endDate, contractStatusLabel(contract.status), contract.note])])), 'hop-dong-lao-dong.csv', 'text/csv;charset=utf-8'); }
   async function sendNotification() {
     if (!notificationTitle.trim() || !notificationContent.trim()) {
       setNotificationError('Nhập tiêu đề và nội dung thông báo.');
@@ -1268,10 +1322,10 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
             <>
               <Pressable
                 onPress={() => { setWorkerToolsSheetOpen(false); void chooseWorkerImport(); }}
-                style={styles.toolSheetRow}
+                style={[styles.toolSheetRow, fileUploadStyles.button]}
               >
-                <FileUp size={17} strokeWidth={1.7} color={colors.primary} />
-                <Text style={styles.toolSheetRowText}>Nhập danh sách từ CSV</Text>
+                <FileUp size={17} strokeWidth={1.7} color={FILE_UPLOAD_COLOR} />
+                <Text style={[styles.toolSheetRowText, fileUploadStyles.text]}>Nhập danh sách từ CSV</Text>
               </Pressable>
               <Pressable
                 onPress={() => {
@@ -1801,7 +1855,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                       key: 'add-worker',
                       label: 'Thêm lao động',
                       icon: <UserPlus size={16} color={colors.ink} />,
-                      onPress: () => { setProjectWorkerSelection([]); setProjectWorkerPicker(true); },
+                      onPress: openProjectWorkerPicker,
                     },
                     {
                       key: 'edit',
@@ -1847,7 +1901,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Thêm lao động vào dự án"
-                onPress={() => { setProjectWorkerSelection([]); setProjectWorkerPicker(true); }}
+                onPress={openProjectWorkerPicker}
                 hitSlop={8}
                 style={({ pressed }) => [styles.detailAddIconBtn, pressed && { opacity: 0.7 }]}
               >
@@ -1869,7 +1923,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                       {worker?.phone ? <Text style={styles.subMeta}>{worker.phone}</Text> : null}
                     </View>
                     {canManage ? (
-                      <Pressable onPress={() => void detachWorker(projectDetail, id)} hitSlop={8}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Gỡ ${worker?.fullName || 'lao động'} khỏi dự án`} disabled={busy} onPress={() => confirmDetachWorker(projectDetail, id)} hitSlop={8}>
                         <X size={16} color="#DC2626" />
                       </Pressable>
                     ) : null}
@@ -1887,9 +1941,30 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
         <Pressable style={[styles.sheetModal, { paddingBottom: sheetBottomPad }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>Thêm lao động vào dự án</Text>
-          <ScrollView style={{ maxHeight: 380, marginTop: 8 }} showsVerticalScrollIndicator={false}>
-            {workers.filter((worker) => !projectDetail?.workerIds.includes(worker._id)).length > 0 ? (
-              workers.filter((worker) => !projectDetail?.workerIds.includes(worker._id)).map((worker) => {
+          <View style={[styles.searchRow, { marginTop: 8 }]}>
+            <View style={styles.search}>
+              <Search size={16} strokeWidth={1.6} color="#94A3B8" />
+              <TextInput
+                accessibilityLabel="Tìm lao động để thêm vào dự án"
+                value={projectWorkerSearch}
+                onChangeText={setProjectWorkerSearch}
+                placeholder="Tìm tên, điện thoại hoặc email..."
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                style={styles.searchInput}
+              />
+              {projectWorkerSearch ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm lao động" onPress={() => setProjectWorkerSearch('')} hitSlop={8}>
+                  <X size={16} color={colors.ink} />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+          <ScrollView style={{ maxHeight: 380 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+            {filteredProjectWorkers.length > 0 ? (
+              filteredProjectWorkers.map((worker) => {
                 const checked = projectWorkerSelection.includes(worker._id);
                 return (
                   <Pressable key={worker._id} onPress={() => setProjectWorkerSelection((current) => current.includes(worker._id) ? current.filter((id) => id !== worker._id) : [...current, worker._id])} style={[styles.filterSheetRow, checked && styles.sheetRowActive]}>
@@ -1903,7 +1978,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                   </Pressable>
                 );
               })
-            ) : <Empty compact text="Không còn lao động khả dụng để thêm." />}
+            ) : <Empty compact text={availableProjectWorkers.length ? 'Không tìm thấy lao động phù hợp.' : 'Không còn lao động khả dụng để thêm.'} />}
           </ScrollView>
           <View style={{ marginTop: 12 }}>
             <Pressable
@@ -1920,52 +1995,37 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
 
     <FullScreenFormModal
       visible={attendanceProject !== null}
-      title={`Chấm công · ${attendanceProject?.code || ''}`}
+      title={qrOnly ? 'Mã QR chấm công' : `Chấm công · ${attendanceProject?.code || ''}`}
       onClose={() => void closeAttendance()}
+      scrollable={!qrOnly}
     >
+      {qrOnly ? (
+        <View style={styles.qrContent}>
+          {qrSession ? (
+            <QRCode value={qrSession.checkinUrl} size={240} backgroundColor={colors.white} color={colors.ink} />
+          ) : busy ? (
+            <CenteredPageLoader />
+          ) : error ? (
+            <PopupError error={error} />
+          ) : (
+            <Text style={styles.muted}>Mã QR đã hết hạn. Mở lại để tạo mã mới.</Text>
+          )}
+        </View>
+      ) : (
       <View style={{ gap: 12 }}>
-        <View>
-          <HrFormDateRow label="Từ ngày" mode="date" value={attendanceFrom} onChange={setAttendanceFrom} placeholder="Chọn ngày bắt đầu" />
-          <HrFormDateRow label="Đến ngày" mode="date" value={attendanceTo} onChange={setAttendanceTo} placeholder="Chọn ngày kết thúc" last />
-        </View>
-        <View style={styles.cardActions}>
-          <Action label="Tải chấm công" onPress={() => void loadAttendance()} />
-          <Action label={busy ? 'Đang tạo QR…' : qrSession ? 'Tạo phiên QR mới' : 'Tạo QR 60 phút'} icon={<QrCode size={13} color={colors.primary} />} onPress={() => void startQrSession()} disabled={!canManage || busy} primary />
-        </View>
         {error ? <PopupError error={error} /> : null}
-        {qrSession && (
-          <View style={[styles.card, { alignItems: 'center' }]}>
-            <Text style={styles.cardTitle}>Điểm danh QR · Đã chấm công: {qrCheckedIn}</Text>
-            <QRCode value={qrSession.checkinUrl} size={168} backgroundColor={colors.white} color={colors.ink} />
-            <Pressable onPress={() => void openQrCheckinLink()} style={styles.qrLinkBox} accessibilityRole="link" accessibilityLabel="Mở link chấm công">
-              <Text style={styles.qrLinkLabel}>Link chấm công · chạm để mở</Text>
-              <Text selectable style={styles.qrLinkText}>{qrSession.checkinUrl}</Text>
-            </Pressable>
-            <Text style={styles.muted}>Hết hạn: {new Date(qrSession.expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</Text>
-            <View style={styles.cardActions}>
-              <Action label="Chia sẻ liên kết" onPress={() => void Share.share({ message: qrSession.checkinUrl })} />
-              <Action label="Đóng phiên" danger onPress={() => void stopQrSession()} />
-            </View>
-            {qrWorkers.map((worker) => (
-              <View key={worker.workerId} style={[styles.row, { alignSelf: 'stretch', justifyContent: 'space-between' }]}>
-                <Text style={styles.muted}>{worker.fullName} · {worker.phone}</Text>
-                <Text style={styles.muted}>{new Date(worker.checkinAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</Text>
-              </View>
-            ))}
-          </View>
-        )}
         <Text style={styles.section}>Chấm công thủ công</Text>
         <View style={styles.detailList}>
           {attendanceProject?.workerIds.map((workerId) => {
             const worker = workers.find((item) => item._id === workerId);
-            const log = attendance.find((item) => item.workerId === workerId);
+            const markState = manualAttendanceState(attendance, workerId, today());
             return (
               <View key={workerId} style={styles.detailMemberRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>{worker?.fullName || workerId}</Text>
                   <Text style={styles.subMeta}>{worker?.phone || 'Chưa có số điện thoại'}</Text>
                 </View>
-                <Action label={log?.checkIn ? 'Ghi nhận tiếp' : 'Check-in'} onPress={() => void manualCheckIn(workerId)} disabled={!canManage || busy} />
+                <Action label={markState === 'completed' ? 'Đã chấm đủ' : markState === 'check-out' ? 'Chấm giờ ra' : 'Chấm giờ vào'} onPress={() => void manualMarkAttendance(workerId)} disabled={!canManage || busy || markState === 'completed'} />
               </View>
             );
           })}
@@ -1977,7 +2037,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
               <Pressable key={item._id} disabled={!canManage} onPress={() => openAttendanceEdit(item)} style={styles.detailMemberRow}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.rowTitle}>{workers.find((worker) => worker._id === item.workerId)?.fullName || item.workerId} · {formatViDate(item.date)}</Text>
-                  <Text style={styles.subMeta}>Vào {item.checkIn?.time || '—'} · Ra {item.checkOut?.time || '—'} · {attendanceLabel(item.status)} · {item.workedMinutes ?? 0} phút</Text>
+                  <Text style={styles.subMeta}>Vào {formatAttendanceTime(item.checkIn?.time)} · Ra {formatAttendanceTime(item.checkOut?.time)} · {attendanceLabel(item.status)} · {item.workedMinutes ?? 0} phút</Text>
                 </View>
                 {canManage ? <Pencil size={15} color={colors.primary} /> : null}
               </Pressable>
@@ -1985,6 +2045,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           </View>
         ) : <Empty compact text="Không có dữ liệu chấm công trong khoảng ngày." />}
       </View>
+      )}
     </FullScreenFormModal>
 
     <FullScreenFormModal
@@ -2093,7 +2154,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           label="Người lao động *"
           value={contractForm.workerId || ''}
           placeholder={contractModal === 'create' && contractWorkersAvailable.length === 0 ? 'Không còn lao động đủ điều kiện' : 'Chọn người lao động'}
-          disabled={contractModal === 'renew' || (contractModal === 'create' && contractWorkersAvailable.length === 0)}
+          disabled={contractModal === 'edit' || contractModal === 'renew' || (contractModal === 'create' && contractWorkersAvailable.length === 0)}
           options={contractWorkersAvailable.map((worker) => ({
             value: worker._id,
             label: worker.fullName,
@@ -2120,9 +2181,6 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
             const stColor = contractStatusColor(item.status);
             return (
               <View key={item._id} style={styles.cleanRow}>
-                <View style={[styles.avatarCircle, { backgroundColor: '#F3EEFF' }]}>
-                  <Clock size={16} strokeWidth={1.7} color="#6C42EE" />
-                </View>
                 <View style={styles.cleanRowBody}>
                   <Text style={styles.rowTitle}>{item.code} · Kỳ {item.sequence}</Text>
                   <Text style={styles.subMeta}>{formatViDate(item.startDate)} – {formatViDate(item.endDate)}</Text>
@@ -2264,9 +2322,6 @@ const styles = StyleSheet.create({
   /* Shared controls */
   primaryFullBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.primary, minHeight: 46, borderRadius: 12, paddingHorizontal: 16 },
   primaryFullBtnText: { color: colors.white, fontSize: 14, fontWeight: '600' },
-  qrLinkBox: { alignSelf: 'stretch', gap: 5, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: '#DCE7F7', borderRadius: 10, backgroundColor: '#F5F9FF' },
-  qrLinkLabel: { color: colors.primary, fontSize: 11, fontWeight: '600', textAlign: 'center' },
-  qrLinkText: { color: '#111827', fontSize: 11.5, lineHeight: 17, textAlign: 'center' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -2275,6 +2330,7 @@ const styles = StyleSheet.create({
   chipText: { color: '#6B7280', fontSize: 12, fontWeight: '500' },
   chipTextSelected: { color: colors.white, fontWeight: '600' },
   card: { padding: 14, gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2', borderRadius: 12, backgroundColor: colors.white },
+  qrContent: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   cardTitle: { color: '#111827', fontSize: 14, fontWeight: '600' },
   heading: { color: '#111827', fontSize: 15, fontWeight: '700' },
   section: { marginTop: 4, color: '#111827', fontSize: 13.5, fontWeight: '600' },

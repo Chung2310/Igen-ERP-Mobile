@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { FullScreenFormModal, type FullScreenHeaderMenuItem } from '@/components/FullScreenFormModal';
 import { HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
@@ -625,9 +626,9 @@ export function BatchAssignmentsModal({
                 <Text style={styles.fieldLabel}>Thang điểm</Text>
                 <TextInput value={maxScore} onChangeText={setMaxScore} keyboardType="number-pad" placeholder="10" placeholderTextColor={colors.muted} style={styles.input} />
                 <Text style={styles.fieldLabel}>Tệp đính kèm (tối đa 20MB/tệp)</Text>
-                <Pressable disabled={uploading} onPress={() => void handlePickAttachments()} style={[styles.attachBtn, uploading && styles.disabled]}>
-                  {uploading ? <ActivityIndicator size="small" color={colors.primary} /> : <Paperclip size={14} color={colors.primary} />}
-                  <Text style={styles.attachBtnText}>{uploading ? 'Đang tải tệp lên…' : 'Chọn tệp đính kèm'}</Text>
+                <Pressable disabled={uploading} onPress={() => void handlePickAttachments()} style={[[styles.attachBtn, uploading && styles.disabled], fileUploadStyles.button]}>
+                  {uploading ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <Paperclip size={14} color={FILE_UPLOAD_COLOR} />}
+                  <Text style={[styles.attachBtnText, fileUploadStyles.text]}>{uploading ? 'Đang tải tệp lên…' : 'Chọn tệp đính kèm'}</Text>
                 </Pressable>
                 {attachments.length > 0 ? (
                   <View style={{ gap: 6 }}>

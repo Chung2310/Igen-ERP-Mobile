@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenWorkerEmptyState } from '@/components/EmptyStateIllustration';
@@ -37,7 +38,7 @@ import {
   type LaborSettlementDetail,
   type LaborWorker,
 } from '@/features/laborPartnersApi';
-import { saveAndShareExport, saveExport } from '@/features/quotation/fileExport';
+import { saveExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -770,7 +771,7 @@ export function LaborPartnerActivities({
       '\uFEFF' +
       rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
     try {
-      await saveAndShareExport(
+      await saveExport(
         new TextEncoder().encode(csv),
         'mau-nhap-so-cong-doi-soat.csv',
         'text/csv;charset=utf-8',
@@ -1520,9 +1521,9 @@ export function LaborPartnerActivities({
               <Download size={13} color={colors.primary} />
               <Text style={[styles.compactPillText, { color: colors.primary }]}>Tải mẫu CSV</Text>
             </Pressable>
-            <Pressable onPress={() => void importSettlementFile()} style={styles.compactPillBtn}>
-              <FileUp size={13} color={colors.primary} />
-              <Text style={[styles.compactPillText, { color: colors.primary }]}>Nhập số công CSV</Text>
+            <Pressable onPress={() => void importSettlementFile()} style={[styles.compactPillBtn, fileUploadStyles.button]}>
+              <FileUp size={13} color={FILE_UPLOAD_COLOR} />
+              <Text style={[[styles.compactPillText, { color: colors.primary }], fileUploadStyles.text]}>Nhập số công CSV</Text>
             </Pressable>
           </View>
 

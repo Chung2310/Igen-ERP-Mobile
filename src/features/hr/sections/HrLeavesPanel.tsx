@@ -1,3 +1,4 @@
+import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -852,9 +853,9 @@ export function HrLeavesPanel({
           />
 
           <HrFormCustomRow label="Tệp đính kèm (PDF, ảnh, Word...)" last>
-            <Pressable onPress={() => void pickAppFiles()} style={[styles.uploadBtn, { marginTop: 4 }]}>
-              <Upload size={14} color={colors.primary} />
-              <Text style={styles.uploadBtnText}>Chọn tệp từ thiết bị</Text>
+            <Pressable onPress={() => void pickAppFiles()} style={[[styles.uploadBtn, { marginTop: 4 }], fileUploadStyles.button]}>
+              <Upload size={14} color={FILE_UPLOAD_COLOR} />
+              <Text style={[styles.uploadBtnText, fileUploadStyles.text]}>Chọn tệp từ thiết bị</Text>
             </Pressable>
             {appFiles.length > 0 ? (
               <View style={[styles.attachWrap, { marginTop: 8 }]}>
@@ -1035,9 +1036,9 @@ export function HrLeavesPanel({
             onSelect={(val) => setTplKind(val as typeof tplKind)}
           />
           <HrFormCustomRow label="Tệp biểu mẫu *">
-            <Pressable onPress={() => void pickTplFile()} style={[styles.uploadBtn, { marginTop: 4 }]}>
-              <Upload size={14} color={colors.primary} />
-              <Text style={styles.uploadBtnText}>
+            <Pressable onPress={() => void pickTplFile()} style={[[styles.uploadBtn, { marginTop: 4 }], fileUploadStyles.button]}>
+              <Upload size={14} color={FILE_UPLOAD_COLOR} />
+              <Text style={[styles.uploadBtnText, fileUploadStyles.text]}>
                 {tplFile ? `Đã chọn: ${tplFile.name}` : 'Chọn tệp biểu mẫu từ thiết bị'}
               </Text>
             </Pressable>
