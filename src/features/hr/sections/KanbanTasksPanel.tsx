@@ -1514,7 +1514,7 @@ export function KanbanTasksPanel({
                   }}
                   style={({ pressed }) => [styles.tinyIconBtn, pressed && { opacity: 0.55 }]}
                 >
-                  <Trash2 size={14} strokeWidth={1.65} color="#C74848" />
+                  <Trash2 size={14} strokeWidth={1.65} color={colors.ink} />
                 </Pressable>
               </>
             ) : null}
