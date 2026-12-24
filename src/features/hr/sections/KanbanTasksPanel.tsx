@@ -439,9 +439,9 @@ function formatPeriodLabel(period: string): string {
 
 const STATUS_META: Array<{ key: BoardStatus; label: string; color: string; tone: string }> = [
   { key: 'Not Started', label: 'Chưa bắt đầu', color: '#64748B', tone: '#F1F5F9' },
-  { key: 'In Progress', label: 'Đang làm', color: '#2463EB', tone: '#EAF2FF' },
-  { key: 'Review/Testing', label: 'Kiểm tra', color: '#7754C8', tone: '#F1EBFF' },
-  { key: 'Done', label: 'Hoàn thành', color: '#16885A', tone: '#E9F8F1' },
+  { key: 'In Progress', label: 'Đang thực hiện', color: '#2463EB', tone: '#EAF2FF' },
+  { key: 'Review/Testing', label: 'Đang kiểm thử', color: '#7754C8', tone: '#F1EBFF' },
+  { key: 'Done', label: 'Đã hoàn thành', color: '#16885A', tone: '#E9F8F1' },
 ];
 
 const PRIORITY_OPTIONS = [
@@ -1873,7 +1873,7 @@ export function KanbanTasksPanel({
             label="Trạng thái"
             sheetTitle="Chọn trạng thái"
             value={taskStatus}
-            options={STATUS_META.map((st) => ({ value: st.key, label: st.label }))}
+            options={STATUS_META.filter((st) => editingTask || st.key !== 'Done').map((st) => ({ value: st.key, label: st.label }))}
             onSelect={(val) => setTaskStatus(val as typeof taskStatus)}
           />
           <HrFormSelectRow
