@@ -1,5 +1,8 @@
-import type { DocumentPickerAsset } from 'expo-document-picker';
+import type { DocumentPickerAsset } from '@/core/files/documentPicker';
 import { File as ExpoFile } from 'expo-file-system';
+import { Platform } from 'react-native';
+import * as LegacyFileSystem from 'expo-file-system/legacy';
+import { hrUploadDataUrl, hrUploadMimeType } from './hrUploadEncoding';
 import { ApiError, apiRequest } from '@/core/network/apiClient';
 import type {
   HrAttendanceRecord,
@@ -505,6 +508,7 @@ export async function createKanbanProject(
     priority?: string;
     startAt?: string;
     dueAt?: string;
+    attachments?: HrKanbanAttachment[];
   },
 ): Promise<HrKanbanProject> {
   const res = await apiRequest<{ data: HrKanbanProject & { _id?: string } }>('/kanban/projects', {
@@ -754,25 +758,86 @@ export async function listLeaveTemplates(companyCode?: string): Promise<HrLeaveT
   return (res?.data ?? []).map((t) => ({ ...t, id: t._id || t.id }));
 }
 
-async function assetToDataUrl(asset: DocumentPickerAsset): Promise<string> {
-  const response = await fetch(asset.uri);
+function throwIfUploadAborted(signal?: AbortSignal) {
+  if (!signal?.aborted) return;
+  const error = new Error('Đã hủy tải tệp lên.');
+  error.name = 'AbortError';
+  throw error;
+}
+
+async function assetToDataUrl(asset: Pick<DocumentPickerAsset, 'uri' | 'name' | 'mimeType' | 'size'>, signal?: AbortSignal): Promise<string> {
+  throwIfUploadAborted(signal);
+  const mimeType = hrUploadMimeType(asset.name, asset.mimeType);
+  if (Platform.OS !== 'web') {
+    // DocumentPicker copies the selected file into the app cache. Read its
+    // bytes natively instead of fetching a local URI as a network resource.
+    let base64: string;
+    try { base64 = await new ExpoFile(asset.uri).base64(); }
+    catch (nativeCause) {
+      throwIfUploadAborted(signal);
+      // Android document providers and older Expo Go builds can reject the
+      // modern File API while the legacy content resolver can still read it.
+      try {
+        base64 = await LegacyFileSystem.readAsStringAsync(asset.uri, { encoding: LegacyFileSystem.EncodingType.Base64 });
+      } catch (legacyCause) {
+        throwIfUploadAborted(signal);
+        let cachedUri: string | undefined;
+        try {
+          if (!LegacyFileSystem.cacheDirectory) throw legacyCause;
+          cachedUri = `${LegacyFileSystem.cacheDirectory}hr-upload-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
+          await LegacyFileSystem.copyAsync({ from: asset.uri, to: cachedUri });
+          throwIfUploadAborted(signal);
+          base64 = await LegacyFileSystem.readAsStringAsync(cachedUri, { encoding: LegacyFileSystem.EncodingType.Base64 });
+        } catch (copyCause) {
+          throwIfUploadAborted(signal);
+          console.warn('[hr.upload] native readers failed', {
+            scheme: asset.uri.split(':')[0],
+            extension: asset.name.match(/\.[a-z0-9]+$/i)?.[0],
+            native: nativeCause instanceof Error ? nativeCause.message : String(nativeCause),
+            legacy: legacyCause instanceof Error ? legacyCause.message : String(legacyCause),
+            copy: copyCause instanceof Error ? copyCause.message : String(copyCause),
+          });
+          throw new Error('Không đọc được tệp đã chọn. Vui lòng chọn lại tệp từ thiết bị.');
+        } finally {
+          if (cachedUri) await LegacyFileSystem.deleteAsync(cachedUri, { idempotent: true }).catch(() => undefined);
+        }
+      }
+    }
+    throwIfUploadAborted(signal);
+    return hrUploadDataUrl(base64, mimeType);
+  }
+  const response = await fetch(asset.uri, { signal });
   if (!response.ok) throw new Error('Không đọc được tệp đã chọn trên thiết bị.');
   const blob = await response.blob();
+  throwIfUploadAborted(signal);
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
+    const onAbort = () => reader.abort();
+    reader.onloadend = () => signal?.removeEventListener('abort', onAbort);
+    reader.onabort = () => {
+      const error = new Error('Đã hủy tải tệp lên.');
+      error.name = 'AbortError';
+      reject(error);
+    };
     reader.onerror = () => reject(new Error('Không chuyển được tệp sang định dạng tải lên.'));
     reader.onload = () => {
       const dataUrl = String(reader.result ?? '');
       if (!dataUrl.startsWith('data:')) reject(new Error('Tệp không có dữ liệu hợp lệ.'));
-      else resolve(dataUrl);
+      else {
+        try { resolve(hrUploadDataUrl(dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType)); }
+        catch (cause) { reject(cause); }
+      }
     };
     reader.readAsDataURL(blob);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
   });
 }
 
 export async function uploadHrMediaFile(
-  asset: DocumentPickerAsset,
+  asset: Pick<DocumentPickerAsset, 'uri' | 'name' | 'mimeType' | 'size'>,
   sourceType = 'hr.leave',
+  signal?: AbortSignal,
 ): Promise<{
   url: string;
   uploadToken?: string;
@@ -780,20 +845,23 @@ export async function uploadHrMediaFile(
   mimeType?: string;
   size?: number;
 }> {
-  const file = await assetToDataUrl(asset);
+  const file = await assetToDataUrl(asset, signal);
+  throwIfUploadAborted(signal);
   const res = await apiRequest<{ url?: string; uploadToken?: string; data?: { url?: string; uploadToken?: string } }>(
     '/media/upload',
     {
       method: 'POST',
+      signal,
       body: {
         file,
         sourceType,
         fileName: asset.name,
-        mimeType: asset.mimeType || 'application/octet-stream',
+        mimeType: hrUploadMimeType(asset.name, asset.mimeType),
         size: asset.size || 0,
       },
     },
   );
+  throwIfUploadAborted(signal);
   const url = res?.url || res?.data?.url;
   const uploadToken = res?.uploadToken || res?.data?.uploadToken;
   if (!url) throw new Error('Máy chủ không trả về đường dẫn tệp đã tải lên.');
@@ -801,15 +869,9 @@ export async function uploadHrMediaFile(
     url,
     uploadToken,
     name: asset.name,
-    mimeType: asset.mimeType || 'application/octet-stream',
+    mimeType: hrUploadMimeType(asset.name, asset.mimeType),
     size: asset.size || 0,
   };
-}
-
-async function localFileAsDataUrl(uri: string, mimeType: string): Promise<string> {
-  const base64 = await new ExpoFile(uri).base64();
-  if (!base64) throw new Error('Tệp ghi âm hoặc video không có dữ liệu.');
-  return `data:${mimeType};base64,${base64}`;
 }
 
 export async function uploadKanbanTaskAttachment(asset: {
@@ -831,10 +893,11 @@ export async function uploadKanbanTaskAttachment(asset: {
   if (fileSize > maxSize) {
     throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
   }
-  const mimeType = (asset.mimeType || 'application/octet-stream').toLowerCase();
-  const dataUrl = await localFileAsDataUrl(asset.uri, mimeType);
+  const mimeType = hrUploadMimeType(asset.name, asset.mimeType);
+  const dataUrl = await assetToDataUrl({ ...asset, mimeType });
   const encodedBytes = dataUrl.slice(dataUrl.indexOf(',') + 1);
-  const actualSize = Math.ceil(encodedBytes.length * 0.75);
+  const padding = encodedBytes.endsWith('==') ? 2 : encodedBytes.endsWith('=') ? 1 : 0;
+  const actualSize = Math.floor(encodedBytes.length * 0.75) - padding;
   if (actualSize > maxSize) {
     throw new Error('Tệp đính kèm không được vượt quá 25 MB.');
   }

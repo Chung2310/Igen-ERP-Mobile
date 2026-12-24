@@ -581,6 +581,9 @@ export function KanbanTasksPanel({
   const [projStartAt, setProjStartAt] = useState('');
   const [projDueAt, setProjDueAt] = useState('');
   const [projCompletedAt, setProjCompletedAt] = useState('');
+  const [projAttachments, setProjAttachments] = useState<HrKanbanAttachment[]>([]);
+  const [projAttachmentLinkDraft, setProjAttachmentLinkDraft] = useState('');
+  const [uploadingProjAttachment, setUploadingProjAttachment] = useState(false);
   const [savingProj, setSavingProj] = useState(false);
   const [activeDatePicker, setActiveDatePicker] = useState<ActiveDatePicker | null>(null);
 
@@ -1159,6 +1162,61 @@ export function KanbanTasksPanel({
   }, [branchId, loadData, savingActivity]);
 
   // --- Project Handlers ---
+  const pickProjAttachments = useCallback(async () => {
+    try {
+      const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        multiple: true,
+        copyToCacheDirectory: Platform.OS !== 'android',
+      }));
+      if (result.canceled) return;
+      if (projAttachments.length + result.assets.length > 30) {
+        Alert.alert('Đã đủ tệp đính kèm', 'Mỗi dự án có thể đính kèm tối đa 30 tệp.');
+        return;
+      }
+      setUploadingProjAttachment(true);
+      try {
+        const results = await Promise.allSettled(
+          result.assets.map((asset) => uploadKanbanTaskAttachment({
+            uri: asset.uri,
+            name: asset.name,
+            mimeType: asset.mimeType,
+            size: asset.size,
+          })),
+        );
+        const uploaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+        if (uploaded.length) setProjAttachments((current) => [...current, ...uploaded].slice(0, 30));
+        const failures = results.filter((r) => r.status === 'rejected');
+        if (failures.length) {
+          const firstError = failures[0].status === 'rejected' ? failures[0].reason : undefined;
+          Alert.alert('Không tải được một số tệp', hrAttachmentUploadErrorMessage(firstError));
+        }
+      } finally {
+        setUploadingProjAttachment(false);
+      }
+    } catch (err) {
+      Alert.alert('Không mở được tệp', hrAttachmentUploadErrorMessage(err));
+    }
+  }, [projAttachments.length]);
+
+  const addProjAttachmentLink = useCallback(() => {
+    const raw = projAttachmentLinkDraft.trim();
+    if (!raw) return;
+    const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    try {
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid');
+    } catch {
+      Alert.alert('Liên kết chưa hợp lệ', 'Nhập đường dẫn bắt đầu bằng http:// hoặc https://.');
+      return;
+    }
+    setProjAttachments((current) => [
+      ...current,
+      { id: `link-${Date.now()}`, name: raw.replace(/^https?:\/\//i, ''), url, type: 'link' as const },
+    ].slice(0, 30));
+    setProjAttachmentLinkDraft('');
+  }, [projAttachmentLinkDraft]);
+
   const openCreateProject = useCallback(() => {
     setEditingProject(null);
     setProjName('');
@@ -1167,6 +1225,8 @@ export function KanbanTasksPanel({
     setProjStartAt('');
     setProjDueAt('');
     setProjCompletedAt('');
+    setProjAttachments([]);
+    setProjAttachmentLinkDraft('');
     setProjectModalOpen(true);
   }, []);
 
@@ -1178,6 +1238,8 @@ export function KanbanTasksPanel({
     setProjStartAt(project.startAt ? String(project.startAt).slice(0, 10) : '');
     setProjDueAt(project.dueAt ? String(project.dueAt).slice(0, 10) : '');
     setProjCompletedAt(project.completedAt ? String(project.completedAt).slice(0, 10) : '');
+    setProjAttachments(project.attachments || []);
+    setProjAttachmentLinkDraft('');
     setProjectModalOpen(true);
   }, []);
 
@@ -1204,6 +1266,7 @@ export function KanbanTasksPanel({
             startAt: startTrim || null,
             dueAt: dueTrim || null,
             completedAt: projCompletedAt.trim() || null,
+            attachments: projAttachments,
           },
           branchId,
         );
@@ -1218,6 +1281,7 @@ export function KanbanTasksPanel({
           priority: projPriority,
           startAt: startTrim || undefined,
           dueAt: dueTrim || undefined,
+          attachments: projAttachments,
         });
         setProjects((prev) => [created, ...prev]);
       }
@@ -1227,7 +1291,7 @@ export function KanbanTasksPanel({
     } finally {
       setSavingProj(false);
     }
-  }, [branchId, companyCode, editingProject, projCompletedAt, projDueAt, projName, projPriority, projStartAt, projStatus, savingProj, user?._id, user?.companyCode, user?.id]);
+  }, [branchId, companyCode, editingProject, projAttachments, projCompletedAt, projDueAt, projName, projPriority, projStartAt, projStatus, savingProj, user?._id, user?.companyCode, user?.id]);
 
   const onDeleteProject = useCallback(
     (project: HrKanbanProject) => {
@@ -2170,7 +2234,7 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
-          <HrFormCustomRow label="Hạn hoàn thành" last={!editingProject}>
+          <HrFormCustomRow label="Hạn hoàn thành">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
@@ -2189,7 +2253,7 @@ export function KanbanTasksPanel({
             </View>
           </HrFormCustomRow>
           {editingProject ? (
-            <HrFormCustomRow label="Thời gian hoàn thành" last>
+            <HrFormCustomRow label="Thời gian hoàn thành">
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Pressable
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
@@ -2208,6 +2272,75 @@ export function KanbanTasksPanel({
               </View>
             </HrFormCustomRow>
           ) : null}
+          <HrFormCustomRow label="Tệp đính kèm" last>
+            <View style={{ gap: 8, marginTop: 6 }}>
+              {projAttachments.map((attachment) => (
+                <View key={attachment.id} style={styles.attachmentRow}>
+                  {attachment.type === 'link' ? <Link2 size={15} color={colors.primary} /> : <FileText size={15} color={colors.primary} />}
+                  <Pressable
+                    style={styles.attachmentNameButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xem ${attachment.name}`}
+                    onPress={() => {
+                      if (attachment.type === 'link') {
+                        void Linking.openURL(attachment.url).catch(() => Alert.alert('Không mở được liên kết', 'Hãy thử lại sau.'));
+                      } else {
+                        openFilePreview({ url: attachment.url, name: attachment.name, type: attachment.type });
+                      }
+                    }}
+                  >
+                    <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name}</Text>
+                    <Text style={styles.attachmentMeta}>
+                      {attachment.type.toUpperCase()}{attachment.size ? ` · ${(attachment.size / (1024 * 1024)).toFixed(1)} MB` : ''}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel={`Gỡ ${attachment.name}`}
+                    hitSlop={8}
+                    onPress={() => setProjAttachments((current) => current.filter((item) => item.id !== attachment.id))}
+                    style={styles.attachmentRemove}
+                  >
+                    <X size={15} color="#B42318" />
+                  </Pressable>
+                </View>
+              ))}
+              <View style={styles.attachmentActions}>
+                <Pressable
+                  onPress={() => void pickProjAttachments()}
+                  disabled={uploadingProjAttachment}
+                  style={[[styles.attachmentAction, uploadingProjAttachment && styles.disabled], fileUploadStyles.button]}
+                >
+                  <Paperclip size={14} color={FILE_UPLOAD_COLOR} />
+                  <Text style={[styles.attachmentActionText, fileUploadStyles.text]}>Chọn tệp</Text>
+                </Pressable>
+              </View>
+              <View style={styles.attachmentLinkRow}>
+                <TextInput
+                  value={projAttachmentLinkDraft}
+                  onChangeText={setProjAttachmentLinkDraft}
+                  autoCapitalize="none"
+                  keyboardType="url"
+                  placeholder="Link tài liệu (https://...)"
+                  placeholderTextColor="#9CA3AF"
+                  style={[styles.field, styles.attachmentLinkInput]}
+                />
+                <Pressable
+                  onPress={addProjAttachmentLink}
+                  disabled={uploadingProjAttachment}
+                  style={[styles.addAttachmentLink, uploadingProjAttachment && styles.disabled]}
+                >
+                  <Link2 size={14} color={colors.white} />
+                  <Text style={styles.addAttachmentLinkText}>Thêm</Text>
+                </Pressable>
+              </View>
+              {uploadingProjAttachment ? (
+                <View style={styles.attachmentUploading}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.attachmentMeta}>Đang tải tệp lên...</Text>
+                </View>
+              ) : null}
+            </View>
+          </HrFormCustomRow>
           {editingProject && canManageTasks ? (
             <Pressable
               onPress={() => onDeleteProject(editingProject)}

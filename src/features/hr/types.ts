@@ -190,6 +190,7 @@ export type HrKanbanProject = {
   startAt?: string | null;
   dueAt?: string | null;
   completedAt?: string | null;
+  attachments?: HrKanbanAttachment[];
   createdAt?: string;
 };
 
