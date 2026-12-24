@@ -1,7 +1,7 @@
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AssistantMessageContent } from '../components/AssistantMessageContent';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import { File, Paths } from 'expo-file-system';
 import {
   ActivityIndicator,
@@ -16,16 +16,15 @@ import {
 } from 'react-native';
 import {
   ArrowLeft,
-  BookOpen,
   FilePlus2,
   Heart,
   Link2,
-  NotebookPen,
   Plus,
   Search,
   Send,
   Trash2,
 } from 'lucide-react-native';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { AppSwitch } from '@/components/AppSwitch';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { IgenEmptyState } from '@/components/EmptyStateIllustration';
@@ -85,6 +84,53 @@ const quickPrompts = [
   'Trích xuất thông tin quan trọng, chỉ rõ nguồn tương ứng.',
   'Phân tích dữ liệu và nêu các điểm cần kiểm tra thêm.',
 ];
+
+function NotebookItemIcon({ kind, size = 42 }: { kind: NotebookKind; size?: number }) {
+  const isAnalysis = kind === 'analysis';
+  const gradId = isAnalysis ? 'nb_analysis_bg' : 'nb_research_bg';
+  const from = isAnalysis ? '#28C4FF' : '#8E63FA';
+  const to = isAnalysis ? '#0B8CE8' : '#5E38E8';
+  const accent = isAnalysis ? '#1299EE' : '#6C42EE';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 56 56" fill="none">
+      <Defs>
+        <LinearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0%" stopColor={from} />
+          <Stop offset="100%" stopColor={to} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="56" height="56" rx="15.5" fill={`url(#${gradId})`} />
+      {isAnalysis ? (
+        <>
+          {/* White notebook body */}
+          <Rect x="16.5" y="13" width="24" height="30" rx="5" fill="#FFFFFF" />
+          {/* Spiral binding tabs on the left */}
+          <Rect x="13" y="18.5" width="6.5" height="3.2" rx="1.6" fill="#FFFFFF" fillOpacity={0.85} />
+          <Rect x="13" y="26.4" width="6.5" height="3.2" rx="1.6" fill="#FFFFFF" fillOpacity={0.85} />
+          <Rect x="13" y="34.3" width="6.5" height="3.2" rx="1.6" fill="#FFFFFF" fillOpacity={0.85} />
+          {/* Crisp accent note lines inside */}
+          <Rect x="22.5" y="20.5" width="12.5" height="2.7" rx="1.35" fill={accent} />
+          <Rect x="22.5" y="26.5" width="9.5" height="2.7" rx="1.35" fill={accent} fillOpacity={0.72} />
+          <Rect x="22.5" y="32.5" width="6.8" height="2.7" rx="1.35" fill={accent} fillOpacity={0.5} />
+        </>
+      ) : (
+        <>
+          {/* White open book pages */}
+          <Path
+            d="M12.5 18.5C12.5 16.3 14.3 14.5 16.5 14.5H23.2C25.5 14.5 27.3 16 28 18C28.7 16 30.5 14.5 32.8 14.5H39.5C41.7 14.5 43.5 16.3 43.5 18.5V37.2C43.5 39.1 42 40.6 40.1 40.6H32.5C30.6 40.6 29 41.4 28 42.6C27 41.4 25.4 40.6 23.5 40.6H15.9C14 40.6 12.5 39.1 12.5 37.2V18.5Z"
+            fill="#FFFFFF"
+          />
+          {/* Center spine & page detail lines */}
+          <Path d="M28 18.5V40.8" stroke={accent} strokeWidth="2.4" strokeLinecap="round" />
+          <Rect x="16.5" y="21.5" width="7.5" height="2.5" rx="1.25" fill={accent} fillOpacity={0.75} />
+          <Rect x="16.5" y="27.2" width="6" height="2.5" rx="1.25" fill={accent} fillOpacity={0.5} />
+          <Rect x="32" y="21.5" width="7.5" height="2.5" rx="1.25" fill={accent} fillOpacity={0.75} />
+          <Rect x="32" y="27.2" width="6" height="2.5" rx="1.25" fill={accent} fillOpacity={0.5} />
+        </>
+      )}
+    </Svg>
+  );
+}
 
 export function NotebookPanel() {
   const [notebooks, setNotebooks] = useState<NotebookRecord[]>([]);
@@ -337,17 +383,8 @@ export function NotebookPanel() {
                     style={({ pressed }) => [styles.notebookOpen, pressed && styles.itemPressed]}
                     onPress={() => setActiveId(item.id)}
                   >
-                    <View
-                      style={[
-                        styles.notebookIconWrap,
-                        { backgroundColor: isAnalysis ? '#E0F2FE' : '#F3E8FF' },
-                      ]}
-                    >
-                      {isAnalysis ? (
-                        <NotebookPen size={20} strokeWidth={1.8} color="#0284C7" />
-                      ) : (
-                        <BookOpen size={20} strokeWidth={1.8} color="#7E22CE" />
-                      )}
+                    <View style={styles.notebookIconWrap}>
+                      <NotebookItemIcon kind={item.kind} size={42} />
                     </View>
                     <View style={styles.notebookCopy}>
                       <View style={styles.notebookTitleRow}>
@@ -748,9 +785,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   notebookIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 13,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
