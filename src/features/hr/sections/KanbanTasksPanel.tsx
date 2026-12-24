@@ -235,25 +235,20 @@ function TaskItemIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-function ReportProgressIcon({ size = 18, color = '#1E7CE8' }: { size?: number; color?: string }) {
+function ReportProgressIcon({ size = 18, color = colors.ink }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M4.5 19.5H19.5"
+        d="M4 17.5L9.2 12.3L12.8 15.4L19.5 7.5"
         stroke={color}
-        strokeWidth="1.65"
+        strokeWidth="1.85"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <Path
-        d="M7 16V12.5M12 16V9.5M17 16V6.5"
+        d="M15 7.5H19.5V12"
         stroke={color}
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      <Path
-        d="M14.5 6.5H17V9"
-        stroke={color}
-        strokeWidth="1.65"
+        strokeWidth="1.85"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -261,17 +256,23 @@ function ReportProgressIcon({ size = 18, color = '#1E7CE8' }: { size?: number; c
   );
 }
 
-function RequestHelpIcon({ size = 18, color = '#C74848' }: { size?: number; color?: string }) {
+function RequestHelpIcon({ size = 18, color = colors.ink }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx="12" cy="12" r="8.25" stroke={color} strokeWidth="1.65" />
-      <Circle cx="12" cy="12" r="3.6" stroke={color} strokeWidth="1.6" />
       <Path
-        d="M6.2 6.2L9.4 9.4M14.6 14.6L17.8 17.8M17.8 6.2L14.6 9.4M9.4 14.6L6.2 17.8"
+        d="M4.5 11.5C4.5 7.36 7.86 4 12 4C16.14 4 19.5 7.36 19.5 11.5C19.5 15.64 16.14 19 12 19C10.7 19 9.48 18.67 8.42 18.08L4.75 19.25L5.92 15.58C5.02 14.42 4.5 13.02 4.5 11.5Z"
         stroke={color}
-        strokeWidth="1.6"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M9.9 9.4C9.9 8.28 10.84 7.45 12 7.45C13.16 7.45 14.1 8.28 14.1 9.4C14.1 10.42 13.25 10.92 12.5 11.42C12.12 11.68 12 12 12 12.5"
+        stroke={color}
+        strokeWidth="1.7"
         strokeLinecap="round"
       />
+      <Circle cx="12" cy="15.3" r="0.95" fill={color} />
     </Svg>
   );
 }
@@ -396,18 +397,20 @@ function SosAlertIcon({ size = 14, color = '#B42318' }: { size?: number; color?:
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M6.5 18.5V13.5C6.5 10.46 8.96 8 12 8C15.04 8 17.5 10.46 17.5 13.5V18.5"
+        d="M10.58 4.42L3.15 17.28C2.52 18.36 3.3 19.72 4.56 19.72H19.44C20.7 19.72 21.48 18.36 20.85 17.28L13.42 4.42C12.79 3.34 11.21 3.34 10.58 4.42Z"
+        fill={color}
+        fillOpacity={0.12}
         stroke={color}
         strokeWidth="1.8"
-        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <Path d="M4.5 18.5H19.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
       <Path
-        d="M12 3.2V5.2M5.2 6.2L6.6 7.6M18.8 6.2L17.4 7.6M3.2 12.5H5M19 12.5H20.8"
+        d="M12 9.2V13.4"
         stroke={color}
-        strokeWidth="1.7"
+        strokeWidth="1.9"
         strokeLinecap="round"
       />
+      <Circle cx="12" cy="16.5" r="1.05" fill={color} />
     </Svg>
   );
 }
