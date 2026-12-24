@@ -2000,7 +2000,7 @@ export function KanbanTasksPanel({
                   >
                     <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name}</Text>
                     <Text style={styles.attachmentMeta}>
-                      {attachment.type.toUpperCase()}{attachment.size ? ` · ${(attachment.size / (1024 * 1024)).toFixed(1)} MB` : ''}
+                      {attachment.type.toUpperCase()}{attachment.size ? ` · ${attachment.size >= 1024 * 1024 ? `${(attachment.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(attachment.size / 1024))} KB`}` : ''}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -2194,7 +2194,7 @@ export function KanbanTasksPanel({
               { value: 'not_started', label: 'Chưa bắt đầu' },
               { value: 'in_progress', label: 'Đang thực hiện' },
               { value: 'paused', label: 'Tạm dừng' },
-              { value: 'completed', label: 'Hoàn thành' },
+              ...(editingProject?.status === 'completed' ? [{ value: 'completed', label: 'Hoàn thành' }] : []),
               { value: 'cancelled', label: 'Đã hủy' },
             ]}
             onSelect={(val) => setProjStatus(val)}
@@ -2286,7 +2286,7 @@ export function KanbanTasksPanel({
                   >
                     <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name}</Text>
                     <Text style={styles.attachmentMeta}>
-                      {attachment.type.toUpperCase()}{attachment.size ? ` · ${(attachment.size / (1024 * 1024)).toFixed(1)} MB` : ''}
+                      {attachment.type.toUpperCase()}{attachment.size ? ` · ${attachment.size >= 1024 * 1024 ? `${(attachment.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(attachment.size / 1024))} KB`}` : ''}
                     </Text>
                   </Pressable>
                   <Pressable
