@@ -964,32 +964,49 @@ export function HrContractsPanel({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
               <Pressable
                 disabled={Boolean(uploadingKind)}
-                onPress={() => void pickAndUpload('contract')}
+                onPress={() => {
+                  if (cFileUrl) {
+                    openFilePreview({ url: cFileUrl, name: cFileName || 'Tệp hợp đồng', mimeType: cFileMime });
+                  } else {
+                    void pickAndUpload('contract');
+                  }
+                }}
                 style={[[styles.uploadBtn, { flex: 1 }], fileUploadStyles.button]}
               >
-                <Upload size={13} color={FILE_UPLOAD_COLOR} />
+                {cFileUrl ? <FileText size={13} color={FILE_UPLOAD_COLOR} /> : <Upload size={13} color={FILE_UPLOAD_COLOR} />}
                 <Text numberOfLines={1} style={[styles.uploadBtnText, fileUploadStyles.text, { flexShrink: 1 }]}>
                   {uploadingKind === 'contract'
                     ? 'Đang tải tệp...'
-                    : cFileName || (cFileUrl ? 'Đã có tệp hợp đồng (Bấm để thay)' : 'Tải tệp hợp đồng lên')}
+                    : cFileName || (cFileUrl ? 'Xem tệp hợp đồng' : 'Tải tệp hợp đồng lên')}
                 </Text>
               </Pressable>
               {(cFileUrl || cFileName) && uploadingKind !== 'contract' ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Xóa tệp hợp đồng"
-                  hitSlop={8}
-                  onPress={() => {
-                    setCFileUrl('');
-                    setCFileName('');
-                    setCFileMime('');
-                    setCFileSize(0);
-                    setCFileToken('');
-                  }}
-                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <X size={16} color="#DC2626" />
-                </Pressable>
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Thay tệp hợp đồng"
+                    hitSlop={8}
+                    onPress={() => void pickAndUpload('contract')}
+                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Upload size={14} color={FILE_UPLOAD_COLOR} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa tệp hợp đồng"
+                    hitSlop={8}
+                    onPress={() => {
+                      setCFileUrl('');
+                      setCFileName('');
+                      setCFileMime('');
+                      setCFileSize(0);
+                      setCFileToken('');
+                    }}
+                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <X size={16} color="#DC2626" />
+                  </Pressable>
+                </>
               ) : null}
             </View>
           </HrFormCustomRow>
@@ -997,32 +1014,49 @@ export function HrContractsPanel({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
               <Pressable
                 disabled={Boolean(uploadingKind)}
-                onPress={() => void pickAndUpload('signed')}
+                onPress={() => {
+                  if (cSignedUrl) {
+                    openFilePreview({ url: cSignedUrl, name: cSignedName || 'Ảnh bản cứng đã ký', mimeType: cSignedMime, type: 'image' });
+                  } else {
+                    void pickAndUpload('signed');
+                  }
+                }}
                 style={[[styles.uploadBtn, { flex: 1 }], fileUploadStyles.button]}
               >
-                <Upload size={13} color={FILE_UPLOAD_COLOR} />
+                {cSignedUrl ? <FileText size={13} color={FILE_UPLOAD_COLOR} /> : <Upload size={13} color={FILE_UPLOAD_COLOR} />}
                 <Text numberOfLines={1} style={[styles.uploadBtnText, fileUploadStyles.text, { flexShrink: 1 }]}>
                   {uploadingKind === 'signed'
                     ? 'Đang tải ảnh...'
-                    : cSignedName || (cSignedUrl ? 'Đã có ảnh đã ký (Bấm để thay)' : 'Tải ảnh đã ký lên')}
+                    : cSignedName || (cSignedUrl ? 'Xem ảnh bản cứng đã ký' : 'Tải ảnh đã ký lên')}
                 </Text>
               </Pressable>
               {(cSignedUrl || cSignedName) && uploadingKind !== 'signed' ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Xóa ảnh bản cứng đã ký"
-                  hitSlop={8}
-                  onPress={() => {
-                    setCSignedUrl('');
-                    setCSignedName('');
-                    setCSignedMime('');
-                    setCSignedSize(0);
-                    setCSignedToken('');
-                  }}
-                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <X size={16} color="#DC2626" />
-                </Pressable>
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Thay ảnh bản cứng đã ký"
+                    hitSlop={8}
+                    onPress={() => void pickAndUpload('signed')}
+                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Upload size={14} color={FILE_UPLOAD_COLOR} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa ảnh bản cứng đã ký"
+                    hitSlop={8}
+                    onPress={() => {
+                      setCSignedUrl('');
+                      setCSignedName('');
+                      setCSignedMime('');
+                      setCSignedSize(0);
+                      setCSignedToken('');
+                    }}
+                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <X size={16} color="#DC2626" />
+                  </Pressable>
+                </>
               ) : null}
             </View>
           </HrFormCustomRow>
@@ -1140,10 +1174,16 @@ export function HrContractsPanel({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
               <Pressable
                 disabled={Boolean(uploadingKind)}
-                onPress={() => void pickAndUpload('extension')}
+                onPress={() => {
+                  if (extFileUrl) {
+                    openFilePreview({ url: extFileUrl, name: extFileName || 'File phụ lục gia hạn', mimeType: extFileMime });
+                  } else {
+                    void pickAndUpload('extension');
+                  }
+                }}
                 style={[[styles.uploadBtn, { flex: 1 }], fileUploadStyles.button]}
               >
-                <Upload size={13} color={FILE_UPLOAD_COLOR} />
+                {extFileUrl ? <FileText size={13} color={FILE_UPLOAD_COLOR} /> : <Upload size={13} color={FILE_UPLOAD_COLOR} />}
                 <Text numberOfLines={1} style={[styles.uploadBtnText, fileUploadStyles.text, { flexShrink: 1 }]}>
                   {uploadingKind === 'extension'
                     ? 'Đang tải...'
@@ -1151,21 +1191,32 @@ export function HrContractsPanel({
                 </Text>
               </Pressable>
               {(extFileUrl || extFileName) && uploadingKind !== 'extension' ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Xóa file phụ lục gia hạn"
-                  hitSlop={8}
-                  onPress={() => {
-                    setExtFileUrl('');
-                    setExtFileName('');
-                    setExtFileMime('');
-                    setExtFileSize(0);
-                    setExtFileToken('');
-                  }}
-                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <X size={16} color="#DC2626" />
-                </Pressable>
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Thay file phụ lục gia hạn"
+                    hitSlop={8}
+                    onPress={() => void pickAndUpload('extension')}
+                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Upload size={14} color={FILE_UPLOAD_COLOR} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa file phụ lục gia hạn"
+                    hitSlop={8}
+                    onPress={() => {
+                      setExtFileUrl('');
+                      setExtFileName('');
+                      setExtFileMime('');
+                      setExtFileSize(0);
+                      setExtFileToken('');
+                    }}
+                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF2F2', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <X size={16} color="#DC2626" />
+                  </Pressable>
+                </>
               ) : null}
             </View>
           </HrFormCustomRow>
