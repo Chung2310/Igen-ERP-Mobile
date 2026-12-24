@@ -288,6 +288,7 @@ export type HrLeaveApplication = {
   note?: string;
   rejectReason?: string;
   approvalType?: string;
+  chargeableDays?: number;
   approvedBy?: string;
   uploadedFileUrl?: string;
   uploadedFileName?: string;
