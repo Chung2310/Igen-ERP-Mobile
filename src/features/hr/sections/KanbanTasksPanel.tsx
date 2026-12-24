@@ -1406,12 +1406,11 @@ export function KanbanTasksPanel({
             </View>
           ) : null}
         </View>
-        <View style={styles.taskProgressSummary}>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: progressColor(progress) }]} />
+        {task.progressNote ? (
+          <View style={styles.taskProgressSummary}>
+            <Text numberOfLines={2} style={styles.progressNote}>💬 {task.progressNote}</Text>
           </View>
-          {task.progressNote ? <Text numberOfLines={2} style={styles.progressNote}>💬 {task.progressNote}</Text> : null}
-        </View>
+        ) : null}
         {task.helpRequested ? (
           <View style={styles.helpNotice}>
             <SosAlertIcon size={14} color="#B42318" />
@@ -1769,9 +1768,6 @@ export function KanbanTasksPanel({
                           Số công việc: {doneCount}/{totalCount}{' '}
                           <Text style={{ color: progressColor(progress), fontWeight: '400' }}>({progress}%)</Text>
                         </Text>
-                        <View style={styles.progressTrack}>
-                          <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: progressColor(progress) }]} />
-                        </View>
                       </View>
                       <View style={styles.groupHeaderRight}>
                         {canManageTasks ? (
