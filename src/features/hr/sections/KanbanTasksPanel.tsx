@@ -2595,13 +2595,13 @@ const styles = StyleSheet.create({
   taskJoinBtn: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#B42318' },
   taskJoinBtnText: { color: colors.white, fontSize: 10.5, fontWeight: '600' },
   kpiTagRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 5, marginTop: 2 },
-  kpiTagBox: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 },
-  kpiTag: { fontSize: 10, fontWeight: '400' },
-  kpiTagOk: { backgroundColor: '#DCFCE7' },
+  kpiTagBox: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  kpiTag: { fontSize: 11.5, fontWeight: '400' },
+  kpiTagOk: { backgroundColor: 'transparent' },
   kpiTagOkText: { color: '#15803D' },
-  kpiTagLate: { backgroundColor: '#FEE2E2' },
+  kpiTagLate: { backgroundColor: 'transparent' },
   kpiTagLateText: { color: '#B91C1C' },
-  kpiTagInfo: { backgroundColor: '#EAF2FF' },
+  kpiTagInfo: { backgroundColor: 'transparent' },
   kpiTagInfoText: { color: colors.primary },
 
   // Monthly KPI
