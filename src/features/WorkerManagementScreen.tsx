@@ -1,6 +1,6 @@
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
-import { CenteredPageLoader } from '@/components/BrandLoader';
+import { BrandLoader, CenteredPageLoader } from '@/components/BrandLoader';
 import { AnimatedFilterContent, CenteringChipBar } from '@/components/CenteringChipBar';
 import { IgenWorkerEmptyState } from '@/components/EmptyStateIllustration';
 import {
@@ -361,6 +361,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]); const [importProjectId, setImportProjectId] = useState(''); const [importPreview, setImportPreview] = useState<Array<{ row: number; worker: { fullName: string; phone: string; partnerCode?: string; email?: string; idCard?: string; birthday?: string; address?: string; note?: string; registrationDate?: string; laborType?: WorkerLaborType; commissionScheme?: 'official_monthly' | 'seasonal_hourly'; nationality?: string; workPermitNumber?: string; workPermitExpiry?: string }; error?: string }> | null>(null);
   const [projectModal, setProjectModal] = useState(false); const [editingProject, setEditingProject] = useState<WorkerProject | null>(null); const [projectForm, setProjectForm] = useState<WorkerProjectInput>(blankProject()); const [projectDetail, setProjectDetail] = useState<WorkerProject | null>(null); const [projectWorkerPicker, setProjectWorkerPicker] = useState(false); const [projectWorkerSelection, setProjectWorkerSelection] = useState<string[]>([]);
   const [locatingProjectGps, setLocatingProjectGps] = useState(false);
+  const [projectGpsStatus, setProjectGpsStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [projectSearch, setProjectSearch] = useState(''); const [projectStatusFilter, setProjectStatusFilter] = useState('all');
   const [attendanceProject, setAttendanceProject] = useState<WorkerProject | null>(null); const [attendance, setAttendance] = useState<WorkerAttendance[]>([]); const [attendanceFrom] = useState(today().slice(0, 7) + '-01'); const [attendanceTo] = useState(today()); const [attendanceEdit, setAttendanceEdit] = useState<WorkerAttendance | null>(null); const [attendanceCheckIn, setAttendanceCheckIn] = useState(''); const [attendanceCheckOut, setAttendanceCheckOut] = useState(''); const [attendanceNote, setAttendanceNote] = useState(''); const [qrSession, setQrSession] = useState<{ id: string; checkinUrl: string; expiresAt: number } | null>(null);
   const [contractSearch, setContractSearch] = useState(''); const [contractStatus, setContractStatus] = useState('all'); const [contractAlertOnly, setContractAlertOnly] = useState(false); const [contractClient, setContractClient] = useState('all'); const [contractClients, setContractClients] = useState<string[]>([]); const [contractAlerts, setContractAlerts] = useState<{ expiringCount: number; expiredCount: number } | null>(null);
@@ -676,10 +677,20 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
 
   async function fetchCurrentProjectGps() {
     setLocatingProjectGps(true);
+    setProjectGpsStatus(null);
     try {
+      const servicesEnabled = await Location.hasServicesEnabledAsync();
+      if (!servicesEnabled) {
+        const msg = 'Dịch vụ định vị (GPS) trên điện thoại đang tắt. Vui lòng bật GPS rồi thử lại.';
+        setProjectGpsStatus({ type: 'error', message: msg });
+        Alert.alert('GPS đang tắt', msg);
+        return;
+      }
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') {
-        Alert.alert('Chưa cấp quyền vị trí', 'Vui lòng cấp quyền truy cập vị trí cho ứng dụng để lấy tọa độ GPS hiện tại.');
+        const msg = 'Vui lòng cấp quyền truy cập vị trí cho ứng dụng để lấy tọa độ GPS hiện tại.';
+        setProjectGpsStatus({ type: 'error', message: msg });
+        Alert.alert('Chưa cấp quyền vị trí', msg);
         return;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -693,16 +704,21 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           radiusMeters: current.geoLocation?.radiusMeters && current.geoLocation.radiusMeters > 0 ? current.geoLocation.radiusMeters : 100,
         },
       }));
-    } catch {
-      Alert.alert('Không lấy được vị trí', 'Không thể xác định vị trí GPS hiện tại. Bạn có thể thử lại hoặc nhập thủ công.');
+      setProjectGpsStatus({ type: 'success', message: `Đã lấy vị trí GPS thành công (${lat}, ${lng}).` });
+      Alert.alert('Đã lấy vị trí GPS', `Vĩ độ: ${lat}\nKinh độ: ${lng}`);
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'Không thể xác định vị trí GPS hiện tại. Bạn có thể thử lại hoặc nhập thủ công.';
+      setProjectGpsStatus({ type: 'error', message: msg });
+      Alert.alert('Không lấy được vị trí', msg);
     } finally {
       setLocatingProjectGps(false);
     }
   }
-  function openProjectCreate() { setEditingProject(null); setProjectForm(blankProject()); setProjectModal(true); }
+  function openProjectCreate() { setEditingProject(null); setProjectForm(blankProject()); setProjectGpsStatus(null); setProjectModal(true); }
   function openProjectEdit(project: WorkerProject) {
     setProjectDetail(null);
     setEditingProject(project);
+    setProjectGpsStatus(null);
     setProjectForm({
       ...blankProject(),
       code: project.code,
@@ -1849,6 +1865,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
               setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ?? { latitude: 0, longitude: 0, radiusMeters: 100 } }));
               void fetchCurrentProjectGps();
             } else {
+              setProjectGpsStatus(null);
               setProjectForm((current) => ({ ...current, geoLocation: null }));
             }
           }}
@@ -1860,17 +1877,34 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
                 disabled={locatingProjectGps}
                 onPress={() => void fetchCurrentProjectGps()}
                 style={({ pressed }) => [{
-                  flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
                   marginTop: 6, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10,
-                  backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE',
-                  opacity: locatingProjectGps ? 0.6 : pressed ? 0.85 : 1,
+                  backgroundColor: locatingProjectGps ? '#DBEAFE' : '#EFF6FF',
+                  borderWidth: 1, borderColor: locatingProjectGps ? '#93C5FD' : '#BFDBFE',
+                  transform: [{ scale: pressed ? 0.98 : 1 }],
                 }]}
               >
-                <MapPin size={15} color={colors.primary} />
+                {locatingProjectGps ? (
+                  <BrandLoader size={16} />
+                ) : (
+                  <MapPin size={15} color={colors.primary} />
+                )}
                 <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.primary }}>
                   {locatingProjectGps ? 'Đang lấy vị trí hiện tại...' : 'Lấy vị trí hiện tại'}
                 </Text>
               </Pressable>
+              {projectGpsStatus ? (
+                <Text
+                  style={{
+                    marginTop: 6,
+                    fontSize: 12.5,
+                    fontWeight: '500',
+                    color: projectGpsStatus.type === 'success' ? '#16A34A' : '#DC2626',
+                  }}
+                >
+                  {projectGpsStatus.message}
+                </Text>
+              ) : null}
             </HrFormCustomRow>
             <HrFormInputRow label="Vĩ độ (Latitude)" value={String(projectForm.geoLocation.latitude)} onChangeText={(value) => setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ? { ...current.geoLocation, latitude: Number(value) || 0 } : null }))} keyboardType="decimal-pad" />
             <HrFormInputRow label="Kinh độ (Longitude)" value={String(projectForm.geoLocation.longitude)} onChangeText={(value) => setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ? { ...current.geoLocation, longitude: Number(value) || 0 } : null }))} keyboardType="decimal-pad" />
