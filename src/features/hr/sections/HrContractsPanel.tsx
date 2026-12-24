@@ -1306,6 +1306,7 @@ export function HrContractsPanel({
               <>
                 <Text style={styles.label}>Ghi chú</Text>
                 <Text style={styles.muted}>{detailContract.note}</Text>
+              </>
             ) : null}
             {(detailContract.contractFileUrl ||
               detailContract.signedImageUrl ||
@@ -1349,6 +1350,7 @@ export function HrContractsPanel({
                     </Pressable>
                   ) : null}
                 </View>
+              </>
             ) : null}
           </View>
         ) : null}
