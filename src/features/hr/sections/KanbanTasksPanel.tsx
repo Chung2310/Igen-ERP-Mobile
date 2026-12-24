@@ -1161,12 +1161,15 @@ export function KanbanTasksPanel({
     setSavingProj(true);
     try {
       if (editingProject) {
+        const rawStart = editingProject.startAt ? String(editingProject.startAt).trim() : '';
+        const parsedStart = rawStart ? Date.parse(rawStart) : NaN;
+        const safeStartAt = !Number.isNaN(parsedStart) ? new Date(parsedStart).toISOString() : null;
         const updated = await updateKanbanProject(
           editingProject.id,
           {
             name: projName.trim(),
             priority: projPriority,
-            startAt: editingProject.startAt ? String(editingProject.startAt) : null,
+            startAt: safeStartAt,
             dueAt: projDueAt.trim() || null,
           },
           branchId,
