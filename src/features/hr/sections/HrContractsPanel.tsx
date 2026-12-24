@@ -981,17 +981,7 @@ export function HrContractsPanel({
                 </Text>
               </Pressable>
               {(cFileUrl || cFileName) && uploadingKind !== 'contract' ? (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Thay tệp hợp đồng"
-                    hitSlop={8}
-                    onPress={() => void pickAndUpload('contract')}
-                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Upload size={14} color={FILE_UPLOAD_COLOR} />
-                  </Pressable>
-                  <Pressable
+                                  <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Xóa tệp hợp đồng"
                     hitSlop={8}
@@ -1006,7 +996,6 @@ export function HrContractsPanel({
                   >
                     <X size={16} color="#DC2626" />
                   </Pressable>
-                </>
               ) : null}
             </View>
           </HrFormCustomRow>
@@ -1031,17 +1020,7 @@ export function HrContractsPanel({
                 </Text>
               </Pressable>
               {(cSignedUrl || cSignedName) && uploadingKind !== 'signed' ? (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Thay ảnh bản cứng đã ký"
-                    hitSlop={8}
-                    onPress={() => void pickAndUpload('signed')}
-                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Upload size={14} color={FILE_UPLOAD_COLOR} />
-                  </Pressable>
-                  <Pressable
+                                  <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Xóa ảnh bản cứng đã ký"
                     hitSlop={8}
@@ -1056,7 +1035,6 @@ export function HrContractsPanel({
                   >
                     <X size={16} color="#DC2626" />
                   </Pressable>
-                </>
               ) : null}
             </View>
           </HrFormCustomRow>
@@ -1191,17 +1169,7 @@ export function HrContractsPanel({
                 </Text>
               </Pressable>
               {(extFileUrl || extFileName) && uploadingKind !== 'extension' ? (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Thay file phụ lục gia hạn"
-                    hitSlop={8}
-                    onPress={() => void pickAndUpload('extension')}
-                    style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Upload size={14} color={FILE_UPLOAD_COLOR} />
-                  </Pressable>
-                  <Pressable
+                                  <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Xóa file phụ lục gia hạn"
                     hitSlop={8}
@@ -1216,7 +1184,6 @@ export function HrContractsPanel({
                   >
                     <X size={16} color="#DC2626" />
                   </Pressable>
-                </>
               ) : null}
             </View>
           </HrFormCustomRow>
@@ -1339,7 +1306,6 @@ export function HrContractsPanel({
               <>
                 <Text style={styles.label}>Ghi chú</Text>
                 <Text style={styles.muted}>{detailContract.note}</Text>
-              </>
             ) : null}
             {(detailContract.contractFileUrl ||
               detailContract.signedImageUrl ||
@@ -1383,7 +1349,6 @@ export function HrContractsPanel({
                     </Pressable>
                   ) : null}
                 </View>
-              </>
             ) : null}
           </View>
         ) : null}
