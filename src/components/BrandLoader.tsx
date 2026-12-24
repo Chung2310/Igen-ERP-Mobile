@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import { getRetryLoadingCount, subscribeToRetryLoading } from '@/core/network/requestRetry';
 
 let globalOverlayCount = 0;
 const overlayListeners = new Set<(count: number) => void>();
@@ -29,24 +30,31 @@ type BrandLoadingOverlayProps = {
 };
 
 /**
- * Single curved vortex petal path in a 64x64 viewBox centered at (32, 32).
- * Rotating 4 copies by 0 / 90 / 180 / 270 deg forms a smooth interlocking iris swirl.
+ * Modern dual-arc precision spinner in iGen blue/cyan gradient (no flower petals).
+ * Outer arc rotates clockwise, inner arc counter-rotates smoothly with a subtle center core.
  */
-const PETAL_PATH =
-  'M 32 9.5 C 44.4 9.5 54.5 19.6 54.5 32 C 54.5 36.1 53.4 39.9 51.5 43.2 C 50.9 35.1 45.1 28.4 37.3 26.5 C 40.7 23.1 42.3 18.2 41.3 13.3 C 38.4 10.9 35.3 9.5 32 9.5 Z';
-
 export function BrandLoader({ size = 46, style }: BrandLoaderProps) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-  const spin = useRef(new Animated.Value(0)).current;
+  const outerSpin = useRef(new Animated.Value(0)).current;
+  const innerSpin = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const spinAnim = Animated.loop(
-      Animated.timing(spin, {
+    const outerAnim = Animated.loop(
+      Animated.timing(outerSpin, {
         toValue: 1,
-        duration: 1150,
+        duration: 900,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+
+    const innerAnim = Animated.loop(
+      Animated.timing(innerSpin, {
+        toValue: 1,
+        duration: 1400,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
@@ -56,120 +64,136 @@ export function BrandLoader({ size = 46, style }: BrandLoaderProps) {
       Animated.sequence([
         Animated.timing(pulse, {
           toValue: 1,
-          duration: 820,
+          duration: 750,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
         Animated.timing(pulse, {
           toValue: 0,
-          duration: 820,
+          duration: 750,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
       ]),
     );
 
-    spinAnim.start();
+    outerAnim.start();
+    innerAnim.start();
     pulseAnim.start();
 
     return () => {
-      spinAnim.stop();
+      outerAnim.stop();
+      innerAnim.stop();
       pulseAnim.stop();
     };
-  }, [pulse, spin]);
+  }, [innerSpin, outerSpin, pulse]);
 
-  const rotate = spin.interpolate({
+  const outerRotate = outerSpin.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
   });
 
-  const haloScale = pulse.interpolate({
+  const innerRotate = innerSpin.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.95, 1.06],
+    outputRange: ['360deg', '0deg'],
   });
 
-  const haloOpacity = pulse.interpolate({
+  const coreScale = pulse.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.24, 0.56],
+    outputRange: [0.85, 1.15],
   });
 
-  const haloSize = Math.round(size * 1.24);
+  const coreOpacity = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.65, 1],
+  });
 
   return (
     <View style={[styles.wrap, style]}>
-      <View style={[styles.stage, { width: haloSize, height: haloSize }]}>
-        {/* Soft breathing brand halo ring */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.layer,
-            {
-              width: haloSize,
-              height: haloSize,
-              opacity: haloOpacity,
-              transform: [{ scale: haloScale }],
-            },
-          ]}
-        >
-          <Svg width={haloSize} height={haloSize} viewBox="0 0 64 64" fill="none">
-            <Defs>
-              <LinearGradient id={`halo_${uid}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0%" stopColor="#00D2FF" />
-                <Stop offset="50%" stopColor="#2463EB" />
-                <Stop offset="100%" stopColor="#7C4DFF" />
-              </LinearGradient>
-            </Defs>
+      <View style={[styles.stage, { width: size, height: size }]}>
+        {/* Subtle static base track */}
+        <View pointerEvents="none" style={[styles.layer, { width: size, height: size }]}>
+          <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
             <Circle
               cx="32"
               cy="32"
-              r="29"
-              stroke={`url(#halo_${uid})`}
-              strokeWidth="1.6"
+              r="25"
+              stroke="#DCE9FC"
+              strokeWidth="4"
             />
           </Svg>
-        </Animated.View>
+        </View>
 
-        {/* Spinning 4-petal brand gradient vortex */}
+        {/* Outer clockwise gradient arc */}
         <Animated.View
           style={[
             styles.layer,
             {
               width: size,
               height: size,
-              transform: [{ rotate }],
+              transform: [{ rotate: outerRotate }],
             },
           ]}
         >
           <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
             <Defs>
-              <LinearGradient id={`p1_${uid}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0%" stopColor="#00DCFF" />
-                <Stop offset="100%" stopColor="#00A6FF" />
-              </LinearGradient>
-              <LinearGradient id={`p2_${uid}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0%" stopColor="#1B8CFF" />
-                <Stop offset="100%" stopColor="#2463EB" />
-              </LinearGradient>
-              <LinearGradient id={`p3_${uid}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0%" stopColor="#4668F7" />
-                <Stop offset="100%" stopColor="#7C4DFF" />
-              </LinearGradient>
-              <LinearGradient id={`p4_${uid}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0%" stopColor="#00DFC4" />
-                <Stop offset="100%" stopColor="#00BDF8" />
+              <LinearGradient id={`outer_${uid}`} x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0%" stopColor="#00C6FF" />
+                <Stop offset="55%" stopColor="#2463EB" />
+                <Stop offset="100%" stopColor="#4F46E5" />
               </LinearGradient>
             </Defs>
+            <Path
+              d="M 32 7 A 25 25 0 1 1 10.35 44.5"
+              stroke={`url(#outer_${uid})`}
+              strokeWidth="4.4"
+              strokeLinecap="round"
+            />
+          </Svg>
+        </Animated.View>
 
-            <Path d={PETAL_PATH} fill={`url(#p1_${uid})`} />
-            <G rotation={90} origin="32, 32">
-              <Path d={PETAL_PATH} fill={`url(#p2_${uid})`} />
-            </G>
-            <G rotation={180} origin="32, 32">
-              <Path d={PETAL_PATH} fill={`url(#p3_${uid})`} />
-            </G>
-            <G rotation={270} origin="32, 32">
-              <Path d={PETAL_PATH} fill={`url(#p4_${uid})`} />
-            </G>
+        {/* Inner counter-rotating accent arc */}
+        <Animated.View
+          style={[
+            styles.layer,
+            {
+              width: size,
+              height: size,
+              transform: [{ rotate: innerRotate }],
+            },
+          ]}
+        >
+          <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+            <Defs>
+              <LinearGradient id={`inner_${uid}`} x1="1" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor="#38BDF8" />
+                <Stop offset="100%" stopColor="#2563EB" />
+              </LinearGradient>
+            </Defs>
+            <Path
+              d="M 32 16.5 A 15.5 15.5 0 0 1 47.5 32"
+              stroke={`url(#inner_${uid})`}
+              strokeWidth="3.4"
+              strokeLinecap="round"
+            />
+          </Svg>
+        </Animated.View>
+
+        {/* Subtle pulsing center core */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.layer,
+            {
+              width: size,
+              height: size,
+              opacity: coreOpacity,
+              transform: [{ scale: coreScale }],
+            },
+          ]}
+        >
+          <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+            <Circle cx="32" cy="32" r="3.4" fill="#2463EB" />
           </Svg>
         </Animated.View>
       </View>
@@ -199,6 +223,8 @@ export function CenteredPageLoader() {
 /** Single root host rendered in src/app/_layout.tsx to guarantee pixel-identical centering. */
 export function BrandLoadingHost() {
   const [count, setCount] = useState(globalOverlayCount);
+  const [retryCount, setRetryCount] = useState(getRetryLoadingCount);
+  useEffect(() => subscribeToRetryLoading(setRetryCount), []);
 
   useEffect(() => {
     setCount(globalOverlayCount);
@@ -208,7 +234,7 @@ export function BrandLoadingHost() {
     };
   }, []);
 
-  if (count <= 0) return null;
+  if (count <= 0 && retryCount <= 0) return null;
 
   return (
     <View style={styles.overlay} pointerEvents="none">
