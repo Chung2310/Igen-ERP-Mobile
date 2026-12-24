@@ -450,6 +450,21 @@ const PRIORITY_OPTIONS = [
   { key: 'Low', label: 'Thấp', color: '#16885A', tone: '#E9F8F1' },
 ] as const;
 
+const PROJECT_STATUS_META: Record<string, { label: string; color: string }> = {
+  not_started: { label: 'Chưa bắt đầu', color: '#64748B' },
+  in_progress: { label: 'Đang thực hiện', color: '#2463EB' },
+  paused: { label: 'Tạm dừng', color: '#EA580C' },
+  completed: { label: 'Hoàn thành', color: '#16885A' },
+  cancelled: { label: 'Đã hủy', color: '#DC2626' },
+};
+
+const PROJECT_PRIORITY_META: Record<string, { label: string; color: string }> = {
+  low: { label: 'Thấp', color: '#16885A' },
+  medium: { label: 'Trung bình', color: '#EA580C' },
+  high: { label: 'Cao', color: '#DC2626' },
+  urgent: { label: 'Khẩn cấp', color: '#DC2626' },
+};
+
 function normalizeStatus(status?: string): BoardStatus {
   const s = (status || '').toLowerCase();
   if (s === 'done') return 'Done';
@@ -1734,6 +1749,15 @@ export function KanbanTasksPanel({
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text numberOfLines={1} style={styles.groupTitle}>
                           {project.name}
+                        </Text>
+                        <Text numberOfLines={1} style={styles.groupSubDue}>
+                          <Text style={{ color: (PROJECT_STATUS_META[project.status || 'not_started'] ?? PROJECT_STATUS_META.not_started).color }}>
+                            {(PROJECT_STATUS_META[project.status || 'not_started'] ?? PROJECT_STATUS_META.not_started).label}
+                          </Text>
+                          {' · '}
+                          <Text style={{ color: (PROJECT_PRIORITY_META[project.priority || 'medium'] ?? PROJECT_PRIORITY_META.medium).color }}>
+                            {(PROJECT_PRIORITY_META[project.priority || 'medium'] ?? PROJECT_PRIORITY_META.medium).label}
+                          </Text>
                         </Text>
                         {project.dueAt ? (
                           <Text numberOfLines={1} style={styles.groupSubDue}>
