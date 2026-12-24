@@ -1,6 +1,8 @@
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { PopupError } from '@/components/PopupError';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { hrAttachmentUploadErrorMessage } from '@/features/hr/hrUploadEncoding';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -25,7 +27,7 @@ import {
 } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import Svg, { Circle, Path } from 'react-native-svg';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import * as ImagePicker from 'expo-image-picker';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import {
@@ -63,6 +65,7 @@ import { AnimatedFilterContent, CenteringChipBar, SlidingSegmentBar } from '@/co
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { useAuth } from '@/core/auth/AuthProvider';
 import {
   createKanbanProject,
@@ -82,17 +85,10 @@ import {
 import type { HrEmployee, HrKanbanAttachment, HrKanbanKpiReport, HrKanbanProject, HrKanbanTask } from '@/features/hr/types';
 import { formatCompactMoney, getTodayKey } from '@/features/overview/overviewPeriod';
 import { colors } from '@/theme/colors';
+import { DEFAULT_TASK_CATEGORIES, mergeTaskCategories, readTaskCategories, saveTaskCategories } from '@/features/hr/taskCategories';
 
 type BoardStatus = 'Not Started' | 'In Progress' | 'Review/Testing' | 'Done';
 type ScopeFilter = 'all' | 'with_project' | 'no_project' | 'kpi';
-
-const TASK_CATEGORIES = [
-  'Hướng dẫn nhân viên mới',
-  'Đào tạo',
-  'Tuyển dụng',
-  'Văn hóa',
-  'Bán hàng',
-] as const;
 
 function getVietnamLocalDateTime(date = new Date()): string {
   const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
@@ -527,6 +523,40 @@ export function KanbanTasksPanel({
   const [taskStartTime, setTaskStartTime] = useState('');
   const [taskEstTime, setTaskEstTime] = useState('');
   const [taskCategory, setTaskCategory] = useState<string>('Hướng dẫn nhân viên mới');
+  const categoryCompany = (companyCode || user?.companyCode || '').trim().toUpperCase();
+  const [storedCategories, setStoredCategories] = useState<{ company: string; values: string[]; deleted: string[] } | null>(null);
+  useEffect(() => {
+    let active = true;
+    setStoredCategories(null);
+    void Promise.all([readTaskCategories(categoryCompany), readTaskCategories(categoryCompany, 'deleted')]).then(([values, deleted]) => {
+      if (active) setStoredCategories({ company: categoryCompany, values, deleted });
+    });
+    return () => { active = false; };
+  }, [categoryCompany]);
+  const customCategories = storedCategories?.company === categoryCompany ? storedCategories.values : [];
+  const deletedCategories = storedCategories?.company === categoryCompany ? storedCategories.deleted : [];
+  const categoryKey = (label: string) => label.replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi-VN');
+  const categoryOptions = useMemo(() => mergeTaskCategories([
+    ...DEFAULT_TASK_CATEGORIES, ...customCategories, ...tasks.map((task) => task.category), taskCategory,
+  ]).filter((label) => !deletedCategories.some((deleted) => categoryKey(deleted) === categoryKey(label)))
+    .map((label) => ({ value: label, label })), [customCategories, deletedCategories, taskCategory, tasks]);
+
+  const createTaskCategory = async (label: string) => {
+    const values = mergeTaskCategories([...customCategories, label]);
+    const deleted = deletedCategories.filter((item) => categoryKey(item) !== categoryKey(label));
+    await saveTaskCategories(categoryCompany, values);
+    await saveTaskCategories(categoryCompany, deleted, 'deleted');
+    setStoredCategories({ company: categoryCompany, values, deleted });
+    return values.find((item) => categoryKey(item) === categoryKey(label)) || label;
+  };
+  const deleteTaskCategory = async (label: string) => {
+    if (!canManageTasks || DEFAULT_TASK_CATEGORIES.some((item) => categoryKey(item) === categoryKey(label))) return;
+    const deleted = mergeTaskCategories([...deletedCategories, label]);
+    // Remember removals so labels on older tasks do not reappear in the picker.
+    await saveTaskCategories(categoryCompany, deleted, 'deleted');
+    setStoredCategories({ company: categoryCompany, values: customCategories, deleted });
+    if (categoryKey(taskCategory) === categoryKey(label)) setTaskCategory(DEFAULT_TASK_CATEGORIES[0]);
+  };
   const [taskSalesKpiTarget, setTaskSalesKpiTarget] = useState('');
   const [taskLinkNote, setTaskLinkNote] = useState('');
   const [taskAttachments, setTaskAttachments] = useState<HrKanbanAttachment[]>([]);
@@ -729,7 +759,7 @@ export function KanbanTasksPanel({
         const firstError = failures[0].status === 'rejected' ? failures[0].reason : undefined;
         Alert.alert(
           'Không tải được một số tệp',
-          firstError instanceof Error ? firstError.message : `Đã tải ${uploaded.length}/${assets.length} tệp.`,
+          hrAttachmentUploadErrorMessage(firstError),
         );
       }
     } finally {
@@ -739,11 +769,11 @@ export function KanbanTasksPanel({
 
   const pickTaskAttachments = useCallback(async () => {
     try {
-      const result = await DocumentPicker.getDocumentAsync({
+      const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({
         type: '*/*',
         multiple: true,
-        copyToCacheDirectory: true,
-      });
+        copyToCacheDirectory: Platform.OS !== 'android',
+      }));
       if (result.canceled) return;
       await uploadTaskAssets(result.assets.map((asset) => ({
         uri: asset.uri,
@@ -752,7 +782,7 @@ export function KanbanTasksPanel({
         size: asset.size,
       })));
     } catch (err) {
-      Alert.alert('Không mở được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.');
+      Alert.alert('Không mở được tệp', hrAttachmentUploadErrorMessage(err));
     }
   }, [uploadTaskAssets]);
 
@@ -1771,8 +1801,13 @@ export function KanbanTasksPanel({
             label="Phân loại"
             sheetTitle="Chọn phân loại"
             value={taskCategory}
-            options={TASK_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+            options={categoryOptions}
             onSelect={setTaskCategory}
+            onCreateOption={canManageTasks && categoryCompany && storedCategories?.company === categoryCompany ? createTaskCategory : undefined}
+            createOptionLabel="Thêm phân loại"
+            createOptionPlaceholder="Tên phân loại mới"
+            onDeleteOption={canManageTasks && categoryCompany && storedCategories?.company === categoryCompany ? deleteTaskCategory : undefined}
+            canDeleteOption={(label) => !DEFAULT_TASK_CATEGORIES.some((item) => categoryKey(item) === categoryKey(label))}
           />
           {taskCategory === 'Bán hàng' ? (
             <HrFormInputRow
@@ -1835,7 +1870,15 @@ export function KanbanTasksPanel({
                   {attachment.type === 'file' || attachment.type === 'image' ? <FileText size={15} color={colors.primary} /> : null}
                   <Pressable
                     style={styles.attachmentNameButton}
-                    onPress={() => void Linking.openURL(attachment.url).catch(() => Alert.alert('Không mở được tệp', 'Hãy thử lại sau.'))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xem ${attachment.name}`}
+                    onPress={() => {
+                      if (attachment.type === 'link') {
+                        void Linking.openURL(attachment.url).catch(() => Alert.alert('Không mở được liên kết', 'Hãy thử lại sau.'));
+                      } else {
+                        openFilePreview({ url: attachment.url, name: attachment.name, type: attachment.type });
+                      }
+                    }}
                   >
                     <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name}</Text>
                     <Text style={styles.attachmentMeta}>
@@ -2370,7 +2413,7 @@ const styles = StyleSheet.create({
   field: { backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13.5, color: '#111827' },
   attachmentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2', borderRadius: 10, backgroundColor: '#FAFBFD' },
   attachmentNameButton: { flex: 1, minWidth: 0 },
-  attachmentName: { color: '#111827', fontSize: 12.5, fontWeight: '500' },
+  attachmentName: { color: '#000000', fontSize: 12.5, fontWeight: '500' },
   attachmentMeta: { color: '#6B7280', fontSize: 10.5, marginTop: 2 },
   attachmentRemove: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF1F0' },
   attachmentActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
