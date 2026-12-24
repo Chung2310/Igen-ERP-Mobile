@@ -1,6 +1,6 @@
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import { File as ExpoFile, Paths } from 'expo-file-system';
 import {
   ActivityIndicator,
@@ -17,12 +17,11 @@ import {
   ArrowLeft,
   ChevronRight,
   Download,
-  FileAudio,
   FilePlus2,
-  Mic,
   Search,
   Sparkles,
 } from 'lucide-react-native';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { CenteredPageLoader } from '@/components/BrandLoader';
 import { IgenEmptyState } from '@/components/EmptyStateIllustration';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -36,6 +35,68 @@ import {
 import type { AssistantStudioTranscript, UserAssistantAgent } from '@/features/assistant/types';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { colors } from '@/theme/colors';
+
+function MeetingHistoryHeaderIcon({ size = 22 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 56 56" fill="none">
+      <Defs>
+        <LinearGradient id="meeting_hdr_bg" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0%" stopColor="#22CA7E" />
+          <Stop offset="100%" stopColor="#0DA361" />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="56" height="56" rx="15.5" fill="url(#meeting_hdr_bg)" />
+      {/* White microphone capsule */}
+      <Rect x="22" y="12.5" width="12" height="19" rx="6" fill="#FFFFFF" />
+      {/* Soft inner mic grille */}
+      <Rect x="25.5" y="17.5" width="5" height="2.4" rx="1.2" fill="#14B06B" fillOpacity={0.75} />
+      <Rect x="25.5" y="22.2" width="5" height="2.4" rx="1.2" fill="#14B06B" fillOpacity={0.5} />
+      {/* Stand cradle + stem */}
+      <Path
+        d="M17.5 27.5C17.5 33.3 22.2 38 28 38C33.8 38 38.5 33.3 38.5 27.5"
+        stroke="#FFFFFF"
+        strokeWidth="3.4"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path
+        d="M28 38V43.5M22.5 43.5H33.5"
+        stroke="#FFFFFF"
+        strokeWidth="3.4"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+function MeetingAudioItemIcon({ size = 42 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 56 56" fill="none">
+      <Defs>
+        <LinearGradient id="meeting_item_bg" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0%" stopColor="#22CA7E" />
+          <Stop offset="100%" stopColor="#0DA361" />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="56" height="56" rx="15.5" fill="url(#meeting_item_bg)" />
+      {/* White folded note sheet matching OverviewTabIcon style */}
+      <Path
+        d="M16 17.2C16 14.6 18.1 12.5 20.7 12.5H31.2L39.5 20.8V38.8C39.5 41.4 37.4 43.5 34.8 43.5H20.7C18.1 43.5 16 41.4 16 38.8V17.2Z"
+        fill="#FFFFFF"
+      />
+      <Path
+        d="M31.2 12.5V18.3C31.2 19.7 32.3 20.8 33.7 20.8H39.5L31.2 12.5Z"
+        fill="#14B06B"
+        fillOpacity={0.35}
+      />
+      {/* Crisp emerald audio waveform bars inside the sheet */}
+      <Rect x="21" y="29.5" width="2.8" height="6.5" rx="1.4" fill="#14B06B" fillOpacity={0.65} />
+      <Rect x="25.6" y="24.5" width="2.8" height="12.5" rx="1.4" fill="#14B06B" />
+      <Rect x="30.2" y="27.2" width="2.8" height="9.2" rx="1.4" fill="#14B06B" fillOpacity={0.85} />
+      <Rect x="34.8" y="30.2" width="2.8" height="5.2" rx="1.4" fill="#14B06B" fillOpacity={0.55} />
+    </Svg>
+  );
+}
 
 export function MeetingNotesPanel() {
   const [history, setHistory] = useState<AssistantStudioTranscript[]>([]);
@@ -311,7 +372,7 @@ export function MeetingNotesPanel() {
       </Text>
 
       <View style={styles.historyHeader}>
-        <Mic size={16} strokeWidth={1.9} color="#059669" />
+        <MeetingHistoryHeaderIcon size={22} />
         <Text style={styles.historyTitle}>Lịch sử ghi chép ({history.length})</Text>
       </View>
 
@@ -332,7 +393,7 @@ export function MeetingNotesPanel() {
               style={({ pressed }) => [styles.historyCard, pressed && styles.itemPressed]}
             >
               <View style={styles.audioIconWrap}>
-                <FileAudio size={20} strokeWidth={1.8} color="#059669" />
+                <MeetingAudioItemIcon size={42} />
               </View>
               <View style={styles.historyCopy}>
                 <Text numberOfLines={1} style={styles.cardTitle}>
@@ -460,10 +521,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   audioIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 13,
-    backgroundColor: '#DCFCE7',
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
