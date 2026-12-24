@@ -1767,7 +1767,6 @@ export function HrTrainingPanel({
         <View style={styles.list}>
           {filteredCourses.map((course) => {
             const enroll = findEnrollment(course.id);
-            const progress = enroll?.progress ?? 0;
             const isDone = enroll?.status === 'completed';
             const createdLabel = formatDate(course.createdAt);
             return (
@@ -1812,15 +1811,6 @@ export function HrTrainingPanel({
                       'Yêu cầu: Tự chọn'
                     )}
                   </Text>
-                </View>
-
-                <View style={styles.cardFooter}>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <View style={styles.progressTrack}>
-                      <View style={[styles.progressFill, { width: `${Math.min(100, progress)}%` }]} />
-                    </View>
-                  </View>
-                  <Text style={styles.subMeta}>{progress}%</Text>
                 </View>
               </Card>
             );
