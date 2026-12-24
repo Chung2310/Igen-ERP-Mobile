@@ -1166,6 +1166,7 @@ export function KanbanTasksPanel({
           {
             name: projName.trim(),
             priority: projPriority,
+            startAt: editingProject.startAt ? String(editingProject.startAt) : null,
             dueAt: projDueAt.trim() || null,
           },
           branchId,
