@@ -1437,7 +1437,7 @@ export function KanbanTasksPanel({
                   onPress={(event) => { event.stopPropagation(); openTaskActivity(task, 'progress'); }}
                   style={({ pressed }) => [styles.taskActionLinkBtn, pressed && { opacity: 0.55 }]}
                 >
-                  <ReportProgressIcon size={15} />
+                  <ReportProgressIcon size={15} color={colors.ink} />
                   <Text style={styles.taskActionLinkBlue}>Tiến độ</Text>
                 </Pressable>
                 {!task.helpRequested && progress < 100 ? (
@@ -1448,7 +1448,7 @@ export function KanbanTasksPanel({
                     onPress={(event) => { event.stopPropagation(); openTaskActivity(task, 'help'); }}
                     style={({ pressed }) => [styles.taskActionLinkBtn, pressed && { opacity: 0.55 }]}
                   >
-                    <RequestHelpIcon size={15} />
+                    <RequestHelpIcon size={15} color={colors.ink} />
                     <Text style={styles.taskActionLinkRed}>Trợ giúp</Text>
                   </Pressable>
                 ) : null}
@@ -2583,8 +2583,8 @@ const styles = StyleSheet.create({
   taskActivityActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, flex: 1 },
   taskActionIconBtn: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   taskActionLinkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
-  taskActionLinkBlue: { color: '#1E7CE8', fontSize: 11.5, fontWeight: '400' },
-  taskActionLinkRed: { color: '#C74848', fontSize: 11.5, fontWeight: '400' },
+  taskActionLinkBlue: { color: colors.ink, fontSize: 11.5, fontWeight: '400' },
+  taskActionLinkRed: { color: colors.ink, fontSize: 11.5, fontWeight: '400' },
   taskActionLinkGreen: { color: '#16A34A', fontSize: 11.5, fontWeight: '400' },
   taskActivityBtn: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#EAF2FF' },
   taskActivityBtnText: { color: colors.primary, fontSize: 10.5, fontWeight: '600' },
