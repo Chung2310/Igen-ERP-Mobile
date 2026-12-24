@@ -390,7 +390,7 @@ function SosAlertIcon({ size = 14, color = '#B42318' }: { size?: number; color?:
   );
 }
 
-type DatePickerTarget = 'taskDue' | 'taskStart' | 'projectStart' | 'projectDue';
+type DatePickerTarget = 'taskDue' | 'taskStart' | 'taskEnd' | 'projectStart' | 'projectDue';
 type ActiveDatePicker = { target: DatePickerTarget; value: Date };
 
 function calculateTaskDeadlineKpi(task: HrKanbanTask) {
@@ -521,6 +521,7 @@ export function KanbanTasksPanel({
   const [taskPriority, setTaskPriority] = useState('Medium');
   const [taskDueDate, setTaskDueDate] = useState('');
   const [taskStartTime, setTaskStartTime] = useState('');
+  const [taskEndTime, setTaskEndTime] = useState('');
   const [taskEstTime, setTaskEstTime] = useState('');
   const [taskCategory, setTaskCategory] = useState<string>('Hướng dẫn nhân viên mới');
   const categoryCompany = (companyCode || user?.companyCode || '').trim().toUpperCase();
@@ -656,6 +657,7 @@ export function KanbanTasksPanel({
     }
     const value = getVietnamLocalDateTime(date);
     if (target === 'taskDue') setTaskDueDate(value);
+    else if (target === 'taskEnd') setTaskEndTime(value);
     else setTaskStartTime(value);
   }, []);
 
@@ -665,9 +667,11 @@ export function KanbanTasksPanel({
         ? taskDueDate
         : target === 'taskStart'
           ? taskStartTime
-          : target === 'projectStart'
-            ? projStartAt
-            : projDueAt;
+          : target === 'taskEnd'
+            ? taskEndTime
+            : target === 'projectStart'
+              ? projStartAt
+              : projDueAt;
       const initialValue = target === 'projectStart' || target === 'projectDue'
         ? parseVietnamDateKey(currentValue) || new Date()
         : parseVietnamTaskInstant(currentValue) || new Date();
@@ -704,7 +708,7 @@ export function KanbanTasksPanel({
           });
         },
       });
-    }, [applyPickedDate, projDueAt, projStartAt, taskDueDate, taskStartTime],
+    }, [applyPickedDate, projDueAt, projStartAt, taskDueDate, taskEndTime, taskStartTime],
   );
 
   const filteredTasks = useMemo(() => {
@@ -895,6 +899,7 @@ export function KanbanTasksPanel({
       setTaskStatus('Not Started');
       setTaskPriority('Medium');
       setTaskStartTime(nowVn);
+      setTaskEndTime('');
       setTaskDueDate(tomorrowVn);
       setTaskEstTime('');
       setTaskCategory('Hướng dẫn nhân viên mới');
@@ -915,6 +920,7 @@ export function KanbanTasksPanel({
     setTaskStatus(normalizeStatus(task.status));
     setTaskPriority(task.priority || 'Medium');
     setTaskStartTime(task.startTime ? normalizeTaskDateTime(task.startTime) : '');
+    setTaskEndTime(task.endTime ? normalizeTaskDateTime(task.endTime) : (task.completedAt ? normalizeTaskDateTime(task.completedAt) : ''));
     setTaskDueDate(task.dueDate ? normalizeTaskDateTime(task.dueDate) : '');
     setTaskEstTime(task.estTime != null ? String(task.estTime) : '');
     setTaskCategory(task.category || 'Hướng dẫn nhân viên mới');
@@ -940,10 +946,10 @@ export function KanbanTasksPanel({
       taskCategory === 'Bán hàng' && taskSalesKpiTarget.trim()
         ? Math.max(0, Math.round(Number(taskSalesKpiTarget) || 0))
         : 0;
+    const cleanEnd = taskEndTime.trim();
     const finalEndTime =
-      taskStatus === 'Done'
-        ? editingTask?.endTime || getVietnamLocalDateTime()
-        : editingTask?.endTime || '';
+      cleanEnd ||
+      (taskStatus === 'Done' ? getVietnamLocalDateTime() : '');
     const startedDate = parseVietnamTaskInstant(taskStartTime);
     const endedDate = parseVietnamTaskInstant(finalEndTime);
     const actualHours =
@@ -1019,6 +1025,7 @@ export function KanbanTasksPanel({
     taskAttachments,
     taskCategory,
     taskDueDate,
+    taskEndTime,
     taskEstTime,
     taskLinkNote,
     taskPriority,
@@ -1869,6 +1876,26 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
+          {editingTask ? (
+            <HrFormCustomRow label="Thời gian hoàn thành">
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                  onPress={() => openDatePicker('taskEnd')}
+                >
+                  <Text numberOfLines={1} style={{ color: taskEndTime ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: taskEndTime ? '500' : '400', flex: 1 }}>
+                    {taskEndTime ? formatTaskDateTime(taskEndTime) : 'Chọn ngày và giờ'}
+                  </Text>
+                  <Clock3 size={16} color="#9CA3AF" />
+                </Pressable>
+                {taskEndTime ? (
+                  <Pressable onPress={() => setTaskEndTime('')} hitSlop={8} accessibilityLabel="Xóa thời gian hoàn thành">
+                    <X size={16} color="#9CA3AF" />
+                  </Pressable>
+                ) : null}
+              </View>
+            </HrFormCustomRow>
+          ) : null}
           <HrFormInputRow
             label="Giờ dự tính"
             value={taskEstTime}
