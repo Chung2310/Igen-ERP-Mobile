@@ -42,6 +42,7 @@ import {
 } from '@/features/hr/components/HrFormFields';
 import { HrFab } from '@/features/hr/components/HrFab';
 import {
+  actMyPayrollReconciliation,
   approvePayrollAdjustment,
   closePayrollRun,
   closePayrollPeriod,
@@ -51,12 +52,15 @@ import {
   getPayrollPeriodResults,
   getPayrollRun,
   listHrEmployees,
+  listMyPayrollReconciliations,
   listMyPayslips,
   listPayrollAdjustments,
   listPayrollPolicies,
+  listPayrollReconciliation,
   markPayrollRunPaid,
   processPayrollPeriod,
   publishPayrollPayslips,
+  publishPayrollReconciliation,
   rejectPayrollAdjustment,
   reopenPayrollRun,
   requestMyPayslipReview,
@@ -68,6 +72,8 @@ import type {
   HrPayrollAdjustment,
   HrPayrollLine,
   HrPayrollPolicy,
+  HrPayrollReconciliation,
+  HrPayrollReconciliationField,
   HrPayrollRun,
   HrPayslip,
 } from '@/features/hr/types';
@@ -89,6 +95,42 @@ const ADJ_KINDS = [
   { value: 'deduction', label: 'Khấu trừ' },
   { value: 'advance', label: 'Tạm ứng' },
 ] as const;
+
+const RECONCILIATION_FIELDS: ReadonlyArray<{ key: HrPayrollReconciliationField; label: string; unit: "minutes" | "money" }> = [
+  { key: "workedMinutes", label: "Giờ công", unit: "minutes" },
+  { key: "baseSalary", label: "Lương cơ bản", unit: "money" },
+  { key: "adjustedBase", label: "Lương theo công", unit: "money" },
+  { key: "overtime", label: "Tăng ca", unit: "money" },
+  { key: "commission", label: "Hoa hồng", unit: "money" },
+  { key: "bonusTotal", label: "Thưởng", unit: "money" },
+  { key: "hiddenIncome", label: "Phụ cấp / thu nhập khác", unit: "money" },
+  { key: "penaltyTotal", label: "Phạt", unit: "money" },
+  { key: "socialInsurance", label: "BHXH", unit: "money" },
+  { key: "healthInsurance", label: "BHYT", unit: "money" },
+  { key: "unemploymentInsurance", label: "BHTN", unit: "money" },
+  { key: "personalIncomeTax", label: "Thuế TNCN", unit: "money" },
+  { key: "advances", label: "Tạm ứng", unit: "money" },
+  { key: "otherDeductions", label: "Khấu trừ khác", unit: "money" },
+  { key: "net", label: "Thực nhận", unit: "money" },
+];
+
+function formatReconciliationValue(key: HrPayrollReconciliationField, value?: number): string {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return key === "workedMinutes" ? "0 giờ" : "0 ₫";
+  if (key === "workedMinutes") {
+    return `${(n / 60).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} giờ`;
+  }
+  return formatVnd(n);
+}
+
+function getReconciliationStatus(rec: HrPayrollReconciliation): { label: string; color: string } {
+  if (rec.stale) return { label: "Chờ bản mới", color: "#D97706" };
+  if (rec.issues?.some((i) => i.status === "open")) return { label: "Có khiếu nại", color: "#DC2626" };
+  if (rec.confirmedChecksum && rec.confirmedChecksum === rec.snapshot?.checksum) {
+    return { label: "Đã xác nhận", color: "#16A34A" };
+  }
+  return { label: "Chờ xác nhận", color: colors.primary };
+}
 
 function formatVnd(val?: number): string {
   const n = Number(val ?? 0);
@@ -150,6 +192,8 @@ export function HrPayrollPanel({
   const [adjustments, setAdjustments] = useState<HrPayrollAdjustment[]>([]);
   const [policies, setPolicies] = useState<HrPayrollPolicy[]>([]);
   const [myPayslips, setMyPayslips] = useState<HrPayslip[]>([]);
+  const [myReconciliations, setMyReconciliations] = useState<HrPayrollReconciliation[]>([]);
+  const [runReconciliations, setRunReconciliations] = useState<HrPayrollReconciliation[]>([]);
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -160,6 +204,10 @@ export function HrPayrollPanel({
 
   // Detail modals
   const [selectedSlip, setSelectedSlip] = useState<HrPayslip | null>(null);
+  const [selectedRec, setSelectedRec] = useState<HrPayrollReconciliation | null>(null);
+  const [recSubmitting, setRecSubmitting] = useState(false);
+  const [recQuestionField, setRecQuestionField] = useState<HrPayrollReconciliationField>("net");
+  const [recQuestionBody, setRecQuestionBody] = useState("");
   const [selectedAdj, setSelectedAdj] = useState<HrPayrollAdjustment | null>(null);
   const [selectedPolicy, setSelectedPolicy] = useState<HrPayrollPolicy | null>(null);
   const [reviewMsg, setReviewMsg] = useState('');
@@ -185,7 +233,12 @@ export function HrPayrollPanel({
       setError(null);
       try {
         if (section === 'mine' || !canViewAll) {
-          setMyPayslips(await listMyPayslips(branchId));
+          const [slips, recs] = await Promise.all([
+            listMyPayslips(branchId).catch(() => []),
+            listMyPayrollReconciliations(branchId).catch(() => []),
+          ]);
+          setMyPayslips(slips);
+          setMyReconciliations(recs);
         } else if (section === 'policies') {
           setPolicies(canViewPolicies ? await listPayrollPolicies(branchId) : []);
         } else if (section === 'adjustments') {
@@ -204,6 +257,12 @@ export function HrPayrollPanel({
           setRun(r);
           setResults(lines);
           setKpiByEmp(kpi);
+          if (r?._id && (r.status === 'draft' || r.status === 'review')) {
+            const recRes = await listPayrollReconciliation(r._id, branchId).catch(() => null);
+            setRunReconciliations(recRes?.items ?? []);
+          } else {
+            setRunReconciliations([]);
+          }
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Không tải được dữ liệu bảng lương.');
@@ -342,6 +401,65 @@ export function HrPayrollPanel({
     }
   }, [branchId, reviewMsg, selectedSlip?.runId]);
 
+  const runRecByEmp = useMemo(() => {
+    const map: Record<string, HrPayrollReconciliation> = {};
+    for (const item of runReconciliations) {
+      if (item.employeeId) map[String(item.employeeId)] = item;
+    }
+    return map;
+  }, [runReconciliations]);
+
+  const onConfirmMyReconciliation = useCallback(
+    async (rec: HrPayrollReconciliation) => {
+      setRecSubmitting(true);
+      try {
+        const updated = await actMyPayrollReconciliation(rec.runId, rec.version, { action: 'confirm' }, branchId);
+        const merged: HrPayrollReconciliation = { ...rec, ...updated, stale: false };
+        setSelectedRec(merged);
+        setMyReconciliations((prev) =>
+          prev.map((item) => (item.runId === rec.runId && item.employeeId === rec.employeeId ? merged : item)),
+        );
+        Alert.alert('Đã xác nhận', 'Bạn đã xác nhận bảng lương tạm tính.');
+      } catch (err) {
+        Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể xác nhận bảng lương.');
+      } finally {
+        setRecSubmitting(false);
+      }
+    },
+    [branchId],
+  );
+
+  const onAskMyReconciliation = useCallback(
+    async (rec: HrPayrollReconciliation) => {
+      const body = recQuestionBody.trim();
+      if (!body) {
+        Alert.alert('Thiếu nội dung', 'Hãy nhập nội dung thắc mắc / khiếu nại.');
+        return;
+      }
+      setRecSubmitting(true);
+      try {
+        const updated = await actMyPayrollReconciliation(
+          rec.runId,
+          rec.version,
+          { action: 'question', field: recQuestionField, body },
+          branchId,
+        );
+        const merged: HrPayrollReconciliation = { ...rec, ...updated, stale: false };
+        setSelectedRec(merged);
+        setRecQuestionBody("");
+        setMyReconciliations((prev) =>
+          prev.map((item) => (item.runId === rec.runId && item.employeeId === rec.employeeId ? merged : item)),
+        );
+        Alert.alert('Đã gửi khiếu nại', 'Thắc mắc đối soát đã được gửi tới bộ phận Nhân sự / Kế toán.');
+      } catch (err) {
+        Alert.alert('Lỗi', err instanceof Error ? err.message : 'Không thể gửi khiếu nại đối soát.');
+      } finally {
+        setRecSubmitting(false);
+      }
+    },
+    [branchId, recQuestionBody, recQuestionField],
+  );
+
   const stepIndex = run ? STEPS.findIndex((s) => s.key === run.status) : results.length ? 0 : -1;
   const effectiveDataAvailable = !run?.effectiveError;
   const currentStatusMeta = useMemo(() => {
@@ -461,34 +579,74 @@ export function HrPayrollPanel({
           </Pressable>
         </Card>
       ) : section === 'mine' || !canViewAll ? (
-        // ================= MY PAYSLIPS =================
-        !myPayslips.length ? (
+        // ================= MY PAYSLIPS & RECONCILIATION =================
+        !myPayslips.length && !myReconciliations.length ? (
           <View style={styles.stateCard}>
-            <IgenHrEmptyState message="Chưa có phiếu lương nào được phát hành cho bạn." />
+            <IgenHrEmptyState message="Chưa có bảng lương tạm tính hoặc phiếu lương nào được phát hành cho bạn." />
           </View>
         ) : (
           <View style={styles.list}>
-            {myPayslips.map((slip, idx) => (
-              <Pressable
-                key={slip._id || slip.id || slip.runId || idx}
-                onPress={() => setSelectedSlip(slip)}
-                style={({ pressed }) => [styles.empRow, pressed && styles.empRowPressed]}
-              >
-                <View style={styles.empRowLeft}>
-                  <Text numberOfLines={1} style={styles.empName}>
-                    Tháng {formatPeriodDisplay(slip.periodKey || period)}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.empMeta}>
-                    Thu nhập {formatCompactMoney(slip.grossSalary)} · Khấu trừ{' '}
-                    {formatCompactMoney(slip.totalDeductions ?? slip.deductions ?? 0)}
-                  </Text>
-                </View>
-                <View style={styles.empRowRight}>
-                  <Text style={styles.empAmount}>{formatVnd(slip.netSalary ?? slip.grossSalary)}</Text>
-                  <ChevronRight size={15} strokeWidth={1.7} color="#CBD5E1" />
-                </View>
-              </Pressable>
-            ))}
+            {myReconciliations.length > 0 ? (
+              <>
+                <Text style={styles.mineSectionHeading}>Bảng lương tạm tính (Đối soát)</Text>
+                {myReconciliations.map((rec) => {
+                  const st = getReconciliationStatus(rec);
+                  return (
+                    <Pressable
+                      key={`rec-${rec.runId}-${rec.employeeId}`}
+                      onPress={() => {
+                        setRecQuestionBody("");
+                        setRecQuestionField("net");
+                        setSelectedRec(rec);
+                      }}
+                      style={({ pressed }) => [styles.empRow, pressed && styles.empRowPressed]}
+                    >
+                      <View style={styles.empRowLeft}>
+                        <Text numberOfLines={1} style={styles.empName}>
+                          Tháng {formatPeriodDisplay(rec.periodKey)}
+                        </Text>
+                        <Text numberOfLines={1} style={[styles.empMeta, { color: st.color, fontWeight: "600" }]}>
+                          {st.label}
+                        </Text>
+                      </View>
+                      <View style={styles.empRowRight}>
+                        <Text style={styles.empAmount}>{formatVnd(rec.snapshot?.values?.net)}</Text>
+                        <ChevronRight size={15} strokeWidth={1.7} color="#CBD5E1" />
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : null}
+
+            {myPayslips.length > 0 ? (
+              <>
+                {myReconciliations.length > 0 ? (
+                  <Text style={[styles.mineSectionHeading, { marginTop: 14 }]}>Phiếu lương chính thức</Text>
+                ) : null}
+                {myPayslips.map((slip, idx) => (
+                  <Pressable
+                    key={slip._id || slip.id || slip.runId || idx}
+                    onPress={() => setSelectedSlip(slip)}
+                    style={({ pressed }) => [styles.empRow, pressed && styles.empRowPressed]}
+                  >
+                    <View style={styles.empRowLeft}>
+                      <Text numberOfLines={1} style={styles.empName}>
+                        Tháng {formatPeriodDisplay(slip.periodKey || period)}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.empMeta}>
+                        Thu nhập {formatCompactMoney(slip.grossSalary)} · Khấu trừ{' '}
+                        {formatCompactMoney(slip.totalDeductions ?? slip.deductions ?? 0)}
+                      </Text>
+                    </View>
+                    <View style={styles.empRowRight}>
+                      <Text style={styles.empAmount}>{formatVnd(slip.netSalary ?? slip.grossSalary)}</Text>
+                      <ChevronRight size={15} strokeWidth={1.7} color="#CBD5E1" />
+                    </View>
+                  </Pressable>
+                ))}
+              </>
+            ) : null}
           </View>
         )
       ) : section === 'policies' ? (
@@ -660,6 +818,8 @@ export function HrPayrollPanel({
             <View style={styles.list}>
               {filteredResults.map((row, idx) => {
                 const kpi = row.employeeId ? kpiByEmp[row.employeeId] : undefined;
+                const recItem = row.employeeId ? runRecByEmp[String(row.employeeId)] : undefined;
+                const recStatus = recItem ? getReconciliationStatus(recItem) : null;
                 const dedVal = row.totalDeductions ?? row.deductions ?? 0;
                 const metaParts = run
                   ? [
@@ -683,9 +843,15 @@ export function HrPayrollPanel({
                       <Text numberOfLines={1} style={styles.empName}>
                         {row.employeeName || 'Nhân viên'}
                       </Text>
-                      {metaParts.length ? (
+                      {metaParts.length || recStatus ? (
                         <Text numberOfLines={1} style={styles.empMeta}>
                           {metaParts.join(' · ')}
+                          {recStatus ? (
+                            <>
+                              {metaParts.length ? ' · ' : ''}
+                              <Text style={{ color: recStatus.color, fontWeight: "600" }}>{recStatus.label}</Text>
+                            </>
+                          ) : null}
                         </Text>
                       ) : null}
                     </View>
@@ -705,6 +871,140 @@ export function HrPayrollPanel({
         </>
       )}
       </AnimatedFilterContent>
+
+      {/* Employee Reconciliation Detail Full-Screen Page */}
+      <FullScreenFormModal
+        visible={Boolean(selectedRec)}
+        title="Đối soát bảng lương tạm tính"
+        onClose={() => setSelectedRec(null)}
+      >
+        {selectedRec ? (() => {
+          const st = getReconciliationStatus(selectedRec);
+          const isConfirmed = Boolean(selectedRec.confirmedChecksum && selectedRec.confirmedChecksum === selectedRec.snapshot?.checksum && !selectedRec.stale);
+          const hasOpenIssue = Boolean(selectedRec.issues?.some((i) => i.status === "open"));
+          const canAct = selectedRec.runStatus === "draft" && !selectedRec.stale;
+          const visibleFields = RECONCILIATION_FIELDS.filter((f) => {
+            const val = Number(selectedRec.snapshot?.values?.[f.key] ?? 0);
+            return f.key === "workedMinutes" || f.key === "baseSalary" || f.key === "adjustedBase" || f.key === "net" || val !== 0;
+          });
+          return (
+            <View style={{ paddingBottom: 20 }}>
+              <View style={styles.slipHero}>
+                <Text style={styles.slipHeroSub}>
+                  {selectedRec.employeeName || "Tôi"} · Tháng {formatPeriodDisplay(selectedRec.periodKey)}
+                </Text>
+                <Text style={styles.slipHeroAmount}>
+                  {formatVnd(selectedRec.snapshot?.values?.net)}
+                </Text>
+                <Text style={[styles.slipHeroCaption, { color: st.color, fontWeight: "600" }]}>
+                  {st.label}
+                </Text>
+              </View>
+
+              <Text style={styles.slipSectionHeading}>Chi tiết bảng lương tạm tính</Text>
+              {visibleFields.map((f, index) => (
+                <View
+                  key={f.key}
+                  style={[styles.infoRow, index === visibleFields.length - 1 && { borderBottomWidth: 0 }]}
+                >
+                  <Text style={styles.muted}>{f.label}</Text>
+                  <Text style={[styles.infoVal, f.key === "net" && { fontWeight: "700", color: colors.ink }]}>
+                    {formatReconciliationValue(f.key, selectedRec.snapshot?.values?.[f.key])}
+                  </Text>
+                </View>
+              ))}
+
+              {selectedRec.stale ? (
+                <View style={styles.reviewBox}>
+                  <Text style={[styles.muted, { color: "#D97706" }]}>
+                    Kế toán đã cập nhật số liệu mới. Vui lòng chờ phát hành lại bản tạm tính để xác nhận.
+                  </Text>
+                </View>
+              ) : isConfirmed ? (
+                <View style={styles.reviewBox}>
+                  <Text style={[styles.muted, { color: "#16A34A", fontWeight: "600" }]}>
+                    Bạn đã xác nhận bảng lương tạm tính này.
+                  </Text>
+                </View>
+              ) : null}
+
+              {canAct && !isConfirmed && !hasOpenIssue ? (
+                <View style={{ marginTop: 14 }}>
+                  <Pressable
+                    disabled={recSubmitting}
+                    onPress={() => {
+                      showHrConfirm({
+                        title: "Xác nhận bảng lương?",
+                        message: `Xác nhận số liệu bảng lương tạm tính tháng ${formatPeriodDisplay(selectedRec.periodKey)} là chính xác?`,
+                        confirmLabel: "Xác nhận",
+                        onConfirm: () => { void onConfirmMyReconciliation(selectedRec); },
+                      });
+                    }}
+                    style={[styles.submitBtn, recSubmitting && styles.disabled]}
+                  >
+                    <Text style={styles.submitBtnText}>
+                      {recSubmitting ? "Đang xác nhận..." : "Xác nhận bảng lương"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {selectedRec.issues?.length ? (
+                <View style={styles.reviewBox}>
+                  <Text style={styles.slipSectionHeading}>Lịch sử thắc mắc / khiếu nại</Text>
+                  {selectedRec.issues.map((issue) => {
+                    const fLabel = RECONCILIATION_FIELDS.find((f) => f.key === issue.field)?.label || issue.field;
+                    return (
+                      <View key={issue.id} style={styles.recIssueCard}>
+                        <View style={styles.infoRow}>
+                          <Text style={styles.infoVal}>{fLabel}</Text>
+                          <Text style={{ fontSize: 12, fontWeight: "600", color: issue.status === "open" ? "#DC2626" : "#16A34A" }}>
+                            {issue.status === "open" ? "Đang mở" : "Đã giải quyết"}
+                          </Text>
+                        </View>
+                        {issue.messages.map((m) => (
+                          <Text key={m.id} style={styles.muted}>
+                            {m.authorName}: {m.body}
+                          </Text>
+                        ))}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {canAct ? (
+                <View style={styles.reviewBox}>
+                  <Text style={styles.label}>Gửi thắc mắc / khiếu nại khoản lương</Text>
+                  <HrFormSelectRow
+                    label="Khoản mục"
+                    value={recQuestionField}
+                    options={RECONCILIATION_FIELDS.map((f) => ({ value: f.key, label: f.label }))}
+                    onSelect={(v) => setRecQuestionField(v as HrPayrollReconciliationField)}
+                  />
+                  <TextInput
+                    value={recQuestionBody}
+                    onChangeText={setRecQuestionBody}
+                    multiline
+                    placeholder="Nhập nội dung cần kiểm tra lại..."
+                    placeholderTextColor="#94A3B8"
+                    style={[styles.field, { minHeight: 68, textAlignVertical: "top" }]}
+                  />
+                  <Pressable
+                    disabled={recSubmitting}
+                    onPress={() => void onAskMyReconciliation(selectedRec)}
+                    style={[styles.secondarySubmitBtn, recSubmitting && styles.disabled]}
+                  >
+                    <Text style={styles.secondarySubmitBtnText}>
+                      {recSubmitting ? "Đang gửi..." : "Gửi khiếu nại"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          );
+        })() : null}
+      </FullScreenFormModal>
 
       {/* Payslip Detail Full-Screen Page */}
       <FullScreenFormModal
@@ -1073,6 +1373,38 @@ export function HrPayrollPanel({
                   <View style={styles.workflowRowText}>
                     <Text style={styles.workflowRowTitle}>Tính & xử lý lương</Text>
                     <Text style={styles.workflowRowSub}>Đồng bộ công và tính bảng lương kỳ này</Text>
+                  </View>
+                  <ChevronRight size={16} strokeWidth={1.7} color="#CBD5E1" />
+                </Pressable>
+              ) : null}
+
+              {run?.status === 'draft' && effectiveDataAvailable ? (
+                <Pressable
+                  disabled={actionLoading}
+                  onPress={() => {
+                    setWorkflowSheetOpen(false);
+                    showHrConfirm({
+                      title: 'Phát hành đối soát tạm tính?',
+                      message: `Gửi bảng lương tạm tính tháng ${formatPeriodDisplay(period)} tới nhân viên để kiểm tra và xác nhận trước khi chốt kỳ lương?`,
+                      confirmLabel: 'Phát hành đối soát',
+                      onConfirm: () => {
+                        void runAction(
+                          async () => { await publishPayrollReconciliation(run._id, run.version ?? 0, branchId); },
+                          'Đã phát hành bảng lương tạm tính cho nhân viên đối soát.',
+                        );
+                      },
+                    });
+                  }}
+                  style={({ pressed }) => [
+                    styles.workflowRow,
+                    pressed && styles.workflowRowPressed,
+                    actionLoading && styles.disabled,
+                  ]}
+                >
+                  <Send size={18} strokeWidth={1.7} color="#0F172A" />
+                  <View style={styles.workflowRowText}>
+                    <Text style={styles.workflowRowTitle}>Phát hành đối soát tạm tính</Text>
+                    <Text style={styles.workflowRowSub}>Gửi bản tạm tính để nhân viên kiểm tra & xác nhận</Text>
                   </View>
                   <ChevronRight size={16} strokeWidth={1.7} color="#CBD5E1" />
                 </Pressable>
@@ -1588,6 +1920,32 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: '#6B7280', fontSize: 11.5, fontWeight: '500' },
   chipTextActive: { color: colors.white, fontWeight: '600' },
+  mineSectionHeading: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#64748B",
+    paddingHorizontal: 2,
+    paddingBottom: 4,
+  },
+  recIssueCard: {
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
+    gap: 4,
+  },
+  secondarySubmitBtn: {
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  secondarySubmitBtnText: {
+    color: "#0F172A",
+    fontSize: 14,
+    fontWeight: "600",
+  },
   submitBtn: { backgroundColor: colors.primary, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   submitBtnText: { color: colors.white, fontSize: 13.5, fontWeight: '600' },
   disabled: { opacity: 0.45 },

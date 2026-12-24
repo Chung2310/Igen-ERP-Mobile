@@ -571,6 +571,70 @@ export type HrPayrollRun = {
   totalDeductions?: number;
   publishedAt?: string;
   publishedEmployeeIds?: string[];
+  reconciliationRequired?: boolean;
+};
+
+export type HrPayrollReconciliationField =
+  | 'workedMinutes'
+  | 'baseSalary'
+  | 'adjustedBase'
+  | 'overtime'
+  | 'commission'
+  | 'bonusTotal'
+  | 'hiddenIncome'
+  | 'penaltyTotal'
+  | 'socialInsurance'
+  | 'healthInsurance'
+  | 'unemploymentInsurance'
+  | 'personalIncomeTax'
+  | 'advances'
+  | 'otherDeductions'
+  | 'net';
+
+export type HrPayrollReconciliationMessage = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  role: 'employee' | 'staff';
+  body: string;
+  at: string;
+  action: 'question' | 'reply' | 'resolve';
+};
+
+export type HrPayrollReconciliationIssue = {
+  id: string;
+  field: HrPayrollReconciliationField;
+  status: 'open' | 'resolved';
+  snapshotChecksum: string;
+  messages: HrPayrollReconciliationMessage[];
+};
+
+export type HrPayrollReconciliation = {
+  runId: string;
+  employeeId: string;
+  employeeName: string;
+  periodKey: string;
+  version: number;
+  snapshot: {
+    checksum: string;
+    values: Record<HrPayrollReconciliationField, number>;
+    publishedAt: string;
+    publishedBy: string;
+  };
+  publications?: Array<{ checksum: string; publishedAt: string; publishedBy: string }>;
+  issues: HrPayrollReconciliationIssue[];
+  confirmedChecksum?: string;
+  confirmedAt?: string;
+  confirmations?: Array<{ checksum: string; at: string; actorId: string }>;
+  stale?: boolean;
+  runStatus?: string;
+};
+
+export type HrPayrollReconciliationListResponse = {
+  runVersion: number;
+  runStatus: string;
+  employeeCount: number;
+  items: HrPayrollReconciliation[];
 };
 
 export type HrPayrollLine = {

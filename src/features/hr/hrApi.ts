@@ -26,6 +26,9 @@ import type {
   HrPayrollPolicy,
   HrPayrollRun,
   HrPayslip,
+  HrPayrollReconciliation,
+  HrPayrollReconciliationField,
+  HrPayrollReconciliationListResponse,
   HrRecruitmentApplicant,
   HrRecruitmentHistory,
   HrRecruitmentInterview,
@@ -1728,6 +1731,64 @@ export async function requestMyPayslipReview(runId: string, message: string, bra
     body: { message },
     headers: branchHeaders(branchId),
   });
+}
+
+export async function listMyPayrollReconciliations(branchId?: string): Promise<HrPayrollReconciliation[]> {
+  const res = await apiRequest<{ data?: HrPayrollReconciliation[] } | HrPayrollReconciliation[]>(
+    '/payroll/employee/me/reconciliation',
+    { headers: branchHeaders(branchId) },
+  );
+  return Array.isArray(res) ? res : (res?.data ?? []);
+}
+
+export async function actMyPayrollReconciliation(
+  runId: string,
+  expectedVersion: number,
+  action: {
+    action: 'confirm' | 'question' | 'reply';
+    field?: HrPayrollReconciliationField;
+    body?: string;
+    issueId?: string;
+  },
+  branchId?: string,
+): Promise<HrPayrollReconciliation> {
+  const res = await apiRequest<{ data?: HrPayrollReconciliation } | HrPayrollReconciliation>(
+    `/payroll/employee/me/reconciliation/${encodeURIComponent(runId)}/actions`,
+    {
+      method: 'POST',
+      body: { expectedVersion, ...action },
+      headers: branchHeaders(branchId),
+    },
+  );
+  return (res && 'data' in res && res.data ? res.data : res) as HrPayrollReconciliation;
+}
+
+export async function listPayrollReconciliation(
+  runId: string,
+  branchId?: string,
+): Promise<HrPayrollReconciliationListResponse> {
+  const res = await apiRequest<{ data?: HrPayrollReconciliationListResponse } | HrPayrollReconciliationListResponse>(
+    `/payroll/runs/${encodeURIComponent(runId)}/reconciliation`,
+    { headers: branchHeaders(branchId) },
+  );
+  const data = res && 'data' in res && res.data ? res.data : res;
+  return (data ?? { runVersion: 0, runStatus: "", employeeCount: 0, items: [] }) as HrPayrollReconciliationListResponse;
+}
+
+export async function publishPayrollReconciliation(
+  runId: string,
+  expectedVersion: number,
+  branchId?: string,
+): Promise<{ employeeCount?: number }> {
+  const res = await apiRequest<{ data?: { employeeCount?: number } } | { employeeCount?: number }>(
+    `/payroll/runs/${encodeURIComponent(runId)}/reconciliation/publish`,
+    {
+      method: 'POST',
+      body: { expectedVersion },
+      headers: branchHeaders(branchId),
+    },
+  );
+  return (res && 'data' in res && res.data ? res.data : res) as { employeeCount?: number };
 }
 
 export async function getPayrollRun(
