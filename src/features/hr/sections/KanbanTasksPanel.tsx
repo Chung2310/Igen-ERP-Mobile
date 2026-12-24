@@ -974,8 +974,9 @@ export function KanbanTasksPanel({
         : 0;
     const cleanEnd = taskEndTime.trim();
     const finalEndTime =
-      cleanEnd ||
-      (taskStatus === 'Done' ? getVietnamLocalDateTime() : '');
+      taskStatus === 'Done'
+        ? cleanEnd || getVietnamLocalDateTime()
+        : '';
     const startedDate = parseVietnamTaskInstant(taskStartTime);
     const endedDate = parseVietnamTaskInstant(finalEndTime);
     const actualHours =
@@ -1969,7 +1970,7 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
-          {editingTask ? (
+          {editingTask && taskStatus === 'Done' ? (
             <HrFormCustomRow label="Thời gian hoàn thành">
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Pressable
@@ -2271,26 +2272,7 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
-          {editingProject ? (
-            <HrFormCustomRow label="Thời gian hoàn thành">
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Pressable
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
-                  onPress={() => openDatePicker('projectCompleted')}
-                >
-                  <Text numberOfLines={1} style={{ color: projCompletedAt ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: projCompletedAt ? '500' : '400', flex: 1 }}>
-                    {projCompletedAt ? formatProjectDate(projCompletedAt) : 'Chọn ngày'}
-                  </Text>
-                  <CalendarDays size={16} color="#9CA3AF" />
-                </Pressable>
-                {projCompletedAt ? (
-                  <Pressable onPress={() => setProjCompletedAt('')} hitSlop={8} accessibilityLabel="Xóa thời gian hoàn thành">
-                    <X size={16} color="#9CA3AF" />
-                  </Pressable>
-                ) : null}
-              </View>
-            </HrFormCustomRow>
-          ) : null}
+
           <HrFormCustomRow label="Tệp đính kèm" last>
             <View style={{ gap: 8, marginTop: 6 }}>
               {projAttachments.map((attachment) => (
