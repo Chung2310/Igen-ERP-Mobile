@@ -2160,7 +2160,7 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
-          <HrFormCustomRow label="Hạn hoàn thành" last={!editingProject}>
+          <HrFormCustomRow label="Hạn hoàn thành" last>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
@@ -2178,40 +2178,6 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
-          {editingProject ? (() => {
-            const doneDateStr = editingProject.completedAt ? String(editingProject.completedAt).slice(0, 10) : '';
-            const todayKey = getTodayKey();
-            let deadlineLabel = 'Chưa đặt hạn hoàn thành';
-            let deadlineColor = '#64748B';
-            if (doneDateStr && projDueAt) {
-              if (doneDateStr <= projDueAt) {
-                deadlineLabel = `Hoàn thành đúng hạn (${formatProjectDate(doneDateStr)})`;
-                deadlineColor = '#16885A';
-              } else {
-                deadlineLabel = `Hoàn thành trễ hạn (${formatProjectDate(doneDateStr)})`;
-                deadlineColor = '#DC2626';
-              }
-            } else if (doneDateStr) {
-              deadlineLabel = `Đã hoàn thành ngày ${formatProjectDate(doneDateStr)}`;
-              deadlineColor = '#16885A';
-            } else if (projDueAt) {
-              if (todayKey > projDueAt) {
-                deadlineLabel = 'Đã quá hạn hoàn thành';
-                deadlineColor = '#DC2626';
-              } else {
-                deadlineLabel = 'Đang trong hạn';
-                deadlineColor = '#2563EB';
-              }
-            }
-            return (
-              <HrFormCustomRow label="Đánh giá tiến độ" last>
-                <Text style={{ color: deadlineColor, fontSize: 14.5, fontWeight: '500', paddingVertical: 2 }}>
-                  {deadlineLabel}
-                </Text>
-              </HrFormCustomRow>
-            );
-          })() : null}
-
           {editingProject && canManageTasks ? (
             <Pressable
               onPress={() => onDeleteProject(editingProject)}
