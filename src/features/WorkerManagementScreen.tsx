@@ -30,8 +30,9 @@ import { ActivityIndicator, Alert, Animated, BackHandler, Modal, Pressable, Refr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import * as DocumentPicker from '@/core/files/documentPicker';
+import * as Location from 'expo-location';
 import QRCode from 'react-native-qrcode-svg';
-import { Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, Pencil, QrCode, RefreshCw, Search, Trash2, UserPlus, Users, X } from 'lucide-react-native';
+import { Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, MapPin, Pencil, QrCode, RefreshCw, Search, Trash2, UserPlus, Users, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
 import { hasPlanFeature } from '@/core/auth/planAccess';
 import { getErpWebUrl } from '@/core/network/erpWebLinks';
@@ -359,6 +360,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   const [laborPartners, setLaborPartners] = useState<LaborPartner[]>([]); const [laborPartnerPolicies, setLaborPartnerPolicies] = useState<LaborCommissionPolicy[]>([]); const [laborPartnersLoading, setLaborPartnersLoading] = useState(false); const [laborPartnerLoadError, setLaborPartnerLoadError] = useState(''); const [workerPartnerId, setWorkerPartnerId] = useState(''); const [laborPartnerPickerOpen, setLaborPartnerPickerOpen] = useState(false); const [laborPartnerSearch, setLaborPartnerSearch] = useState(''); const [workerFormError, setWorkerFormError] = useState('');
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]); const [importProjectId, setImportProjectId] = useState(''); const [importPreview, setImportPreview] = useState<Array<{ row: number; worker: { fullName: string; phone: string; partnerCode?: string; email?: string; idCard?: string; birthday?: string; address?: string; note?: string; registrationDate?: string; laborType?: WorkerLaborType; commissionScheme?: 'official_monthly' | 'seasonal_hourly'; nationality?: string; workPermitNumber?: string; workPermitExpiry?: string }; error?: string }> | null>(null);
   const [projectModal, setProjectModal] = useState(false); const [editingProject, setEditingProject] = useState<WorkerProject | null>(null); const [projectForm, setProjectForm] = useState<WorkerProjectInput>(blankProject()); const [projectDetail, setProjectDetail] = useState<WorkerProject | null>(null); const [projectWorkerPicker, setProjectWorkerPicker] = useState(false); const [projectWorkerSelection, setProjectWorkerSelection] = useState<string[]>([]);
+  const [locatingProjectGps, setLocatingProjectGps] = useState(false);
   const [projectSearch, setProjectSearch] = useState(''); const [projectStatusFilter, setProjectStatusFilter] = useState('all');
   const [attendanceProject, setAttendanceProject] = useState<WorkerProject | null>(null); const [attendance, setAttendance] = useState<WorkerAttendance[]>([]); const [attendanceFrom] = useState(today().slice(0, 7) + '-01'); const [attendanceTo] = useState(today()); const [attendanceEdit, setAttendanceEdit] = useState<WorkerAttendance | null>(null); const [attendanceCheckIn, setAttendanceCheckIn] = useState(''); const [attendanceCheckOut, setAttendanceCheckOut] = useState(''); const [attendanceNote, setAttendanceNote] = useState(''); const [qrSession, setQrSession] = useState<{ id: string; checkinUrl: string; expiresAt: number } | null>(null);
   const [contractSearch, setContractSearch] = useState(''); const [contractStatus, setContractStatus] = useState('all'); const [contractAlertOnly, setContractAlertOnly] = useState(false); const [contractClient, setContractClient] = useState('all'); const [contractClients, setContractClients] = useState<string[]>([]); const [contractAlerts, setContractAlerts] = useState<{ expiringCount: number; expiredCount: number } | null>(null);
@@ -672,6 +674,31 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
     finally { setBusy(false); }
   }
 
+  async function fetchCurrentProjectGps() {
+    setLocatingProjectGps(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') {
+        Alert.alert('Chưa cấp quyền vị trí', 'Vui lòng cấp quyền truy cập vị trí cho ứng dụng để lấy tọa độ GPS hiện tại.');
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const lat = Number(position.coords.latitude.toFixed(6));
+      const lng = Number(position.coords.longitude.toFixed(6));
+      setProjectForm((current) => ({
+        ...current,
+        geoLocation: {
+          latitude: lat,
+          longitude: lng,
+          radiusMeters: current.geoLocation?.radiusMeters && current.geoLocation.radiusMeters > 0 ? current.geoLocation.radiusMeters : 100,
+        },
+      }));
+    } catch {
+      Alert.alert('Không lấy được vị trí', 'Không thể xác định vị trí GPS hiện tại. Bạn có thể thử lại hoặc nhập thủ công.');
+    } finally {
+      setLocatingProjectGps(false);
+    }
+  }
   function openProjectCreate() { setEditingProject(null); setProjectForm(blankProject()); setProjectModal(true); }
   function openProjectEdit(project: WorkerProject) {
     setProjectDetail(null);
@@ -1817,10 +1844,34 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           label="Chấm công theo vị trí GPS"
           subtitle="Giới hạn phạm vi quét QR theo tọa độ"
           value={Boolean(projectForm.geoLocation)}
-          onValueChange={(enabled) => setProjectForm((current) => ({ ...current, geoLocation: enabled ? { latitude: 0, longitude: 0, radiusMeters: 100 } : null }))}
+          onValueChange={(enabled) => {
+            if (enabled) {
+              setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ?? { latitude: 0, longitude: 0, radiusMeters: 100 } }));
+              void fetchCurrentProjectGps();
+            } else {
+              setProjectForm((current) => ({ ...current, geoLocation: null }));
+            }
+          }}
         />
         {projectForm.geoLocation ? (
           <>
+            <HrFormCustomRow label="Tọa độ GPS">
+              <Pressable
+                disabled={locatingProjectGps}
+                onPress={() => void fetchCurrentProjectGps()}
+                style={({ pressed }) => [{
+                  flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+                  marginTop: 6, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10,
+                  backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE',
+                  opacity: locatingProjectGps ? 0.6 : pressed ? 0.85 : 1,
+                }]}
+              >
+                <MapPin size={15} color={colors.primary} />
+                <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.primary }}>
+                  {locatingProjectGps ? 'Đang lấy vị trí hiện tại...' : 'Lấy vị trí hiện tại'}
+                </Text>
+              </Pressable>
+            </HrFormCustomRow>
             <HrFormInputRow label="Vĩ độ (Latitude)" value={String(projectForm.geoLocation.latitude)} onChangeText={(value) => setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ? { ...current.geoLocation, latitude: Number(value) || 0 } : null }))} keyboardType="decimal-pad" />
             <HrFormInputRow label="Kinh độ (Longitude)" value={String(projectForm.geoLocation.longitude)} onChangeText={(value) => setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ? { ...current.geoLocation, longitude: Number(value) || 0 } : null }))} keyboardType="decimal-pad" />
             <HrFormInputRow label="Bán kính cho phép (m)" value={String(projectForm.geoLocation.radiusMeters)} onChangeText={(value) => setProjectForm((current) => ({ ...current, geoLocation: current.geoLocation ? { ...current.geoLocation, radiusMeters: Number(value) || 0 } : null }))} keyboardType="number-pad" />
