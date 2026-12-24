@@ -1,3 +1,6 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { useAuth } from '@/core/auth/AuthProvider';
+import { hasPlanFeature } from '@/core/auth/planAccess';
 import { PopupError } from '@/components/PopupError';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { useEffect, useMemo, useState } from 'react';
@@ -22,7 +25,11 @@ const channelIcon: Record<CrmConversation['channel'], LucideIcon> = {
 const emptyLead: CrmLeadDraft = { name: '', company: '', phone: '', email: '' };
 
 export function CrmScreen() {
-  const [section, setSection] = useState<CrmSection>('inbox');
+  const { user } = useAuth();
+  const canUseSales = hasPlanFeature(user, 'canUseConversationSales');
+  const canUseBot = hasPlanFeature(user, 'canUseAccountBot');
+  const [selectedSection, setSection] = useState<CrmSection>('inbox');
+  const section = (selectedSection === 'leads' && !canUseSales) || (selectedSection === 'automation' && !canUseBot) ? 'inbox' : selectedSection;
   const [conversations, setConversations] = useState<CrmConversation[]>([]);
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -53,7 +60,7 @@ export function CrmScreen() {
   async function refreshWorkspace() {
     setWorkspaceLoading(true);
     try {
-      const result = await loadCrmWorkspace();
+      const result = await loadCrmWorkspace(canUseSales);
       setConversations(result.conversations);
       setLeads(result.leads);
       const notices = [
@@ -70,7 +77,7 @@ export function CrmScreen() {
     }
   }
 
-  useEffect(() => { void refreshWorkspace(); }, []);
+  useEffect(() => { void refreshWorkspace(); }, [canUseSales]);
 
   function updateConversation(id: string, update: Partial<CrmConversation>) {
     setConversations((items) => items.map((item) => item.id === id ? { ...item, ...update } : item));
@@ -121,6 +128,7 @@ export function CrmScreen() {
       return;
     }
     if (mode === 'ai') {
+      if (!canUseBot) return;
       try {
         await resumeConversationAI(activeConversation);
       } catch (error) {
@@ -132,6 +140,7 @@ export function CrmScreen() {
   }
 
   async function createLead() {
+    if (!canUseSales) return;
     if (!leadDraft.name.trim() || !leadDraft.phone.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên và số điện thoại của Lead.');
       return;
@@ -176,7 +185,7 @@ export function CrmScreen() {
     ]);
   }
 
-  if (leadFormOpen) {
+  if (leadFormOpen && canUseSales) {
     return (
       <LeadEditor
         draft={leadDraft}
@@ -201,6 +210,7 @@ export function CrmScreen() {
         onDraftChange={setMessageDraft}
         onBack={() => { setSelectedId(null); setMessageDraft(''); }}
         onSend={sendMessage}
+        canUseBot={canUseBot}
         onSetMode={setConversationMode}
         onAssign={() => Alert.alert('Chưa có API phân công', 'Dự án ERP hiện chưa cung cấp endpoint phân công hội thoại.')}
       />
@@ -217,8 +227,8 @@ export function CrmScreen() {
 
         <View style={styles.sectionTabs}>
           <SectionTab label={`Hộp thư ${unreadTotal(conversations)}`} active={section === 'inbox'} onPress={() => setSection('inbox')} />
-          <SectionTab label={`Lead ${leads.length}`} active={section === 'leads'} onPress={() => setSection('leads')} />
-          <SectionTab label="AI tự động" active={section === 'automation'} onPress={() => setSection('automation')} />
+          {canUseSales && <SectionTab label={`Lead ${leads.length}`} active={section === 'leads'} onPress={() => setSection('leads')} />}
+          {canUseBot && <SectionTab label="AI tự động" active={section === 'automation'} onPress={() => setSection('automation')} />}
         </View>
 
         {section === 'inbox' && (
@@ -233,7 +243,7 @@ export function CrmScreen() {
               {visibleConversations.map((conversation) => (
                 <ConversationRow key={conversation.id} conversation={conversation} onPress={() => openConversation(conversation)} />
               ))}
-              {workspaceLoading && <ActivityIndicator color={colors.primary} style={styles.loading} />}
+              {workspaceLoading && <CenteredPageLoader />}
               {!workspaceLoading && visibleConversations.length === 0 && <Text style={styles.empty}>{query || filter !== 'all' ? 'Không có hội thoại phù hợp.' : 'Chưa có hội thoại từ các kênh đã kết nối ERP.'}</Text>}
             </View>
             <Text style={styles.demoNote}>Tin nhắn và trạng thái hội thoại được tải từ ERP.</Text>
@@ -249,7 +259,7 @@ export function CrmScreen() {
             <Text style={styles.listCaption}>{leads.length} Lead gần đây</Text>
             <View style={styles.leadList}>
               {leads.map((lead) => <LeadRow key={lead.id} lead={lead} />)}
-              {workspaceLoading && <ActivityIndicator color={colors.primary} style={styles.loading} />}
+              {workspaceLoading && <CenteredPageLoader />}
               {!workspaceLoading && leads.length === 0 && <Text style={styles.empty}>Chưa có Lead trong ERP.</Text>}
             </View>
             <Text style={styles.demoNote}>Lead được tải và lưu trên máy chủ ERP.</Text>
@@ -299,7 +309,7 @@ function ConversationRow({ conversation, onPress }: { conversation: CrmConversat
 }
 
 function ConversationDetail({
-  conversation, draft, loading, sending, error, onDraftChange, onBack, onSend, onSetMode, onAssign,
+  conversation, draft, loading, sending, error, onDraftChange, onBack, onSend, onSetMode, onAssign, canUseBot,
 }: {
   conversation: CrmConversation;
   draft: string;
@@ -309,6 +319,7 @@ function ConversationDetail({
   onDraftChange: (value: string) => void;
   onBack: () => void;
   onSend: () => void;
+  canUseBot: boolean;
   onSetMode: (mode: ConversationMode) => void;
   onAssign: () => void;
 }) {
@@ -322,7 +333,7 @@ function ConversationDetail({
       </View>
 
       <View style={styles.modeToolbar}>
-        <Pressable onPress={() => onSetMode('ai')} style={[styles.modeButton, conversation.mode === 'ai' && styles.modeButtonActive]}><View style={styles.modeButtonContent}><Sparkles size={12} color={conversation.mode === 'ai' ? colors.primary : colors.muted} /><Text style={[styles.modeButtonText, conversation.mode === 'ai' && styles.modeButtonTextActive]}>AI trả lời</Text></View></Pressable>
+        {canUseBot && <Pressable onPress={() => onSetMode('ai')} style={[styles.modeButton, conversation.mode === 'ai' && styles.modeButtonActive]}><View style={styles.modeButtonContent}><Sparkles size={12} color={conversation.mode === 'ai' ? colors.primary : colors.muted} /><Text style={[styles.modeButtonText, conversation.mode === 'ai' && styles.modeButtonTextActive]}>AI trả lời</Text></View></Pressable>}
         <Pressable onPress={() => onSetMode('human')} style={[styles.modeButton, conversation.mode === 'human' && styles.modeButtonActive]}><Text style={[styles.modeButtonText, conversation.mode === 'human' && styles.modeButtonTextActive]}>Nhân viên tiếp quản</Text></Pressable>
       </View>
 
@@ -334,10 +345,10 @@ function ConversationDetail({
 
       <ScrollView contentContainerStyle={styles.messageList} showsVerticalScrollIndicator={false}>
         <Text style={styles.dayLabel}>HÔM NAY</Text>
-        {loading && <ActivityIndicator color={colors.primary} style={styles.loading} />}
+        {loading && <CenteredPageLoader />}
         {!!error && <PopupError error={error} />}
         {conversation.messages.map((message) => <MessageBubble key={message.id} message={message} />)}
-        {conversation.mode === 'ai' && <View style={styles.aiStatusRow}><Sparkles size={12} color={colors.primary} /><Text style={styles.aiStatus}>AI đang trả lời dựa trên tài liệu và kịch bản đã bật</Text></View>}
+        {canUseBot && conversation.mode === 'ai' && <View style={styles.aiStatusRow}><Sparkles size={12} color={colors.primary} /><Text style={styles.aiStatus}>AI đang trả lời dựa trên tài liệu và kịch bản đã bật</Text></View>}
         {conversation.mode === 'human' && <Text style={styles.handoverHint}>Để ERP tạm dừng AI, hãy gửi tin nhắn với tư cách nhân viên.</Text>}
       </ScrollView>
 
@@ -406,7 +417,7 @@ function LeadEditor({
       <Text style={styles.title}>Tạo Lead</Text>
       <Text style={styles.subtitle}>Nguồn tạo: {source}</Text>
       {!!notice && <Card style={styles.ocrProgress}><Text style={styles.ocrProgressText}>{notice}</Text></Card>}
-      {saving && <ActivityIndicator color={colors.primary} style={styles.loading} />}
+      {saving && <CenteredPageLoader />}
       {fields.map((field) => (
         <View key={field.key} style={styles.formField}>
           <Text style={styles.fieldLabel}>{field.label}</Text>
@@ -573,7 +584,7 @@ const styles = StyleSheet.create({
   knowledgeList: { gap: 5, paddingHorizontal: 8 },
   knowledgeItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   fileIcon: { color: colors.primary, fontSize: 12, marginRight: 7 },
-  fileName: { color: colors.ink, fontSize: 8, flex: 1 },
+  fileName: { color: '#000000', fontSize: 8, flex: 1 },
   ready: { color: '#16885A', fontSize: 7, fontWeight: '700' },
   scenarioCard: { padding: 11 },
   scenarioTitle: { color: colors.ink, fontSize: 9, fontWeight: '800' },

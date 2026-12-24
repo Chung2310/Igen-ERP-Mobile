@@ -1,3 +1,4 @@
+import { BrandLoader } from '@/components/BrandLoader';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors } from '@/theme/colors';
 import type { AssistantConversationSummary, AssistantMode } from '../types';
@@ -15,7 +16,7 @@ export type ConversationHistoryListProps = {
 export function ConversationHistoryList({ mode, items = [], loading, hasMore, selectedId, onSelect, onLoadMore }: ConversationHistoryListProps) {
   if (loading) return (
     <View style={styles.empty}>
-      <ActivityIndicator color={colors.primary} />
+      <BrandLoader size={34} />
       <Text style={styles.muted}>Đang tải lịch sử…</Text>
     </View>
   );

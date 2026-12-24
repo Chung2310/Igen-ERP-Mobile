@@ -1,10 +1,14 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
+import { openFilePreview } from '@/components/FilePreviewHost';
+import { useAuth } from '@/core/auth/AuthProvider';
+import { hasPlanFeature } from '@/core/auth/planAccess';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { PopupError } from '@/components/PopupError';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import { ChevronRight, File, FileImage, FileSpreadsheet, FileText, Plus, Upload } from 'lucide-react-native';
 import { Card } from '@/components/Card';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
@@ -59,6 +63,12 @@ function statusLabel(status: string) {
 }
 
 export function KnowledgeScreen() {
+  const { user } = useAuth();
+  if (!hasPlanFeature(user, 'canUseAdvancedFeatures')) return null;
+  return <KnowledgeWorkspace />;
+}
+
+function KnowledgeWorkspace() {
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<KnowledgeDocumentType | 'all'>('all');
@@ -181,7 +191,7 @@ export function KnowledgeScreen() {
         <View style={styles.listHeading}><Text style={styles.listTitle}>Tài liệu</Text><Text style={styles.listCount}>{visibleDocuments.length} mục</Text></View>
         <View style={styles.documentList}>
           {visibleDocuments.map((document) => <DocumentRow key={document.id} document={document} onPress={() => setSelected(document)} />)}
-          {loading && <ActivityIndicator color={colors.primary} style={styles.loading} />}
+          {loading && <CenteredPageLoader />}
           {!loading && visibleDocuments.length === 0 && <Text style={styles.empty}>{query || category !== 'all' ? 'Không tìm thấy tài liệu phù hợp.' : 'Chưa có tài liệu trong Kho tri thức ERP.'}</Text>}
         </View>
         <Text style={styles.note}>Tệp được xử lý trên ERP; thêm, phân loại và xóa yêu cầu quyền quản lý Kho tri thức.</Text>
@@ -202,7 +212,7 @@ export function KnowledgeScreen() {
       >
         {selected && (
           <>
-            <View style={styles.fileHero}><View style={styles.fileIcon}>{SelectedIcon && <SelectedIcon size={21} color="#7852C7" />}</View><View style={styles.fileHeroCopy}><Text style={styles.documentName}>{selected.name}</Text><Text style={styles.fileName}>{selected.fileName}</Text></View></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Xem ${selected.fileName}`} disabled={!selected.sourceUrl} onPress={() => openFilePreview({ url: selected.sourceUrl, name: selected.fileName, mimeType: selected.mimeType })} style={styles.fileHero}><View style={styles.fileIcon}>{SelectedIcon && <SelectedIcon size={21} color="#000000" />}</View><View style={styles.fileHeroCopy}><Text style={styles.documentName}>{selected.name}</Text><Text style={styles.fileName}>{selected.fileName}</Text></View></Pressable>
             <InfoLine label="Danh mục" value={selected.category} />
             <InfoLine label="Phạm vi kênh" value={selected.channelScope.join(', ')} />
             <InfoLine label="Mục đích AI" value={selected.purposeScope.join(', ')} />
@@ -262,7 +272,7 @@ const styles = StyleSheet.create({
   search: { height: 40, paddingHorizontal: 14, marginTop: 14, borderRadius: 99, backgroundColor: colors.white, borderWidth: 1, borderColor: '#DCE5F2', color: '#111827', fontSize: 13.5 }, filters: { gap: 7, paddingVertical: 11 }, filter: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 9, backgroundColor: colors.white }, filterActive: { backgroundColor: '#EAF2FF' }, filterText: { color: colors.muted, fontSize: 8, fontWeight: '700' }, filterTextActive: { color: colors.primary },
   listHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 5, marginBottom: 9 }, listTitle: { color: colors.ink, fontSize: 12, fontWeight: '800' }, listCount: { color: colors.muted, fontSize: 8 }, documentList: { gap: 8 }, documentRow: { flexDirection: 'row', alignItems: 'center', padding: 11, borderRadius: 15 }, documentIcon: { width: 38, height: 40, borderRadius: 12, backgroundColor: '#F1EBFF', alignItems: 'center', justifyContent: 'center' }, documentCopy: { flex: 1, marginHorizontal: 10 }, rowName: { color: colors.ink, fontSize: 10, fontWeight: '800' }, rowMeta: { color: colors.muted, fontSize: 8, marginTop: 5 }, empty: { color: colors.muted, textAlign: 'center', fontSize: 10, padding: 28 }, note: { color: colors.muted, textAlign: 'center', fontSize: 8, lineHeight: 13, marginTop: 16 },
   loading: { padding: 24 }, errorCard: { padding: 11, marginTop: 12, backgroundColor: '#FFF1F0', borderColor: '#F6D6D4' }, errorText: { color: '#A43B36', fontSize: 8, lineHeight: 13 }, uploadDisabled: { opacity: 0.65 },
-  fileHero: { flexDirection: 'row', alignItems: 'center', padding: 13, backgroundColor: '#F5F7FB', borderRadius: 15, marginBottom: 12 }, fileIcon: { backgroundColor: '#F1EBFF', width: 43, height: 43, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, fileHeroCopy: { flex: 1, marginLeft: 11 }, documentName: { color: colors.ink, fontSize: 11, fontWeight: '800' }, fileName: { color: colors.muted, fontSize: 8, marginTop: 4 }, infoLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border }, infoLabel: { color: colors.muted, fontSize: 9 }, infoValue: { color: colors.ink, fontSize: 9, fontWeight: '700' },
+  fileHero: { flexDirection: 'row', alignItems: 'center', padding: 13, backgroundColor: '#F5F7FB', borderRadius: 15, marginBottom: 12 }, fileIcon: { backgroundColor: '#F1EBFF', width: 43, height: 43, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, fileHeroCopy: { flex: 1, marginLeft: 11 }, documentName: { color: '#000000', fontSize: 11, fontWeight: '800' }, fileName: { color: '#000000', fontSize: 8, marginTop: 4 }, infoLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.border }, infoLabel: { color: colors.muted, fontSize: 9 }, infoValue: { color: colors.ink, fontSize: 9, fontWeight: '700' },
   sheetActions: { flexDirection: 'row', gap: 9 }, secondaryButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EAF2FF', borderRadius: 12 }, secondaryButtonText: { color: colors.primary, fontSize: 10, fontWeight: '800' }, deleteButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FCEBEC', borderRadius: 12 }, deleteButtonText: { color: '#B4232E', fontSize: 10, fontWeight: '800' },
   fieldLabel: { color: colors.ink, fontSize: 9, fontWeight: '700', marginBottom: 6 }, fieldInput: { height: 43, paddingHorizontal: 12, backgroundColor: colors.white, borderRadius: 12, borderColor: colors.border, borderWidth: 1, color: colors.ink, fontSize: 10, marginBottom: 15 }, categoryOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 19 }, categoryOption: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 9, backgroundColor: '#F5F7FB', borderWidth: 1, borderColor: colors.border }, categoryOptionActive: { backgroundColor: '#EAF2FF', borderColor: '#C6D7FF' }, categoryOptionText: { color: colors.muted, fontSize: 8, fontWeight: '700' }, categoryOptionTextActive: { color: colors.primary }, saveButton: { minHeight: 43, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: 12 }, saveButtonText: { color: colors.white, fontSize: 10, fontWeight: '800' },
   editDocumentName: { color: colors.ink, fontSize: 10, lineHeight: 15, padding: 12, borderRadius: 12, backgroundColor: '#F5F7FB', marginBottom: 15 },

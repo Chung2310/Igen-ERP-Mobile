@@ -1,3 +1,5 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { PopupError } from '@/components/PopupError';
@@ -7,7 +9,6 @@ import {
   Alert,
   Keyboard,
   LayoutAnimation,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -18,7 +19,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Folder, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -35,6 +36,7 @@ import {
 import { HrFab } from '@/features/hr/components/HrFab';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { useAuth } from '@/core/auth/AuthProvider';
+import { hasPlanFeature } from '@/core/auth/planAccess';
 import {
   createHrWorkflow,
   createHrWorkflowCategory,
@@ -69,13 +71,18 @@ function CategoryManageIcon({ size = 19, color = colors.ink }: { size?: number; 
   );
 }
 
-export function HrWorkflowsPanel({
+type HrWorkflowsPanelProps = { companyCode?: string; canManage?: boolean };
+
+export function HrWorkflowsPanel(props: HrWorkflowsPanelProps) {
+  const { user } = useAuth();
+  if (!hasPlanFeature(user, 'canUseCompleteFeatures')) return null;
+  return <HrWorkflowsWorkspace {...props} />;
+}
+
+function HrWorkflowsWorkspace({
   companyCode,
   canManage = false,
-}: {
-  companyCode?: string;
-  canManage?: boolean;
-}) {
+}: HrWorkflowsPanelProps) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const creatorUid = user?._id || user?.id || '';
@@ -789,7 +796,7 @@ export function HrWorkflowsPanel({
                     <Pressable
                       key={att.id || i}
                       onPress={() => {
-                        if (att.url) void Linking.openURL(att.url);
+                        if (att.url) openFilePreview({ url: att.url, name: att.name });
                       }}
                       style={styles.attachBtn}
                     >
@@ -893,9 +900,9 @@ export function HrWorkflowsPanel({
                     {stepAttachments.map((attachment, index) => (
                       <View key={attachment.id || `${attachment.url}-${index}`} style={styles.attachmentRow}>
                         <Paperclip size={14} color={colors.primary} />
-                        <Text numberOfLines={1} style={styles.attachmentName}>
-                          {attachment.name || 'Tệp đính kèm'}
-                        </Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Xem ${attachment.name || 'tệp đính kèm'}`} onPress={() => openFilePreview({ url: attachment.url, name: attachment.name })} style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name || 'Tệp đính kèm'}</Text>
+                        </Pressable>
                         <Pressable
                           onPress={() => showHrConfirm({
                             title: 'Xóa tệp đính kèm?',
@@ -983,9 +990,7 @@ export function HrWorkflowsPanel({
       </View>
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -1440,13 +1445,13 @@ const styles = StyleSheet.create({
   subDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
   subTaskText: { color: '#374151', fontSize: 13, flex: 1 },
   attachBtn: { backgroundColor: '#EAF2FF', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
-  attachBtnText: { flex: 1, color: colors.primary, fontSize: 12.5, fontWeight: '400' },
+  attachBtnText: { flex: 1, color: '#000000', fontSize: 12.5, fontWeight: '400' },
   attachmentSection: { gap: 8, marginTop: 2, padding: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2', backgroundColor: colors.white },
   attachmentHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   attachmentAddBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: '#EAF2FF' },
   attachmentAddText: { color: colors.primary, fontSize: 11.5, fontWeight: '600' },
   attachmentRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: '#F6F8FC' },
-  attachmentName: { flex: 1, color: '#111827', fontSize: 12 },
+  attachmentName: { flex: 1, color: '#000000', fontSize: 12 },
   label: { color: '#374151', fontSize: 12.5, fontWeight: '500', marginTop: 4 },
   requiredMark: { color: '#DC2626' },
   field: { backgroundColor: '#F6F8FC', borderColor: '#DCE5F2', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13.5, color: '#111827' },

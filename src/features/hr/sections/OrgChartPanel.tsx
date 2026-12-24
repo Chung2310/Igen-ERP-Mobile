@@ -1,3 +1,5 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { getAssignableRoleCatalog } from '@/features/accountsApi';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -250,6 +252,20 @@ export function OrgChartPanel({
   const [addPassword, setAddPassword] = useState('');
   const [addPhone, setAddPhone] = useState('');
   const [addRole, setAddRole] = useState<AddRole>('user');
+  const [allowedAddRoles, setAllowedAddRoles] = useState<AddRole[]>(['user', 'manager', 'admin']);
+  useEffect(() => {
+    if (!addOpen) return;
+    let active = true;
+    setAllowedAddRoles(['user', 'manager', 'admin']);
+    void getAssignableRoleCatalog(companyCode || user?.companyCode).then((catalog) => {
+      if (!active) return;
+      const roles: AddRole[] = ['user', 'manager', 'branch_owner', 'admin'];
+      const allowed = catalog.fixedRoles ? roles.filter((role) => catalog.roles.some((item) => item.role === role)) : roles;
+      setAllowedAddRoles(allowed);
+      setAddRole((current) => allowed.includes(current) ? current : 'user');
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [addOpen, companyCode, user?.companyCode, user?.subscriptionVersion]);
   const [addDepartment, setAddDepartment] = useState('');
   const [addParentId, setAddParentId] = useState('');
   const [addQualification, setAddQualification] = useState('');
@@ -608,6 +624,7 @@ export function OrgChartPanel({
   }, [departmentOptions, orgNodes]);
 
   const onAddEmployee = useCallback(async () => {
+    if (!allowedAddRoles.includes(addRole)) return;
     if (!addName.trim() || !addEmail.trim() || !addPassword.trim()) {
       Alert.alert('Thiếu thông tin', 'Vui lòng nhập Họ tên, Email và Mật khẩu.');
       return;
@@ -664,6 +681,7 @@ export function OrgChartPanel({
       setAdding(false);
     }
   }, [
+    allowedAddRoles,
     addDepartment,
     addEmail,
     addJdLink,
@@ -750,10 +768,7 @@ export function OrgChartPanel({
 
       {/* Content: Danh sách nhân sự phẳng nền trắng (MISA Danh bạ style) */}
       {loading ? (
-        <View style={styles.directoryStateWrap}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.muted}>Đang tải danh sách nhân sự...</Text>
-        </View>
+        <CenteredPageLoader />
       ) : error ? (
         <View style={styles.directoryStateWrap}>
           <PopupError error={error} />
@@ -1307,7 +1322,7 @@ export function OrgChartPanel({
           <View style={styles.editRow}>
             <Text style={styles.infoLabel}>Vai trò</Text>
             <View style={styles.editChipWrap}>
-              {(['user', 'manager', 'branch_owner', 'admin'] as const).map((r) => (
+              {allowedAddRoles.map((r) => (
                 <Pressable
                   key={r}
                   onPress={() => setAddRole(r)}

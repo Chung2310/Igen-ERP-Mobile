@@ -66,11 +66,12 @@ import {
   Paperclip,
 } from 'lucide-react-native';
 import { Stack } from 'expo-router';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import { Card } from '@/components/Card';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { useAuth } from '@/core/auth/AuthProvider';
+import { hasPlanFeature, isQuotationSectionInPlan } from '@/core/auth/planAccess';
 import { fetchCompanyBranches, type ErpBranch } from '@/features/overview/overviewApi';
 import {
   analyzeQuoteRequest,
@@ -319,7 +320,7 @@ export function QuotationModuleScreen() {
     { key: 'templates', label: 'Mẫu tài liệu', subtitle: 'Quản lý mẫu báo giá, dự toán, hợp đồng', permission: 'quotation-template:read' },
     { key: 'catalog', label: 'Bảng giá', subtitle: 'Danh mục sản phẩm, đơn giá & nhập Excel', permission: 'quotation-price-book:read' },
   ];
-  const navigation = allNavigation.filter((item) => hasPermission(permissions, item.permission));
+  const navigation = allNavigation.filter((item) => isQuotationSectionInPlan(user, item.key) && hasPermission(permissions, item.permission));
   const switcherItems = useMemo<ReadonlyArray<ModuleSectionItem<QuotationSection>>>(
     () =>
       navigation.map((item) => ({
@@ -331,9 +332,10 @@ export function QuotationModuleScreen() {
     [navigation],
   );
   const [section, setSection] = useState<QuotationSection>('estimates');
-  const activeSection = navigation.some((item) => item.key === section) ? section : navigation[0]?.key ?? 'estimates';
+  const activeSection = navigation.some((item) => item.key === section) ? section : navigation[0]?.key ?? 'customerQuotes';
   const sectionTransition = useModuleSectionTransition(activeSection);
   const handleSectionChange = (next: QuotationSection) => {
+    if (!navigation.some((item) => item.key === next)) return;
     setSection(next);
   };
   const activeBranchId = selectedBranchId || user?.branchId || undefined;
@@ -405,13 +407,13 @@ export function QuotationModuleScreen() {
       />
     ) : null}
     <Animated.View style={[styles.moduleContent, sectionTransition.animatedStyle]}>
-      {activeSection === 'estimates' && <QuoteWorkspaceScreen kind="estimate" scope={scope} onCreateContract={(quote) => { setQuoteForContract(quote); handleSectionChange('contracts'); }} />}
-      {activeSection === 'customerQuotes' && <QuoteWorkspaceScreen kind="customer" scope={scope} onEstimateCreated={() => handleSectionChange('estimates')} />}
-      {activeSection === 'budget' && <BudgetPlannerPanel scope={scope} canManage={hasPermission(permissions, 'quotation:manage')} canManageCatalog={hasPermission(permissions, 'quotation-price-book:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
-      {activeSection === 'contracts' && <ContractWorkflowPanel scope={scope} view="contracts" initialQuote={quoteForContract} onInitialQuoteHandled={() => setQuoteForContract(null)} canReadContracts={hasPermission(permissions, 'quotation-contract:read')} canReadAcceptances={hasPermission(permissions, 'quotation-acceptance:read')} canReadTemplates={hasPermission(permissions, 'quotation-template:read')} canManage={hasPermission(permissions, 'quotation-contract:manage')} canManageAcceptance={hasPermission(permissions, 'quotation-acceptance:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
-      {activeSection === 'acceptance' && <ContractWorkflowPanel scope={scope} view="acceptances" canReadContracts={hasPermission(permissions, 'quotation-contract:read')} canReadAcceptances={hasPermission(permissions, 'quotation-acceptance:read')} canReadTemplates={hasPermission(permissions, 'quotation-template:read')} canManage={hasPermission(permissions, 'quotation-acceptance:manage')} canManageAcceptance={hasPermission(permissions, 'quotation-acceptance:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
-      {activeSection === 'templates' && <QuoteTemplatePanel scope={scope} canManage={hasPermission(permissions, 'quotation-template:manage')} />}
-      {activeSection === 'catalog' && <CatalogPanel scope={scope} canManage={hasPermission(permissions, 'quotation-price-book:manage')} />}
+      {navigation.length > 0 && activeSection === 'estimates' && <QuoteWorkspaceScreen kind="estimate" scope={scope} onCreateContract={(quote) => { setQuoteForContract(quote); handleSectionChange('contracts'); }} />}
+      {navigation.length > 0 && activeSection === 'customerQuotes' && <QuoteWorkspaceScreen kind="customer" scope={scope} onEstimateCreated={() => handleSectionChange('estimates')} />}
+      {navigation.length > 0 && activeSection === 'budget' && <BudgetPlannerPanel scope={scope} canManage={hasPermission(permissions, 'quotation:manage')} canManageCatalog={hasPermission(permissions, 'quotation-price-book:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
+      {navigation.length > 0 && activeSection === 'contracts' && <ContractWorkflowPanel scope={scope} view="contracts" initialQuote={quoteForContract} onInitialQuoteHandled={() => setQuoteForContract(null)} canReadContracts={hasPermission(permissions, 'quotation-contract:read')} canReadAcceptances={hasPlanFeature(user, 'canUseCompleteFeatures') && hasPermission(permissions, 'quotation-acceptance:read')} canReadTemplates={hasPermission(permissions, 'quotation-template:read')} canManage={hasPermission(permissions, 'quotation-contract:manage')} canManageAcceptance={hasPlanFeature(user, 'canUseCompleteFeatures') && hasPermission(permissions, 'quotation-acceptance:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
+      {navigation.length > 0 && activeSection === 'acceptance' && <ContractWorkflowPanel scope={scope} view="acceptances" canReadContracts={hasPermission(permissions, 'quotation-contract:read')} canReadAcceptances={hasPlanFeature(user, 'canUseCompleteFeatures') && hasPermission(permissions, 'quotation-acceptance:read')} canReadTemplates={hasPermission(permissions, 'quotation-template:read')} canManage={hasPermission(permissions, 'quotation-acceptance:manage')} canManageAcceptance={hasPlanFeature(user, 'canUseCompleteFeatures') && hasPermission(permissions, 'quotation-acceptance:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
+      {navigation.length > 0 && activeSection === 'templates' && <QuoteTemplatePanel scope={scope} canManage={hasPermission(permissions, 'quotation-template:manage')} />}
+      {navigation.length > 0 && activeSection === 'catalog' && <CatalogPanel scope={scope} canManage={hasPlanFeature(user, 'canUseAdvancedFeatures') && hasPermission(permissions, 'quotation-price-book:manage')} />}
       {!navigation.length && <View style={styles.permissionState}><FileText size={25} color={colors.primary} /><Text style={styles.permissionTitle}>{sectionTitles[activeSection]}</Text><Text style={styles.permissionCopy}>Tài khoản chưa được cấp quyền truy cập các mục Báo giá.</Text></View>}
     </Animated.View>
     <Modal visible={branchModalOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setBranchModalOpen(false)}>
@@ -447,10 +449,10 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
   const permissions = user?.permissions;
   const canRead = hasPermission(permissions, 'quotation:read');
   const canManage = hasPermission(permissions, 'quotation:manage');
-  const canApprove = hasPermission(permissions, 'quotation-approval:manage');
-  const canUseAi = hasPermission(permissions, 'quotation-ai:manage');
-  const canManageContract = hasPermission(permissions, 'quotation-contract:manage');
-  const canCreate = canManage
+  const canApprove = hasPlanFeature(user, 'canUseAdvancedFeatures') && hasPermission(permissions, 'quotation-approval:manage');
+  const canUseAi = (kind === 'customer' || hasPlanFeature(user, 'canUseCompleteFeatures')) && hasPermission(permissions, 'quotation-ai:manage');
+  const canManageContract = hasPlanFeature(user, 'canUseAdvancedFeatures') && hasPermission(permissions, 'quotation-contract:manage');
+  const canCreate = (kind === 'customer' || hasPlanFeature(user, 'canUseCompleteFeatures')) && canManage
     && hasPermission(permissions, 'quotation-ai:manage')
     && hasPermission(permissions, 'quotation-template:read')
     && hasPermission(permissions, 'quotation-price-book:read');
@@ -677,7 +679,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
       ) : null}
 
       <NewQuoteSheet
-        visible={creating}
+        visible={creating && canCreate}
         kind={kind}
         scope={scope}
         canSelectErpCustomers={canSelectErpCustomers}
@@ -711,7 +713,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         </View>
       </FullScreenFormModal>
 
-      {kind === 'customer' && detailQuote && <FullScreenFormModal visible={creatingEstimateFromQuote} title="Tạo dự toán từ báo giá khách" onClose={() => setCreatingEstimateFromQuote(false)} scrollable={false}>
+      {kind === 'customer' && detailQuote && hasPlanFeature(user, 'canUseCompleteFeatures') && <FullScreenFormModal visible={creatingEstimateFromQuote} title="Tạo dự toán từ báo giá khách" onClose={() => setCreatingEstimateFromQuote(false)} scrollable={false}>
         <EstimateFromCustomerQuoteSheet scope={scope} quote={detailQuote} onClose={() => setCreatingEstimateFromQuote(false)} onCreated={() => { setCreatingEstimateFromQuote(false); setSelectedId(null); onEstimateCreated?.(); }} />
       </FullScreenFormModal>}
     </View>
@@ -792,6 +794,9 @@ function QuoteDetail({
   const [exportRefresh, setExportRefresh] = useState(0);
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const canSubmit = hasPlanFeature(user, 'canUseAdvancedFeatures') && canManage;
+  const canCreateEstimate = hasPlanFeature(user, 'canUseCompleteFeatures') && canManage && canUseAi;
   const badge = statusColor(quote.status);
   const canApproveThis = canApprove && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || (quote.kind === 'customer' && quote.status === 'rejected'));
   const editable = canManage && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || quote.status === 'rejected');
@@ -988,9 +993,9 @@ function QuoteDetail({
   const hasAnyAction = Boolean(
     (quote.kind !== 'customer' && (estimateFile.canDownload || canUseAi)) ||
     editable ||
-      (quote.kind === 'customer' && canManage && canUseAi) ||
+      (quote.kind === 'customer' && canCreateEstimate) ||
       (quote.status === 'approved' && quote.kind !== 'customer' && canManageContract) ||
-      (canManage && quote.status === 'draft') ||
+      (canSubmit && quote.status === 'draft') ||
       canApproveThis ||
       (canApprove && quote.status === 'pending_review') ||
       (canManage && quote.status !== 'approved'),
@@ -1404,7 +1409,7 @@ function QuoteDetail({
           </Pressable>
         ) : null}
 
-        {canManage && quote.status === 'draft' ? (
+        {canSubmit && quote.status === 'draft' ? (
           <Pressable
             disabled={busy}
             onPress={() => { setActionSheetOpen(false); onSubmit(); }}
@@ -1437,7 +1442,7 @@ function QuoteDetail({
           </Pressable>
         ) : null}
 
-        {quote.kind === 'customer' && canManage && canUseAi ? (
+        {quote.kind === 'customer' && canCreateEstimate ? (
           <Pressable
             disabled={busy}
             onPress={() => { setActionSheetOpen(false); onCreateEstimate(); }}
@@ -1513,7 +1518,7 @@ function EstimateFromCustomerQuoteSheet({ scope, quote, onClose, onCreated }: { 
       <Card style={styles.sourceQuoteCard}><FileText size={16} color={colors.primary} /><View style={styles.rowCopy}><Text style={styles.rowTitle}>{quote.quoteNumber}</Text><Text style={styles.mutedText}>{quote.lines.length + (quote.missingProducts?.length ?? 0)} hạng mục · {formatMoney(quote.total, quote.currency)}</Text></View></Card>
       <Text style={styles.fieldLabel}>Yêu cầu cụ thể để tính dự toán *</Text><TextInput value={requirements} onChangeText={setRequirements} style={[styles.input, styles.multilineInput]} placeholder="Nêu số lượng, quy cách, vật liệu, lắp đặt hoặc thời hạn cần đáp ứng..." placeholderTextColor={colors.muted} multiline maxLength={10000} />
       <Text style={styles.helperText}>AI sẽ điều chỉnh hạng mục và đơn giá theo yêu cầu; nội dung vẫn cần được kiểm tra trước khi gửi khách.</Text>
-      <Text style={styles.fieldLabel}>Mẫu dự toán</Text>{loading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : templates.length ? templates.map((item) => <Pressable key={item.id} onPress={() => setTemplateId(item.id)} style={[styles.choiceRow, templateId === item.id && styles.choiceSelected]}><Text numberOfLines={1} style={styles.rowTitle}>{item.name || item.originalFilename} · {item.extension?.toUpperCase()}</Text>{templateId === item.id && <Check size={14} color={colors.primary} />}</Pressable>) : <Text style={styles.emptyCopy}>Chưa có mẫu dự toán trong ERP.</Text>}
+      <Text style={styles.fieldLabel}>Mẫu dự toán</Text>{loading ? <BrandLoader size={34} style={styles.loading} /> : templates.length ? templates.map((item) => <Pressable key={item.id} onPress={() => setTemplateId(item.id)} style={[styles.choiceRow, templateId === item.id && styles.choiceSelected]}><Text numberOfLines={1} style={styles.rowTitle}>{item.name || item.originalFilename} · {item.extension?.toUpperCase()}</Text>{templateId === item.id && <Check size={14} color={colors.primary} />}</Pressable>) : <Text style={styles.emptyCopy}>Chưa có mẫu dự toán trong ERP.</Text>}
       {!!error && <View style={styles.formError}><CircleAlert size={15} color="#B54745" /><PopupError error={error} /></View>}
       <View style={styles.footerActions}><Pressable onPress={onClose} disabled={busy} style={styles.cancelButton}><Text style={styles.cancelText}>Hủy</Text></Pressable><Pressable onPress={() => { void create(); }} disabled={busy || loading || !templateId || !requirements.trim()} style={[styles.primaryButton, (busy || loading || !templateId || !requirements.trim()) && styles.buttonDisabled]}>{busy ? <ActivityIndicator size="small" color={colors.white} /> : <Check size={15} color={colors.white} />}<Text style={styles.primaryButtonText}>{busy ? 'Đang tạo...' : 'Tạo dự toán'}</Text></Pressable></View>
     </ScrollView>;
@@ -1832,7 +1837,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
         <ScrollView style={styles.createScroll} contentContainerStyle={[styles.createContent, { paddingHorizontal: 16 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {!!error && <View style={styles.formError}><CircleAlert size={15} color="#B54745" /><PopupError error={error} /></View>}
 
-          {templateLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : <>
+          {templateLoading ? <BrandLoader size={34} style={styles.loading} /> : <>
             <HrFormSectionTitle title="Mẫu tài liệu" />
             {templates.length ? (
               <HrFormSelectRow
@@ -1952,7 +1957,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
                   </Pressable>
                 </View>
 
-                {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : selectedCatalogItems.length ? selectedCatalogItems.map((item) => {
+                {catalogLoading ? <BrandLoader size={34} style={styles.loading} /> : selectedCatalogItems.length ? selectedCatalogItems.map((item) => {
                   const isFromAi = aiSuggestedIds.includes(item._id);
                   return (
                     <View key={item._id} style={styles.catalogRow}>
@@ -1981,7 +1986,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
               </> : <>
                 <View style={styles.sectionHeading}><Package size={16} color={colors.primary} /><Text style={styles.sectionTitle}>Hạng mục đã chọn</Text><Text style={styles.countPill}>{selectedCatalogIds.length + missingProducts.length}</Text></View>
                 <View style={styles.searchBox}><Search size={15} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm tên hoặc mã sản phẩm..." placeholderTextColor={colors.muted} /></View>
-                {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : visibleCatalog.map((item) => {
+                {catalogLoading ? <BrandLoader size={34} style={styles.loading} /> : visibleCatalog.map((item) => {
                   const chosen = selectedCatalogIds.includes(item._id);
                   return <Pressable key={item._id} onPress={() => toggleCatalogItem(item)} style={styles.catalogRow}><View style={[styles.checkbox, chosen && styles.checkboxActive]}>{chosen && <Check size={13} color={colors.white} />}</View><View style={styles.catalogCopy}><Text style={styles.catalogName}>{item.name}</Text><Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text></View>{chosen && <Check size={14} color={colors.primary} />}</Pressable>;
                 })}
@@ -2007,7 +2012,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
                 <TextInput value={search} onChangeText={setSearch} style={styles.searchInput} placeholder="Tìm tên hoặc mã sản phẩm..." placeholderTextColor={colors.muted} />
               </View>
               <ScrollView style={styles.pickerList} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                {catalogLoading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : visibleCatalog.length ? visibleCatalog.map((item) => {
+                {catalogLoading ? <BrandLoader size={34} style={styles.loading} /> : visibleCatalog.length ? visibleCatalog.map((item) => {
                   const chosen = selectedCatalogIds.includes(item._id);
                   return (
                     <Pressable key={item._id} onPress={() => toggleCatalogItem(item)} style={styles.catalogRow}>
@@ -2063,7 +2068,7 @@ function ErpCustomerPicker({ enabled, disabled, scope, onSelect }: { enabled: bo
     </Pressable>
     {open && <View style={styles.customerPickerMenu}>
       <View style={styles.searchBox}><Search size={14} color={colors.muted} /><TextInput value={query} onChangeText={setQuery} style={styles.searchInput} placeholder="Tìm theo tên, mã hoặc điện thoại" placeholderTextColor={colors.muted} editable={!disabled} /></View>
-      {loading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : customers.slice(0, 20).map((customer) => <Pressable key={customer._id} disabled={disabled} onPress={() => { onSelect(customer); setOpen(false); }} style={styles.customerResult}>
+      {loading ? <BrandLoader size={34} style={styles.loading} /> : customers.slice(0, 20).map((customer) => <Pressable key={customer._id} disabled={disabled} onPress={() => { onSelect(customer); setOpen(false); }} style={styles.customerResult}>
         <View style={styles.customerResultCopy}><Text numberOfLines={1} style={styles.rowTitle}>{customer.name}</Text><Text numberOfLines={1} style={styles.mutedText}>{[customer.customerCode, customer.phone, customer.email].filter(Boolean).join(' · ')}</Text></View>
         <ChevronRight size={14} color={colors.muted} />
       </Pressable>)}
@@ -2121,7 +2126,7 @@ const styles = StyleSheet.create({
   customerResult: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7' },
   customerResultCopy: { flex: 1 },
   requestFileRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  requestFileName: { flex: 1, color: '#64748B', fontSize: 12 },
+  requestFileName: { flex: 1, color: '#000000', fontSize: 12 },
   rowCopy: { flex: 1, marginHorizontal: 8 },
   rowTitle: { color: '#0F172A', fontSize: 13.5, fontWeight: '600' },
   mutedText: { color: '#64748B', fontSize: 12.5, lineHeight: 18, marginTop: 3 },

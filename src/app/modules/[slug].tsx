@@ -1,3 +1,4 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card } from '@/components/Card';
@@ -15,7 +16,7 @@ export default function ModuleScaffoldScreen() {
   const module = getModuleBySlug(slug);
 
   if (isLoading) {
-    return <Screen><View style={styles.missing}><ActivityIndicator color={colors.primary} /></View></Screen>;
+    return <Screen><View style={styles.missing}><CenteredPageLoader /></View></Screen>;
   }
 
   if (module && !canAccessModule(user, module.slug)) {

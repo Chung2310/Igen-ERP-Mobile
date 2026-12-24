@@ -1,3 +1,5 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { PopupError } from '@/components/PopupError';
@@ -5,7 +7,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -17,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import {
   AlertTriangle,
@@ -687,9 +688,7 @@ export function HrContractsPanel({
       ) : null}
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -796,7 +795,7 @@ export function HrContractsPanel({
                         <View style={[styles.wrapRow, { marginTop: 4 }]}>
                           {c.contractFileUrl ? (
                             <Pressable
-                              onPress={() => void Linking.openURL(c.contractFileUrl!)}
+                              onPress={() => openFilePreview({ url: c.contractFileUrl!, name: c.contractFileName, mimeType: c.contractFileMimeType })}
                               style={styles.fileChip}
                             >
                               <FileText size={11} color={colors.primary} />
@@ -807,22 +806,22 @@ export function HrContractsPanel({
                           ) : null}
                           {c.signedImageUrl ? (
                             <Pressable
-                              onPress={() => void Linking.openURL(c.signedImageUrl!)}
+                              onPress={() => openFilePreview({ url: c.signedImageUrl!, name: c.signedImageName, type: 'image' })}
                               style={styles.fileChip}
                             >
                               <ExternalLink size={11} color="#16885A" />
-                              <Text numberOfLines={1} style={[styles.fileChipText, { color: '#16885A' }]}>
+                              <Text numberOfLines={1} style={styles.fileChipText}>
                                 Ảnh đã ký
                               </Text>
                             </Pressable>
                           ) : null}
                           {c.electronicSignatureUrl ? (
                             <Pressable
-                              onPress={() => void Linking.openURL(c.electronicSignatureUrl!)}
+                              onPress={() => openFilePreview({ url: c.electronicSignatureUrl!, type: 'image' })}
                               style={styles.fileChip}
                             >
                               <ExternalLink size={11} color="#7C3AED" />
-                              <Text numberOfLines={1} style={[styles.fileChipText, { color: '#7C3AED' }]}>
+                              <Text numberOfLines={1} style={styles.fileChipText}>
                                 Chữ ký điện tử
                               </Text>
                             </Pressable>
@@ -883,7 +882,7 @@ export function HrContractsPanel({
 
                   {ext.extensionFileUrl ? (
                     <Pressable
-                      onPress={() => void Linking.openURL(ext.extensionFileUrl!)}
+                      onPress={() => openFilePreview({ url: ext.extensionFileUrl!, name: ext.extensionFileName })}
                       style={[styles.fileChip, { alignSelf: 'flex-start', marginTop: 4 }]}
                     >
                       <FileText size={11} color={colors.primary} />
@@ -1242,7 +1241,7 @@ export function HrContractsPanel({
                 <View style={styles.wrapRow}>
                   {detailContract.contractFileUrl ? (
                     <Pressable
-                      onPress={() => void Linking.openURL(detailContract.contractFileUrl!)}
+                      onPress={() => openFilePreview({ url: detailContract.contractFileUrl!, name: detailContract.contractFileName, mimeType: detailContract.contractFileMimeType })}
                       style={styles.fileChip}
                     >
                       <FileText size={12} color={colors.primary} />
@@ -1253,11 +1252,11 @@ export function HrContractsPanel({
                   ) : null}
                   {detailContract.signedImageUrl ? (
                     <Pressable
-                      onPress={() => void Linking.openURL(detailContract.signedImageUrl!)}
+                      onPress={() => openFilePreview({ url: detailContract.signedImageUrl!, name: detailContract.signedImageName, type: 'image' })}
                       style={styles.fileChip}
                     >
                       <ExternalLink size={12} color="#16885A" />
-                      <Text style={[styles.fileChipText, { color: '#16885A' }]}>
+                      <Text style={styles.fileChipText}>
                         Ảnh đã ký
                       </Text>
                     </Pressable>
@@ -1265,12 +1264,12 @@ export function HrContractsPanel({
                   {detailContract.electronicSignatureUrl ? (
                     <Pressable
                       onPress={() =>
-                        void Linking.openURL(detailContract.electronicSignatureUrl!)
+                        openFilePreview({ url: detailContract.electronicSignatureUrl!, type: 'image' })
                       }
                       style={styles.fileChip}
                     >
                       <ExternalLink size={12} color="#7C3AED" />
-                      <Text style={[styles.fileChipText, { color: '#7C3AED' }]}>
+                      <Text style={styles.fileChipText}>
                         Chữ ký điện tử
                       </Text>
                     </Pressable>
@@ -1303,7 +1302,7 @@ export function HrContractsPanel({
             ) : null}
             {detailExtension.extensionFileUrl ? (
               <Pressable
-                onPress={() => void Linking.openURL(detailExtension.extensionFileUrl!)}
+                onPress={() => openFilePreview({ url: detailExtension.extensionFileUrl!, name: detailExtension.extensionFileName })}
                 style={[styles.fileChip, { alignSelf: 'flex-start' }]}
               >
                 <FileText size={12} color={colors.primary} />
@@ -1314,11 +1313,11 @@ export function HrContractsPanel({
             ) : null}
             {detailExtension.signedImageUrl ? (
               <Pressable
-                onPress={() => void Linking.openURL(detailExtension.signedImageUrl!)}
+                onPress={() => openFilePreview({ url: detailExtension.signedImageUrl!, name: detailExtension.signedImageName, type: 'image' })}
                 style={[styles.fileChip, { alignSelf: 'flex-start' }]}
               >
                 <ExternalLink size={12} color="#16885A" />
-                <Text style={[styles.fileChipText, { color: '#16885A' }]}>
+                <Text style={styles.fileChipText}>
                   Ảnh gia hạn đã ký
                 </Text>
               </Pressable>
@@ -1583,7 +1582,7 @@ const styles = StyleSheet.create({
   muted: { color: '#64748B', fontSize: 12, fontWeight: '400', lineHeight: 17, marginTop: 1 },
   subMeta: { color: '#64748B', fontSize: 12, fontWeight: '400' },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5 },
-  fileChipText: { color: colors.primary, fontSize: 11, fontWeight: '500', maxWidth: 150 },
+  fileChipText: { color: '#000000', fontSize: 11, fontWeight: '500', maxWidth: 150 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
   smallEditBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#EAF2FF', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
   smallEditBtnText: { color: colors.primary, fontSize: 12, fontWeight: '600' },

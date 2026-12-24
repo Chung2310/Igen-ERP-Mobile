@@ -1,12 +1,13 @@
+import { BrandLoader } from '@/components/BrandLoader';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { FullScreenFormModal, type FullScreenHeaderMenuItem } from '@/components/FullScreenFormModal';
 import { HrFormSectionTitle } from '@/features/hr/components/HrFormFields';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import {
   BarChart2,
   CalendarCheck,
@@ -31,6 +32,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { uploadHrMediaFile } from '@/features/hr/hrApi';
+import { getResourceUploadLimits } from '@/features/resourcesApi';
+import { checkResourceUploadSize } from '@/features/resourceUploadLimits';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
 import {
   createBatchAssignment,
@@ -368,6 +371,7 @@ export function BatchAssignmentsModal({
   const [maxScore, setMaxScore] = useState('10');
   const [attachments, setAttachments] = useState<BatchAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
+  const uploadControllerRef = useRef<AbortController | null>(null);
 
   const [selected, setSelected] = useState<BatchAssignmentRecord | null>(null);
   const [submissions, setSubmissions] = useState<BatchSubmissionRecord[]>([]);
@@ -412,6 +416,7 @@ export function BatchAssignmentsModal({
 
   const handlePickAttachments = async () => {
     if (uploading) return;
+    let controller: AbortController | null = null;
     try {
       const picked = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({
         type: '*/*',
@@ -419,13 +424,15 @@ export function BatchAssignmentsModal({
         copyToCacheDirectory: true,
       }));
       if (picked.canceled || !picked.assets?.length) return;
+      controller = new AbortController();
+      uploadControllerRef.current = controller;
       setUploading(true);
+      const limits = await getResourceUploadLimits(controller.signal);
       for (const asset of picked.assets) {
-        if (asset.size && asset.size > 20 * 1024 * 1024) {
-          Alert.alert('Tệp quá lớn', `Tệp "${asset.name}" vượt quá giới hạn 20MB.`);
-          continue;
-        }
-        const uploaded = await uploadHrMediaFile(asset, 'student.assignment');
+        if (controller.signal.aborted) break;
+        checkResourceUploadSize(asset, limits);
+        const uploaded = await uploadHrMediaFile(asset, 'student.assignment', controller.signal);
+        if (controller.signal.aborted) break;
         setAttachments((current) => [
           ...current,
           {
@@ -437,10 +444,17 @@ export function BatchAssignmentsModal({
         ]);
       }
     } catch (cause) {
-      Alert.alert('Không tải được tệp đính kèm', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
+      if (!controller?.signal.aborted) Alert.alert('Không tải được tệp đính kèm', cause instanceof Error ? cause.message : 'Vui lòng thử lại.');
     } finally {
+      if (uploadControllerRef.current === controller) uploadControllerRef.current = null;
       setUploading(false);
     }
+  };
+
+  const cancelAttachmentUpload = () => {
+    if (!uploadControllerRef.current || uploadControllerRef.current.signal.aborted) return;
+    uploadControllerRef.current.abort();
+    Alert.alert('Đã hủy tải tệp', 'Đã dừng tải tệp đính kèm lên.');
   };
 
   const handleCreate = async () => {
@@ -527,7 +541,7 @@ export function BatchAssignmentsModal({
               {selected.attachments?.length ? (
                 <View style={{ gap: 5, marginTop: 4 }}>
                   {selected.attachments.map((file, idx) => (
-                    <Pressable key={`${file.url}-${idx}`} onPress={() => void Linking.openURL(file.url)} style={styles.attachmentRow}>
+                    <Pressable key={`${file.url}-${idx}`} onPress={() => openFilePreview({ url: file.url, name: file.name })} style={styles.attachmentRow}>
                       <Paperclip size={13} color={colors.primary} />
                       <Text numberOfLines={1} style={styles.attachmentLink}>{file.name}</Text>
                     </Pressable>
@@ -538,7 +552,7 @@ export function BatchAssignmentsModal({
 
             <Text style={styles.sectionTitle}>Bài nộp ({submissions.length})</Text>
             {loadingSubs ? (
-              <ActivityIndicator color={colors.primary} style={{ marginVertical: 20 }} />
+              <BrandLoader size={36} style={{ marginVertical: 20 }} />
             ) : submissions.length === 0 ? (
               <Text style={styles.emptyText}>Chưa có học viên nào nộp bài.</Text>
             ) : (
@@ -625,17 +639,26 @@ export function BatchAssignmentsModal({
                 </View>
                 <Text style={styles.fieldLabel}>Thang điểm</Text>
                 <TextInput value={maxScore} onChangeText={setMaxScore} keyboardType="number-pad" placeholder="10" placeholderTextColor={colors.muted} style={styles.input} />
-                <Text style={styles.fieldLabel}>Tệp đính kèm (tối đa 20MB/tệp)</Text>
-                <Pressable disabled={uploading} onPress={() => void handlePickAttachments()} style={[[styles.attachBtn, uploading && styles.disabled], fileUploadStyles.button]}>
-                  {uploading ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <Paperclip size={14} color={FILE_UPLOAD_COLOR} />}
-                  <Text style={[styles.attachBtnText, fileUploadStyles.text]}>{uploading ? 'Đang tải tệp lên…' : 'Chọn tệp đính kèm'}</Text>
-                </Pressable>
+                <Text style={styles.fieldLabel}>Tệp đính kèm</Text>
+                <View style={styles.attachmentUploadRow}>
+                  <Pressable disabled={uploading} onPress={() => void handlePickAttachments()} style={[[styles.attachBtn, uploading && styles.disabled], fileUploadStyles.button]}>
+                    {uploading ? <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} /> : <Paperclip size={14} color={FILE_UPLOAD_COLOR} />}
+                    <Text style={[styles.attachBtnText, fileUploadStyles.text]}>{uploading ? 'Đang tải tệp lên…' : 'Chọn tệp đính kèm'}</Text>
+                  </Pressable>
+                  {uploading ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Hủy tải tệp đính kèm" onPress={cancelAttachmentUpload} hitSlop={8} style={styles.cancelAttachmentUploadButton}>
+                      <X size={19} color={colors.ink} />
+                    </Pressable>
+                  ) : null}
+                </View>
                 {attachments.length > 0 ? (
                   <View style={{ gap: 6 }}>
                     {attachments.map((file, idx) => (
                       <View key={`${file.url}-${idx}`} style={styles.attachmentRow}>
                         <Paperclip size={13} color={colors.primary} />
-                        <Text numberOfLines={1} style={[styles.meta, { flex: 1, color: colors.ink }]}>{file.name}</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Xem ${file.name}`} onPress={() => openFilePreview({ url: file.url, name: file.name })} style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={[styles.meta, { color: '#000000' }]}>{file.name}</Text>
+                        </Pressable>
                         <Pressable onPress={() => setAttachments((current) => current.filter((_, i) => i !== idx))} hitSlop={6}>
                           <Trash2 size={14} color="#B42318" />
                         </Pressable>
@@ -652,7 +675,7 @@ export function BatchAssignmentsModal({
 
             <Text style={styles.sectionTitle}>Danh sách bài tập ({assignments.length})</Text>
             {loading ? (
-              <ActivityIndicator color={colors.primary} style={{ marginVertical: 20 }} />
+              <BrandLoader size={36} style={{ marginVertical: 20 }} />
             ) : assignments.length === 0 ? (
               <Text style={styles.emptyText}>Lớp chưa có bài tập nào được giao.</Text>
             ) : (
@@ -748,9 +771,11 @@ const styles = StyleSheet.create({
   primaryBtn: { minHeight: 42, borderRadius: 10, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 14 },
   primaryBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
   attachBtn: { minHeight: 40, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.primary, backgroundColor: '#F4F8FF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12 },
+  attachmentUploadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  cancelAttachmentUploadButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   attachBtnText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
   attachmentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 10, backgroundColor: '#F6F8FC', borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5EAF2' },
-  attachmentLink: { flex: 1, color: colors.primary, fontSize: 12.5, fontWeight: '500' },
+  attachmentLink: { flex: 1, color: '#000000', fontSize: 12.5, fontWeight: '500' },
   disabled: { opacity: 0.45 },
   fab: { position: 'absolute', right: 18, bottom: 20, width: 54, height: 54, borderRadius: 27, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', shadowColor: '#1D4ED8', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.28, shadowRadius: 10, elevation: 6 },
   fabPressed: { opacity: 0.88, transform: [{ scale: 0.96 }] },

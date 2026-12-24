@@ -1,3 +1,4 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, ChevronRight, Download, Search } from 'lucide-react-native';
@@ -77,7 +78,7 @@ export function StudioHistoryPanel({ images, slides: _slides, charts: _charts, t
       ) : (
       <ScrollView contentContainerStyle={[s.body, filter === 'Tất cả' && s.compactBody]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {children}
-        {loading ? <View style={s.empty}><ActivityIndicator color={colors.primary} /><Text style={s.subtitle}>Đang tải lịch sử…</Text></View> : <>
+        {loading ? <CenteredPageLoader /> : <>
           {!visibleCount ? <View style={s.empty}><StudioHistoryIllustration /><Text style={s.sectionTitle}>{query.trim() ? 'Không tìm thấy nội dung' : 'Chưa có nội dung'}</Text><Text style={s.emptyText}>{query.trim() ? 'Thử từ khóa khác hoặc chọn loại nội dung khác.' : 'Nội dung bạn tạo trong Studio sẽ xuất hiện tại đây.'}</Text></View> : null}
           {show(filters[1]) && visibleImages.length > 0 ? <View style={s.section}>{visibleImages.map(item => <View key={item.id} style={s.row}><Image source={{ uri: item.imageUrl }} resizeMode="cover" style={s.image} /><View style={s.copy}><Text numberOfLines={2} style={s.itemTitle}>{item.prompt || 'AI Studio'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Lưu hoặc chia sẻ ảnh" onPress={() => item.imageUrl && onSaveImage(item.imageUrl)} style={s.download}><Download size={18} color="#000000" /></Pressable></View>)}</View> : null}
           {show('Giọng đọc') && visibleSpeeches.length > 0 ? <View style={s.section}>{visibleSpeeches.map(item => <View key={item.id}>{item.content}</View>)}</View> : null}

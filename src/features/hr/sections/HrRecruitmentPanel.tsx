@@ -1,3 +1,5 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -1427,9 +1429,7 @@ export function HrRecruitmentPanel({
 
         <AnimatedFilterContent transitionKey={view}>
         {loading ? (
-          <Card style={styles.stateCard}>
-            <ActivityIndicator size="small" color={colors.primary} />
-          </Card>
+          <CenteredPageLoader />
         ) : error ? (
           <Card style={styles.stateCard}>
             <PopupError error={error} />
@@ -1673,7 +1673,7 @@ export function HrRecruitmentPanel({
                     <View style={styles.detailBlock}>
                       <Text style={styles.detailLabel}>Tài liệu đính kèm</Text>
                       <Pressable
-                        onPress={() => void Linking.openURL(selectedJob.jdFileUrl!)}
+                        onPress={() => openFilePreview({ url: selectedJob.jdFileUrl!, name: 'Tài liệu tuyển dụng' })}
                         style={styles.linkChip}
                       >
                         <ExternalLink size={12.5} color={colors.primary} />
@@ -2028,7 +2028,7 @@ const styles = StyleSheet.create({
   badgeRed: { color: '#B91C1C', backgroundColor: '#FEE2E2' },
   badgeGray: { color: '#64748B', backgroundColor: '#F1F5F9' },
   linkChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' },
-  linkText: { color: colors.primary, fontSize: 11.5, fontWeight: '500' },
+  linkText: { color: '#000000', fontSize: 11.5, fontWeight: '500' },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   jobEditIconBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#EAF2FF' },
   smallGreenBtn: { backgroundColor: '#E9F8F1', paddingHorizontal: 11, paddingVertical: 6.5, borderRadius: 8 },

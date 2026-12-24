@@ -1,3 +1,4 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { PopupError } from '@/components/PopupError';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
@@ -1613,10 +1614,7 @@ export function KanbanTasksPanel({
           </Card>
 
           {kpiLoading ? (
-            <Card style={styles.stateCard}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.muted}>Đang tải KPI tháng...</Text>
-            </Card>
+            <CenteredPageLoader />
           ) : kpiError ? (
             <Card style={styles.stateCard}>
               <PopupError error={kpiError} />
@@ -1708,10 +1706,7 @@ export function KanbanTasksPanel({
 
       <AnimatedFilterContent transitionKey={`${scopeFilter}:${statusFilter}`}>
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-          <Text style={styles.muted}>Đang tải dự án & công việc...</Text>
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />

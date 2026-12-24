@@ -1,5 +1,12 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
+import { File as ExpoFile } from 'expo-file-system';
+import * as DocumentPicker from '@/core/files/documentPicker';
+import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { fileUploadStyles, FILE_UPLOAD_COLOR } from '@/theme/fileUpload';
+import { checkResourceUploadSize, ResourceUploadSizeError, type ResourceUploadLimits } from '@/features/resourceUploadLimits';
+import { getResourceUploadLimits } from '@/features/resourcesApi';
 import {
   HrFormCustomRow,
   HrFormInputRow,
@@ -7,12 +14,13 @@ import {
   HrFormSelectRow,
   HrFormSwitchRow,
 } from '@/features/hr/components/HrFormFields';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -37,13 +45,17 @@ import {
   Play,
   Plus,
   Trash2,
+  Upload,
   UserRound,
   Video,
+  X,
 } from 'lucide-react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Card } from '@/components/Card';
 import { IgenHrEmptyState } from '@/components/EmptyStateIllustration';
 import { HrEditIcon, HrTrashIcon } from '@/features/hr/components/HrActionIcons';
+import { InlineLessonFilePreview } from '@/features/hr/components/InlineLessonFilePreview';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { showHrConfirm } from '@/features/hr/components/HrConfirmModal';
 import { HrFab } from '@/features/hr/components/HrFab';
 import { HrNoticeHost, showHrNotice } from '@/features/hr/components/HrNoticeModal';
@@ -58,6 +70,7 @@ import {
   listTrainingEnrollments,
   updateTrainingCourse,
   updateTrainingEnrollment,
+  uploadHrMediaFile,
 } from '@/features/hr/hrApi';
 import type {
   HrEmployee,
@@ -76,6 +89,59 @@ function formatDate(value?: string): string {
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString('vi-VN');
 }
+
+function lessonAttachments(lesson: HrTrainingLesson) {
+  return lesson.attachments?.length
+    ? lesson.attachments
+    : lesson.url && (lesson.fileName || (lesson.type !== 'video' && lesson.type !== 'youtube'))
+      ? [{ url: lesson.url, fileName: lesson.fileName || lesson.title, uploadToken: lesson.uploadToken }]
+      : [];
+}
+
+function savedLessonFilesMatch(saved: HrTrainingCourse, requested: HrTrainingLesson[]): boolean {
+  return requested.every((lesson, index) => {
+    const expected = lessonAttachments(lesson);
+    if (!expected.length) return true;
+    const actual = saved.lessons?.[index];
+    if (!actual) return false;
+    const savedFiles = lessonAttachments(actual);
+    return expected.every((file) => savedFiles.some((persisted) => persisted.url === file.url));
+  });
+}
+
+async function ensureLessonFilesSaved(saved: HrTrainingCourse, requested: HrTrainingLesson[]) {
+  if (savedLessonFilesMatch(saved, requested)) return { course: saved, onlyFirstFileSaved: false };
+  const legacyLessons = requested.map((lesson) => {
+    const first = lessonAttachments(lesson)[0];
+    return first ? { ...lesson, url: first.url, fileName: first.fileName, uploadToken: first.uploadToken, attachments: undefined } : lesson;
+  });
+  const retried = await updateTrainingCourse(saved.id, { lessons: legacyLessons });
+  if (!savedLessonFilesMatch(retried, legacyLessons)) {
+    throw new Error('Chưa lưu được tệp bài giảng. Vui lòng thử lại.');
+  }
+  return { course: retried, onlyFirstFileSaved: requested.some((lesson) => lessonAttachments(lesson).length > 1) };
+}
+
+function lessonUploadErrorMessage(cause: unknown, fileName: string) {
+  const raw = cause instanceof Error ? cause.message : `Không tải được tệp “${fileName}”.`;
+  if (cause instanceof ResourceUploadSizeError) return raw;
+  if (cause instanceof ApiError) {
+    if (cause.status === 0) return 'Chưa kết nối được để tải tệp. Kiểm tra mạng rồi thử lại.';
+    if (cause.status === 413) return raw;
+    if (cause.status === 401) return 'Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi thử tải tệp.';
+    if (cause.status === 403) return 'Bạn chưa có quyền tải tệp lên bài giảng.';
+    return `Chưa tải được tệp “${fileName}”. Vui lòng thử lại sau.`;
+  }
+  if (/UnknownHostException|Unable to resolve host|No address associated with hostname/i.test(raw)) {
+    return 'Chưa kết nối được để tải tệp. Kiểm tra mạng rồi thử lại.';
+  }
+  if (/Network request failed|fetch failed/i.test(raw)) {
+    return 'Chưa kết nối được để tải tệp. Kiểm tra mạng rồi thử lại.';
+  }
+  if (/^(Không đọc được tệp|Không chuyển được tệp|Tệp không có dữ liệu|Không đọc được dung lượng tệp)/.test(raw)) return raw;
+  return `Chưa tải được tệp “${fileName}”. Vui lòng thử lại sau.`;
+}
+
 
 function getYoutubeThumbnailUrl(rawUrl?: string): string | null {
   if (!rawUrl) return null;
@@ -263,6 +329,14 @@ export function HrTrainingPanel({
   const [contentEditorKind, setContentEditorKind] = useState<'lesson' | 'quiz'>('lesson');
   const [editingContentIndex, setEditingContentIndex] = useState<number | null>(null);
   const [lessonDraft, setLessonDraft] = useState<HrTrainingLesson>({ title: '', type: 'text', url: '', content: '' });
+  const [selectedLessonFileUrl, setSelectedLessonFileUrl] = useState<string | null>(null);
+  const [uploadingLessonFiles, setUploadingLessonFiles] = useState(false);
+  const lessonUploadController = useRef<AbortController | null>(null);
+  const lessonUploadQueue = useRef<{ id: number; asset: DocumentPicker.DocumentPickerAsset }[]>([]);
+  const lessonUploadRunning = useRef(false);
+  const nextLessonUploadId = useRef(0);
+  const [currentLessonFile, setCurrentLessonFile] = useState<string | null>(null);
+  const [queuedLessonFiles, setQueuedLessonFiles] = useState<{ id: number; name: string }[]>([]);
   const [quizDraft, setQuizDraft] = useState<HrTrainingQuiz>({ question: '', options: ['', ''], correctOptionIndex: 0 });
   const [savingCourse, setSavingCourse] = useState(false);
 
@@ -569,6 +643,104 @@ export function HrTrainingPanel({
     setContentEditorOpen(true);
   }, [formLessons]);
 
+  const drainLessonUploadQueue = useCallback(async () => {
+    if (lessonUploadRunning.current) return;
+    lessonUploadRunning.current = true;
+    setUploadingLessonFiles(true);
+    let uploadLimits: Awaited<ReturnType<typeof getResourceUploadLimits>> | null = null;
+    try {
+      while (lessonUploadQueue.current.length) {
+        const next = lessonUploadQueue.current.shift()!;
+        setQueuedLessonFiles((current) => current.filter((item) => item.id !== next.id));
+        setCurrentLessonFile(next.asset.name);
+        const controller = new AbortController();
+        lessonUploadController.current = controller;
+        let uploadStep: 'check-size' | 'send-file' = 'check-size';
+        try {
+          // The allowance is the same for the whole batch. Avoid an extra
+          // network request for every selected document.
+          const limits: ResourceUploadLimits = uploadLimits || await getResourceUploadLimits(controller.signal);
+          uploadLimits = limits;
+          let size = next.asset.size || 0;
+          try {
+            const localFile = new ExpoFile(next.asset.uri);
+            if (localFile.exists) size = Math.max(size, localFile.size || 0);
+          } catch {
+            // Some document providers return a valid size but no readable file metadata.
+          }
+          if (!size) throw new Error(`Không đọc được dung lượng tệp “${next.asset.name}”. Vui lòng chọn lại tệp.`);
+          checkResourceUploadSize({ name: next.asset.name, mimeType: next.asset.mimeType, size }, limits);
+          uploadStep = 'send-file';
+          const file = await uploadHrMediaFile({ ...next.asset, size }, 'hr.training', controller.signal);
+          if (controller.signal.aborted) continue;
+          setLessonDraft((current) => ({
+            ...current,
+            ...(current.type === 'video' || current.type === 'youtube' ? {} : { url: '', fileName: undefined, uploadToken: undefined }),
+            attachments: [...lessonAttachments(current), { url: file.url, fileName: file.name, uploadToken: file.uploadToken }],
+          }));
+        } catch (cause) {
+          if (!controller.signal.aborted) {
+            console.warn('[hr.training] lesson upload failed', {
+              step: uploadStep,
+              extension: next.asset.name.match(/\.[a-z0-9]+$/i)?.[0] || '',
+              mimeType: next.asset.mimeType,
+              size: next.asset.size,
+              status: cause instanceof ApiError ? cause.status : undefined,
+              reason: cause instanceof Error ? cause.message : String(cause),
+            });
+            const message = lessonUploadErrorMessage(cause, next.asset.name);
+            showHrNotice(message.includes('vượt mức tối đa') ? 'Tệp vượt dung lượng cho phép' : 'Không tải được tệp', message, 'error');
+          }
+        } finally {
+          if (lessonUploadController.current === controller) lessonUploadController.current = null;
+          setCurrentLessonFile(null);
+        }
+      }
+    } finally {
+      lessonUploadRunning.current = false;
+      setUploadingLessonFiles(false);
+    }
+  }, []);
+
+  const pickLessonFiles = useCallback(async () => {
+    try {
+      // On Android Expo Go, DocumentPicker's shared cache may be outside
+      // this project's filesystem scope. Keep the URI granted by the picker.
+      const result = await withAppLockSuspended(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: Platform.OS !== 'android' }));
+      if (result.canceled || !result.assets?.length) return;
+      const selected = result.assets.map((asset) => ({ id: ++nextLessonUploadId.current, asset }));
+      lessonUploadQueue.current.push(...selected);
+      setQueuedLessonFiles((current) => [...current, ...selected.map(({ id, asset }) => ({ id, name: asset.name }))]);
+      void drainLessonUploadQueue();
+    } catch (cause) {
+      showHrNotice('Không chọn được tệp', cause instanceof Error ? cause.message : 'Vui lòng thử lại.', 'error');
+    }
+  }, [drainLessonUploadQueue]);
+
+  const cancelLessonUpload = useCallback(() => {
+    if (!lessonUploadController.current || lessonUploadController.current.signal.aborted || !currentLessonFile) return;
+    lessonUploadController.current.abort();
+    showHrNotice('Đã hủy tải tệp', `Đã dừng tải “${currentLessonFile}”. Các tệp còn trong hàng đợi sẽ tiếp tục.`, 'success');
+  }, [currentLessonFile]);
+
+  const removeQueuedLessonFile = useCallback((id: number) => {
+    const file = lessonUploadQueue.current.find((item) => item.id === id);
+    if (!file) return;
+    lessonUploadQueue.current = lessonUploadQueue.current.filter((item) => item.id !== id);
+    setQueuedLessonFiles((current) => current.filter((item) => item.id !== id));
+    showHrNotice('Đã bỏ tệp khỏi hàng đợi', `Tệp “${file.asset.name}” sẽ không được tải lên.`, 'success');
+  }, []);
+
+  const removeLessonFile = useCallback((fileIndex: number) => {
+    setLessonDraft((current) => ({
+      ...current,
+      url: current.type === 'video' || current.type === 'youtube' ? current.url : '',
+      fileName: undefined,
+      uploadToken: undefined,
+      attachments: lessonAttachments(current).filter((_, index) => index !== fileIndex),
+    }));
+  }, []);
+
   const openQuizEditor = useCallback((index?: number) => {
     const quiz = typeof index === 'number' ? formQuizzes[index] : undefined;
     setContentEditorKind('quiz');
@@ -578,6 +750,7 @@ export function HrTrainingPanel({
   }, [formQuizzes]);
 
   const saveLessonDraft = useCallback(() => {
+    if (uploadingLessonFiles) return;
     const title = lessonDraft.title.trim();
     if (!title) {
       showHrNotice('Thiếu tên bài giảng', 'Vui lòng nhập tên bài giảng.');
@@ -595,7 +768,7 @@ export function HrTrainingPanel({
         : prev.map((item, index) => (index === editingContentIndex ? lesson : item)),
     );
     setContentEditorOpen(false);
-  }, [editingContentIndex, lessonDraft]);
+  }, [editingContentIndex, lessonDraft, uploadingLessonFiles]);
 
   const saveQuizDraft = useCallback(() => {
     const question = quizDraft.question.trim();
@@ -663,11 +836,14 @@ export function HrTrainingPanel({
 
       if (editingCourse) {
         const updated = await updateTrainingCourse(editingCourse.id, payload);
-        setCourses((prev) => prev.map((c) => (c.id === editingCourse.id ? { ...c, ...updated } : c)));
+        const { course: persisted, onlyFirstFileSaved } = await ensureLessonFilesSaved(updated, cleanLessons);
+        setCourses((prev) => prev.map((c) => (c.id === editingCourse.id ? { ...c, ...persisted } : c)));
         if (selectedCourse?.id === editingCourse.id) {
-          setSelectedCourse((prev) => (prev ? { ...prev, ...updated } : prev));
+          setSelectedCourse((prev) => (prev ? { ...prev, ...persisted } : prev));
         }
-        showHrNotice('Đã lưu', 'Cập nhật khóa học thành công.');
+        showHrNotice('Đã lưu', onlyFirstFileSaved
+          ? 'Hệ thống hiện chỉ lưu được tệp đầu tiên trong mỗi bài giảng. Các tệp còn lại chưa được lưu.'
+          : 'Cập nhật khóa học thành công.');
       } else {
         const created = await createTrainingCourse({
           ...payload,
@@ -676,8 +852,13 @@ export function HrTrainingPanel({
           enrolledCount: 0,
           companyProgress: 0,
         });
+        setEditingCourse(created);
         setCourses((prev) => [created, ...prev]);
-        showHrNotice('Thành công', `Đã tạo khóa học "${created.title}".`);
+        const { course: persisted, onlyFirstFileSaved } = await ensureLessonFilesSaved(created, cleanLessons);
+        setCourses((prev) => prev.map((c) => (c.id === created.id ? { ...c, ...persisted } : c)));
+        showHrNotice('Thành công', onlyFirstFileSaved
+          ? `Đã tạo khóa học "${persisted.title}". Hệ thống hiện chỉ lưu được tệp đầu tiên trong mỗi bài giảng; các tệp còn lại chưa được lưu.`
+          : `Đã tạo khóa học "${persisted.title}".`);
       }
       setFormOpen(false);
     } catch (err) {
@@ -1036,7 +1217,8 @@ export function HrTrainingPanel({
               const les = lessons[activeIndex];
               const isVideo = les.type === 'video' || les.type === 'youtube';
               const youtubeThumb = les.url ? getYoutubeThumbnailUrl(les.url) : null;
-              const showVideoCard = isVideo || Boolean(youtubeThumb);
+              const files = lessonAttachments(les);
+              const selectedFile = files.find((file) => file.url === selectedLessonFileUrl) || files[0];
               const openLessonLink = () => {
                 if (!les.url) return;
                 void Linking.openURL(les.url).catch(() =>
@@ -1045,8 +1227,7 @@ export function HrTrainingPanel({
               };
               return (
                 <View style={styles.lessonFlatWrap}>
-                  {les.url ? (
-                    showVideoCard ? (
+                  {les.url && isVideo && !files.length ? (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Mở video bài giảng"
@@ -1066,22 +1247,33 @@ export function HrTrainingPanel({
                           </View>
                         </View>
                       </Pressable>
-                    ) : (
-                      <Pressable onPress={openLessonLink} style={styles.resourceBox}>
-                        <View style={styles.iconButtonContent}>
-                          <Paperclip size={15} color={colors.primary} />
-                          <Text style={styles.resourceTitle}>Mở tài liệu đính kèm</Text>
-                        </View>
-                        <Text numberOfLines={2} style={styles.resourceUrl}>
-                          {les.fileName || les.url}
-                        </Text>
-                      </Pressable>
-                    )
+                  ) : null}
+
+                  {selectedFile ? (
+                    <View style={styles.lessonPreviewSection}>
+                      {files.length > 1 ? (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.lessonFileTabs}>
+                          {files.map((file, index) => (
+                            <Pressable
+                              key={`${file.url}-${index}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Xem tệp ${file.fileName}`}
+                              onPress={() => setSelectedLessonFileUrl(file.url)}
+                              style={[styles.lessonFileTab, selectedFile.url === file.url && styles.lessonFileTabActive]}
+                            >
+                              <Text numberOfLines={1} style={[styles.lessonFileTabText, selectedFile.url === file.url && styles.lessonFileTabTextActive]}>{file.fileName}</Text>
+                            </Pressable>
+                          ))}
+                        </ScrollView>
+                      ) : null}
+                      <Text numberOfLines={2} style={styles.lessonPreviewTitle}>{selectedFile.fileName}</Text>
+                      <InlineLessonFilePreview key={selectedFile.url} url={selectedFile.url} fileName={selectedFile.fileName} />
+                    </View>
                   ) : null}
 
                   {les.content ? (
                     <Text style={styles.lessonBodyText}>{les.content}</Text>
-                  ) : !les.url ? (
+                  ) : !les.url && !files.length ? (
                     <Text style={styles.muted}>Bài giảng này chưa có nội dung hoặc tài liệu đính kèm.</Text>
                   ) : null}
                 </View>
@@ -1234,7 +1426,7 @@ export function HrTrainingPanel({
                     </Text>
                     <Text numberOfLines={1} style={styles.builderFlatSub}>
                       {les.type === 'video' || les.type === 'youtube' ? 'Video' : 'Văn bản / Tài liệu'}
-                      {les.url ? ` · ${les.url}` : ''}
+                      {lessonAttachments(les).length ? ` · ${lessonAttachments(les).length} tệp` : ''}
                     </Text>
                   </Pressable>
                   <View style={styles.builderFlatActions}>
@@ -1339,7 +1531,20 @@ export function HrTrainingPanel({
         }
         cancelLabel="Hủy"
         onSave={contentEditorKind === 'lesson' ? saveLessonDraft : saveQuizDraft}
-        onClose={() => setContentEditorOpen(false)}
+        saving={uploadingLessonFiles}
+        rightAction={contentEditorKind === 'lesson' && uploadingLessonFiles ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Hủy tệp đang tải"
+            onPress={cancelLessonUpload}
+            hitSlop={10}
+            style={styles.lessonCancelHeaderButton}
+          >
+            <Text style={styles.lessonCancelHeaderText}>Hủy tải</Text>
+            <X size={20} color={colors.ink} />
+          </Pressable>
+        ) : undefined}
+        onClose={() => { if (!uploadingLessonFiles) setContentEditorOpen(false); }}
       >
         {contentEditorKind === 'lesson' ? (
           <View>
@@ -1360,14 +1565,52 @@ export function HrTrainingPanel({
               ]}
               onSelect={(type) => setLessonDraft((prev) => ({ ...prev, type: type as 'text' | 'video' }))}
             />
-            <HrFormInputRow
-              label={lessonDraft.type === 'video' || lessonDraft.type === 'youtube' ? 'Link video' : 'Link tài liệu (tùy chọn)'}
-              value={lessonDraft.url || ''}
-              onChangeText={(url) => setLessonDraft((prev) => ({ ...prev, url }))}
-              placeholder={lessonDraft.type === 'video' || lessonDraft.type === 'youtube' ? 'Link YouTube / video...' : 'https://...'}
-              autoCapitalize="none"
-              last={lessonDraft.type === 'video' || lessonDraft.type === 'youtube'}
-            />
+            <View style={styles.lessonFilesSection}>
+              <Text style={styles.label}>Tệp bài giảng</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Chọn nhiều tệp bài giảng"
+                onPress={() => void pickLessonFiles()}
+                style={[styles.lessonFileUploadButton, fileUploadStyles.button]}
+              >
+                <Upload size={17} color={FILE_UPLOAD_COLOR} />
+                <Text style={[styles.lessonFileUploadText, fileUploadStyles.text]}>{uploadingLessonFiles ? 'Chọn thêm tệp' : 'Tải tệp bài giảng'}</Text>
+              </Pressable>
+              {currentLessonFile ? (
+                <View style={styles.lessonFileRow}>
+                  <ActivityIndicator size="small" color={FILE_UPLOAD_COLOR} />
+                  <Text numberOfLines={1} style={styles.lessonFileName}>Đang tải: {currentLessonFile}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Hủy tải tệp ${currentLessonFile}`} onPress={cancelLessonUpload} hitSlop={8}>
+                    <X size={18} color={colors.ink} />
+                  </Pressable>
+                </View>
+              ) : null}
+              {queuedLessonFiles.map((file) => (
+                <View key={file.id} style={styles.lessonFileRow}>
+                  <Text numberOfLines={1} style={styles.lessonFileName}>Chờ tải: {file.name}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Bỏ tệp chờ tải ${file.name}`} onPress={() => removeQueuedLessonFile(file.id)} hitSlop={8}>
+                    <X size={18} color={colors.ink} />
+                  </Pressable>
+                </View>
+              ))}
+              {lessonAttachments(lessonDraft).map((file, index) => (
+                <View key={`${file.url}-${index}`} style={styles.lessonFileRow}>
+                  <Paperclip size={15} color={colors.muted} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Xem ${file.fileName}`} onPress={() => openFilePreview({ url: file.url, name: file.fileName })} style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.lessonFileName}>{file.fileName}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Gỡ tệp ${file.fileName}`}
+                    disabled={uploadingLessonFiles}
+                    onPress={() => removeLessonFile(index)}
+                    hitSlop={8}
+                  >
+                    <X size={18} color={colors.ink} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
             {lessonDraft.type !== 'video' && lessonDraft.type !== 'youtube' ? (
               <HrFormInputRow
                 label="Nội dung bài giảng"
@@ -1508,9 +1751,7 @@ export function HrTrainingPanel({
       </View>
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -1845,6 +2086,20 @@ const styles = StyleSheet.create({
   resourceBox: { backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, gap: 4 },
   resourceTitle: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   resourceUrl: { color: '#6B7280', fontSize: 11.5 },
+  lessonPreviewSection: { gap: 10 },
+  lessonPreviewTitle: { color: '#000000', fontSize: 13, fontWeight: '500' },
+  lessonFileTabs: { gap: 8, paddingVertical: 2 },
+  lessonFileTab: { maxWidth: 220, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: '#CBD5E1' },
+  lessonFileTabActive: { borderColor: colors.primary, backgroundColor: '#EFF6FF' },
+  lessonFileTabText: { color: '#64748B', fontSize: 12 },
+  lessonFileTabTextActive: { color: colors.primary, fontWeight: '600' },
+  lessonFilesSection: { gap: 10, marginTop: 10, marginBottom: 10 },
+  lessonCancelHeaderButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 2 },
+  lessonCancelHeaderText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
+  lessonFileUploadButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 44, paddingHorizontal: 4 },
+  lessonFileUploadText: { fontSize: 13, fontWeight: '500' },
+  lessonFileRow: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 42, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5EAF2' },
+  lessonFileName: { flex: 1, color: '#000000', fontSize: 13 },
   videoThumbWrap: {
     width: '100%',
     aspectRatio: 16 / 9,

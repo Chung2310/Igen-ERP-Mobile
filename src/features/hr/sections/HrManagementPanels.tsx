@@ -1,3 +1,4 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -84,9 +85,7 @@ export function ContractsPanel({
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.title}>Hợp đồng lao động ({contracts.length})</Text>
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -302,9 +301,7 @@ export function DepartmentsPanel({
       </View>
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -537,9 +534,7 @@ export function RecruitmentPanel({ branchId }: { branchId?: string }) {
       </View>
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -624,9 +619,7 @@ export function TrainingPanel({ companyCode }: { companyCode?: string }) {
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.title}>Đào tạo nội bộ ({courses.length})</Text>
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -687,9 +680,7 @@ export function HrWorkflowsPanel({ companyCode }: { companyCode?: string }) {
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.title}>Quy trình nội bộ ({workflows.length})</Text>
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -789,9 +780,7 @@ export function PayrollPanel({
       ) : null}
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />

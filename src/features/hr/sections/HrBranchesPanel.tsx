@@ -1,3 +1,4 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -97,7 +98,7 @@ function parseLocationConfig(input: {
     return { error: 'Bán kính cho phép phải lớn hơn hoặc bằng 1 mét.' };
   }
   if (ips.length === 0) {
-    return { error: 'Vui lòng nhập ít nhất 1 IP công cộng được phép.' };
+    return { error: 'Vui lòng nhập ít nhất 1 địa chỉ Wi-Fi công cộng được phép.' };
   }
 
   return {
@@ -463,7 +464,7 @@ export function HrBranchesPanel({
         >
           <View style={styles.iconButtonContent}>
             {!locating ? <LocateFixed size={14} color={colors.white} /> : null}
-            <Text style={styles.locateBtnText}>{locating ? 'Đang lấy...' : 'Lấy vị trí & IP'}</Text>
+            <Text style={styles.locateBtnText}>{locating ? 'Đang lấy...' : 'Lấy vị trí & địa chỉ Wi-Fi'}</Text>
           </View>
         </Pressable>
       </View>
@@ -504,13 +505,13 @@ export function HrBranchesPanel({
         </View>
       </View>
 
-      <Text style={[styles.smallLabel, { marginTop: 8 }]}>IP công cộng được phép</Text>
+      <Text style={[styles.smallLabel, { marginTop: 8 }]}>Địa chỉ Wi-Fi công cộng được phép</Text>
       <TextInput
         value={allowedPublicIps}
         onChangeText={setAllowedPublicIps}
         multiline
         numberOfLines={3}
-        placeholder="Mỗi IP một dòng (VD: 113.190.232.10)"
+        placeholder="Mỗi địa chỉ một dòng (VD: 113.190.232.10)"
         placeholderTextColor={colors.muted}
         autoCapitalize="none"
         autoCorrect={false}
@@ -551,9 +552,7 @@ export function HrBranchesPanel({
         </View>
 
         {loading ? (
-          <Card style={styles.stateCard}>
-            <ActivityIndicator size="small" color={colors.primary} />
-          </Card>
+          <CenteredPageLoader />
         ) : error ? (
           <Card style={styles.stateCard}>
             <PopupError error={error} />
@@ -721,7 +720,7 @@ export function HrBranchesPanel({
                         <Text style={styles.infoVal}>{selectedBranch.locationConfig.allowedRadius} m</Text>
                       </View>
                       <View style={{ gap: 6, marginTop: 4 }}>
-                        <Text style={styles.muted}>IP công cộng được phép</Text>
+                        <Text style={styles.muted}>Địa chỉ Wi-Fi công cộng được phép</Text>
                         <View style={styles.ipChipWrap}>
                           {(selectedBranch.locationConfig.allowedPublicIps || []).map((ip) => (
                             <Text key={ip} style={styles.ipChip}>

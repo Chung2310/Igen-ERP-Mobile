@@ -29,10 +29,11 @@ import { Stack } from 'expo-router';
 import { ActivityIndicator, Alert, Animated, BackHandler, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import QRCode from 'react-native-qrcode-svg';
 import { Check, CheckSquare, ChevronDown, Clock, Download, FileText, FileUp, History, Pencil, QrCode, RefreshCw, Search, Trash2, UserPlus, Users, X } from 'lucide-react-native';
 import { useAuth } from '@/core/auth/AuthProvider';
+import { hasPlanFeature } from '@/core/auth/planAccess';
 import { getErpWebUrl } from '@/core/network/erpWebLinks';
 import { colors } from '@/theme/colors';
 import { createLaborReferral, listLaborCommissionPolicies, listLaborPartners, listLaborReferralsForWorker, updateLaborReferralStatus, type LaborCommissionPolicy, type LaborPartner, type LaborReferral } from '@/features/laborPartnersApi';
@@ -227,7 +228,7 @@ const workerStatusLabel = (value: string) => ({ active: 'Đang tuyển', inactiv
 const workerStatusColor = (value: string) => ({ active: '#2463EB', placed: '#059669', inactive: '#64748B' } as Record<string, string>)[value] || '#64748B';
 const laborTypeLabel = (value?: string) => ({ official: 'Chính thức', seasonal: 'Thời vụ', foreign: 'Người nước ngoài' } as Record<string, string>)[value || ''] || 'Chưa phân loại';
 const contractStatusLabel = (value: LaborContractStatus) => ({ draft: 'Nháp', active: 'Đang hiệu lực', renewed: 'Đã gia hạn', expired: 'Hết hạn', terminated: 'Đã chấm dứt' } as const)[value];
-const contractStatusColor = (value: LaborContractStatus) => ({ draft: '#64748B', active: '#059669', renewed: '#2463EB', expired: '#D97706', terminated: '#DC2626' } as const)[value] || '#64748B';
+const contractStatusColor = (value: LaborContractStatus) => ({ draft: '#64748B', active: '#334155', renewed: '#64748B', expired: '#D97706', terminated: '#DC2626' } as const)[value] || '#64748B';
 const projectStatusColor = (value: string) => ({ planned: '#D97706', active: '#2463EB', completed: '#059669' } as Record<string, string>)[value] || '#64748B';
 function getInitials(name?: string): string {
   const parts = String(name ?? '').trim().split(/\s+/).filter(Boolean);
@@ -817,7 +818,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
   function openContractEdit(contract: LaborContract) { setContractDetail(null); setEditingContract(contract); setContractForm({ workerId: contract.workerId, code: contract.code, clientName: contract.clientName, startDate: contract.startDate.slice(0, 10), endDate: contract.endDate.slice(0, 10), status: contract.status, note: contract.note || '' }); setContractModal('edit'); }
   function openContractRenew(contract: LaborContract) { setContractDetail(null); const startDate = shiftDateKey(contract.endDate, 1); setEditingContract(contract); setContractForm({ workerId: contract.workerId, code: '', clientName: contract.clientName, startDate, endDate: addCalendarYear(startDate), status: 'draft', note: '' }); setContractModal('renew'); }
   async function saveContractForm() {
-    if (!scope || !contractForm.workerId || !contractForm.code.trim() || !contractForm.clientName.trim() || contractForm.startDate > contractForm.endDate) { setError('Kiểm tra lao động, mã hợp đồng, đơn vị sử dụng và thời hạn hợp đồng.'); return; }
+    if (!scope || !contractForm.workerId || !contractForm.code.trim() || !contractForm.clientName.trim() || contractForm.startDate >= contractForm.endDate) { setError('Kiểm tra lao động, mã hợp đồng, đơn vị sử dụng và thời hạn hợp đồng. Ngày kết thúc phải sau ngày bắt đầu.'); return; }
     if (contractModal === 'renew' && editingContract) {
       const currentEndDate = editingContract.endDate.slice(0, 10);
       if (contractForm.startDate <= currentEndDate || contractForm.endDate <= currentEndDate) { setError('Kỳ gia hạn phải bắt đầu và kết thúc sau ngày kết thúc hợp đồng hiện tại.'); return; }
@@ -978,7 +979,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
       modalTitle="Chọn tính năng Lao động"
       style={styles.switcherBarWrap}
     />
-    {error ? <PopupError error={error} /> : null}{busy ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 5 }} /> : null}
+    {error ? <PopupError error={error} /> : null}{busy ? <CenteredPageLoader /> : null}
 
     <Animated.View style={[{ flex: 1 }, sectionTransition.animatedStyle]}>
     {tab === 'workers' && (
@@ -1721,7 +1722,7 @@ export function WorkerManagementScreen(_props: FeatureScreenProps) {
           <Detail label="Hạn giấy phép" value={workerDetail.workPermitExpiry ? formatViDate(workerDetail.workPermitExpiry) : undefined} />
           <Detail label="Ngày tiếp nhận" value={workerDetail.registrationDate ? formatViDate(workerDetail.registrationDate) : undefined} />
           <Detail label="Đối tác giới thiệu" value={workerDetail.partnerName || workerDetail.partnerCode} />
-          {Object.entries(workerDetail.customFields || {}).map(([key, value]) => (
+          {hasPlanFeature(user, 'canUseCustomFields') && Object.entries(workerDetail.customFields || {}).map(([key, value]) => (
             <Detail key={key} label={key} value={typeof value === 'string' ? value : JSON.stringify(value)} />
           ))}
           {workerDetail.note ? (

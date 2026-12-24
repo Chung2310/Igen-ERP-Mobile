@@ -1,3 +1,5 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { openFilePreview } from '@/components/FilePreviewHost';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { PopupError } from '@/components/PopupError';
@@ -5,7 +7,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -16,14 +17,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CalendarDays,
   Check,
   ChevronDown,
-  ExternalLink,
   FileText,
   Folder,
   Paperclip,
@@ -673,9 +673,7 @@ export function HrLeavesPanel({
 
       <AnimatedFilterContent transitionKey={`${statusFilter}:${kindFilter}`}>
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -812,10 +810,10 @@ export function HrLeavesPanel({
 
           {selectedTemplate?.fileUrl ? (
             <Pressable
-              onPress={() => void Linking.openURL(selectedTemplate.fileUrl!)}
+              onPress={() => openFilePreview({ url: selectedTemplate.fileUrl!, name: selectedTemplate.fileName || selectedTemplate.name })}
               style={[styles.attachChip, { marginTop: 8 }]}
             >
-              <ExternalLink size={12} color={colors.primary} />
+              <FileText size={14} color={FILE_UPLOAD_COLOR} />
               <Text style={styles.attachText}>
                 Mở biểu mẫu: {selectedTemplate.fileName || selectedTemplate.name}
               </Text>
@@ -861,10 +859,10 @@ export function HrLeavesPanel({
               <View style={[styles.attachWrap, { marginTop: 8 }]}>
                 {appFiles.map((file, idx) => (
                   <View key={`${file.uri}_${idx}`} style={styles.attachChip}>
-                    <Paperclip size={11} color={colors.primary} />
-                    <Text numberOfLines={1} style={[styles.attachText, { maxWidth: 180 }]}>
-                      {file.name}
-                    </Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Xem ${file.name}`} onPress={() => openFilePreview({ url: file.uri, name: file.name, mimeType: file.mimeType })} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 }}>
+                      <Paperclip size={14} color={FILE_UPLOAD_COLOR} />
+                      <Text numberOfLines={1} style={[styles.attachText, { maxWidth: 220 }]}>{file.name}</Text>
+                    </Pressable>
                     <Pressable
                       onPress={() => showHrConfirm({
                         title: 'Xóa tệp đính kèm?',
@@ -976,7 +974,7 @@ export function HrLeavesPanel({
                 <Pressable
                   key={tpl.id}
                   onPress={() => {
-                    if (tpl.fileUrl) void Linking.openURL(tpl.fileUrl);
+                    if (tpl.fileUrl) openFilePreview({ url: tpl.fileUrl, name: tpl.fileName || tpl.name });
                   }}
                   style={({ pressed }) => [
                     styles.tplRow,
@@ -990,7 +988,7 @@ export function HrLeavesPanel({
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                     {tpl.fileUrl ? (
-                      <ExternalLink size={16} color={colors.primary} />
+                      <FileText size={16} color={FILE_UPLOAD_COLOR} />
                     ) : null}
                     {canApprove ? (
                       <Pressable
@@ -1192,7 +1190,7 @@ export function HrLeavesPanel({
                   ).map((att, idx) => (
                     <Pressable
                       key={idx}
-                      onPress={() => void Linking.openURL(att.url)}
+                      onPress={() => openFilePreview({ url: att.url, name: att.name })}
                       style={styles.attachChip}
                     >
                       <Paperclip size={11} color={colors.primary} />
@@ -1437,8 +1435,8 @@ const styles = StyleSheet.create({
   rejectBoxText: { color: '#B91C1C', fontSize: 12, fontWeight: '500' },
   attachWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 2 },
   attachLink: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
-  attachChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#F5F9FF', borderColor: '#DCE7F7', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, maxWidth: '100%' },
-  attachText: { color: colors.primary, fontSize: 12.5, fontWeight: '500', flexShrink: 1 },
+  attachChip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'transparent', borderWidth: 0, paddingVertical: 8, maxWidth: '100%' },
+  attachText: { color: '#000000', fontSize: 12.5, fontWeight: '500', flexShrink: 1 },
   uploadBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#F5F9FF', borderColor: '#9BC5FF', borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, paddingVertical: 11, paddingHorizontal: 12 },
   uploadBtnText: { color: colors.primary, fontSize: 12.5, fontWeight: '600' },
   decideRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 6 },

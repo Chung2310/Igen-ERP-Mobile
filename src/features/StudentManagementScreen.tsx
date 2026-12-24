@@ -463,7 +463,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   }
 
   const openCreate = () => { setEditingId(undefined); setPaymentToEdit(null); setRoadmapCourseIds(['']); setRoadmapStepRules([emptyRoadmapStepRule()]); const defaultStatus = area === 'courses' ? 'Hoạt động' : area === 'batches' ? 'Sắp khai giảng' : area === 'exams' ? 'Sắp diễn ra' : 'Đang học'; setDraft({ ...emptyDraft(), status: defaultStatus, resourceType: area === 'classrooms' ? 'Phòng học' : area === 'resources' ? 'Thiết bị' : 'Phòng học' }); setFormOpen(true); };
-  const openStudentPayment = (student: StudentRecord) => { setEditingId(undefined); setPaymentToEdit(null); setDraft({ ...emptyDraft(), studentId: student.id, date: today() }); setFormOpen(true); };
+  const openStudentPayment = (student: StudentRecord) => { setArea('fees'); setEditingId(undefined); setPaymentToEdit(null); setDraft({ ...emptyDraft(), studentId: student.id, date: today() }); setFormOpen(true); };
   const openProgressionClassForm = () => {
     const activeProgression = progressionDialog;
     const step = activeProgression?.data?.targetStep;
@@ -1426,7 +1426,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
           </View>
         </View>
         <HrFormSectionTitle title="Thông tin cơ bản" />
-        <Detail label="Ngày sinh" value={studentDetail.birthday || '—'} />
+        <Detail label="Ngày sinh" value={studentDetail.birthday ? toDisplayDate(studentDetail.birthday) : '—'} />
         <Detail label="CCCD" value={studentDetail.idCard || '—'} />
         <Detail label="Ngày đăng ký" value={studentDetail.registrationDate || '—'} />
         <Detail label="Địa chỉ" value={studentDetail.address || '—'} />
@@ -1437,7 +1437,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
         {installments.map((item, index) => <View key={`${item.no || index}`} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>Đợt {item.no || index + 1} · {money(item.amountDue)}</Text><Text style={styles.optionDetail}>{item.dueDate || 'Chưa có hạn'} · {item.status || 'Chưa thanh toán'}</Text></View>{item.status !== 'Đã thanh toán' ? <Pressable onPress={() => void markStudentInstallmentPaid(studentDetail.id, Number(item.no || index + 1), scope).then(() => openStudentDetail(studentDetail)).catch((cause) => Alert.alert('Không cập nhật được', cause instanceof Error ? cause.message : 'Lỗi cập nhật.'))} style={styles.miniAction}><Check size={13} color={colors.primary} /><Text style={styles.miniActionText}>Đã thu</Text></Pressable> : null}</View>)}
 
         <HrFormSectionTitle title="Lịch sử giao dịch" style={{ marginTop: 18 }} />
-        {payments.filter((payment) => payment.studentId === studentDetail.id).map((payment, index) => <View key={payment.id || payment._id || index} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{money(payment.amount)} · {payment.method || '—'}</Text><Text style={styles.optionDetail}>{payment.date || payment.paidOn || '—'} {payment.note ? `· ${payment.note}` : ''}</Text></View></View>)}
+        {payments.filter((payment) => payment.studentId === studentDetail.id).map((payment, index) => <Pressable key={payment.id || payment._id || index} accessibilityRole="button" accessibilityLabel={`Xem giao dịch ${money(payment.amount)}`} onPress={() => { setStudentDetail(null); setEntityDetail({ kind: 'payment', item: payment }); }} style={styles.installmentRow}><View style={{ flex: 1 }}><Text style={styles.optionTitle}>{money(payment.amount)} · {payment.method || '—'}</Text><Text style={styles.optionDetail}>{payment.date || payment.paidOn || '—'} {payment.note ? `· ${payment.note}` : ''}</Text></View></Pressable>)}
         {!payments.some((payment) => payment.studentId === studentDetail.id) ? <Text style={styles.emptyHint}>Chưa có giao dịch thu học phí.</Text> : null}
 
         {learningHistory ? <>
@@ -1964,7 +1964,7 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
         <Text style={styles.helperText}>Học viên quét mã để tự điền hồ sơ, bản ghi sẽ về thẳng danh sách của bạn.</Text>
         <View style={[styles.qrPanel, { paddingVertical: 24 }]}>
           {registerQrLoading ? (
-            <ActivityIndicator size="large" color={colors.primary} style={{ marginVertical: 100 }} />
+            <CenteredPageLoader />
           ) : registerQrUrl ? (
             <QRCode value={registerQrUrl} size={268} backgroundColor={colors.white} color={colors.ink} />
           ) : null}

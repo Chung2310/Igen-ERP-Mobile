@@ -1,3 +1,6 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
+import { useAuth } from '@/core/auth/AuthProvider';
+import { hasPlanFeature } from '@/core/auth/planAccess';
 import { PopupError } from '@/components/PopupError';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -132,6 +135,8 @@ export function HrPayrollPanel({
   canPublishPayslips?: boolean;
   canMarkPaid?: boolean;
 }) {
+  const { user } = useAuth();
+  const canReconcile = hasPlanFeature(user, 'canReconcilePayroll');
   const [section, setSection] = useState<PayrollSection>(canViewAll ? 'overview' : 'mine');
   const previousCanViewAll = useRef(canViewAll);
   const [period, setPeriod] = useState(() => {
@@ -447,9 +452,7 @@ export function HrPayrollPanel({
       ) : null}
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : error ? (
         <Card style={styles.stateCard}>
           <PopupError error={error} />
@@ -760,7 +763,7 @@ export function HrPayrollPanel({
               </Text>
             </View>
 
-            {selectedSlip.runId && section === 'mine' ? (
+            {canReconcile && selectedSlip.runId && section === 'mine' ? (
               <View style={styles.reviewBox}>
                 <Text style={styles.label}>Gửi thắc mắc / yêu cầu đối soát</Text>
                 <TextInput

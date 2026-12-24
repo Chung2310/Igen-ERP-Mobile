@@ -1,3 +1,4 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -340,7 +341,7 @@ export function RetailPartnersScreen(_props: FeatureScreenProps) {
         </View>
 
         {optionsError && canManage && <PopupError error={optionsError} title="Không tải được tùy chọn đối tác" />}
-        {error ? <PopupError error={error} onRetry={() => void load()} /> : loading ? <View style={styles.state}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Đang tải đối tác từ IGen-ERP…</Text></View>
+        {error ? <PopupError error={error} onRetry={() => void load()} /> : loading ? <CenteredPageLoader />
             : visiblePartners.length === 0 ? <View style={styles.state}><Handshake size={26} color={colors.muted} /><Text style={styles.emptyTitle}>{partners.length ? 'Không tìm thấy đối tác phù hợp' : 'Chưa có đối tác'}</Text><Text style={styles.stateText}>{partners.length ? 'Thử đổi từ khóa hoặc bộ lọc.' : 'Khai báo cộng tác viên, đại lý hoặc nhà cung cấp đầu tiên.'}</Text></View>
               : <View style={styles.list}>{visiblePartners.map((partner) => <PartnerCard key={partner._id} partner={partner} users={users} customers={customers} canManage={canManage} canManagePolicies={canManagePolicies} balance={commissionBalances[partner._id]} onEdit={() => openEdit(partner)} />)}</View>}
         {commissionBalanceError && canManagePolicies ? <PopupError error={commissionBalanceError} title="Không tải được số dư hoa hồng" /> : null}

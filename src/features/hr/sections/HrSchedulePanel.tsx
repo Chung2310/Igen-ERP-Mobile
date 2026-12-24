@@ -1,4 +1,6 @@
+import { CenteredPageLoader } from '@/components/BrandLoader';
 import { PopupError } from '@/components/PopupError';
+import { hasPlanFeature } from '@/core/auth/planAccess';
 import { AppSwitch } from '@/components/AppSwitch';
 import { FullScreenFormModal } from '@/components/FullScreenFormModal';
 import {
@@ -246,6 +248,8 @@ export function HrSchedulePanel({
   canEditAttendance: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const canConfigureHours = hasPlanFeature(user, 'canUseAdvancedErpConfig');
   const [subTab, setSubTab] = useState<ScheduleSubTab>('attendance');
 
   const tabs = useMemo(
@@ -255,10 +259,11 @@ export function HrSchedulePanel({
         { key: 'calendar' as const, label: 'Lịch', Icon: CalendarDays, visible: true },
         { key: 'shifts' as const, label: 'Ca làm việc', Icon: Clock3, visible: canManageTimekeeping },
         { key: 'holidays' as const, label: 'Lịch nghỉ lễ', Icon: CalendarDays, visible: canManageCalendar },
-        { key: 'hours' as const, label: 'Giờ làm việc riêng', Icon: Users, visible: canManageTimekeeping },
+        { key: 'hours' as const, label: 'Giờ làm việc riêng', Icon: Users, visible: canManageTimekeeping && canConfigureHours },
       ].filter((t) => t.visible),
-    [canManageCalendar, canManageTimekeeping],
+    [canManageCalendar, canManageTimekeeping, canConfigureHours],
   );
+  const activeSubTab = tabs.some((tab) => tab.key === subTab) ? subTab : 'calendar';
 
   return (
     <View style={[styles.root, { paddingBottom: insets.bottom }]}>
@@ -269,22 +274,22 @@ export function HrSchedulePanel({
           label,
           renderPrefix: (active) => <Icon size={14} color={active ? colors.primary : '#64748B'} />,
         }))}
-        activeKey={subTab}
+        activeKey={activeSubTab}
         onSelect={setSubTab}
       />
 
-      <AnimatedFilterContent transitionKey={subTab} style={{ flex: 1 }}>
-      {subTab === 'attendance' || subTab === 'calendar' ? (
+      <AnimatedFilterContent transitionKey={activeSubTab} style={{ flex: 1 }}>
+      {activeSubTab === 'attendance' || activeSubTab === 'calendar' ? (
         <AttendanceAndCalendarSection
-          mode={subTab === 'calendar' ? 'calendar' : 'monthly'}
+          mode={activeSubTab === 'calendar' ? 'calendar' : 'monthly'}
           companyCode={companyCode}
           branchId={branchId}
           canEditAttendance={canEditAttendance}
           canManageCalendar={canManageCalendar}
         />
-      ) : subTab === 'shifts' ? (
+      ) : activeSubTab === 'shifts' ? (
         <WorkShiftsSection branchId={branchId} />
-      ) : subTab === 'holidays' ? (
+      ) : activeSubTab === 'holidays' ? (
         <WorkHolidaysSection branchId={branchId} />
       ) : (
         <EmployeeWorkHoursSection branchId={branchId} />
@@ -965,9 +970,7 @@ function AttendanceAndCalendarSection({
           ) : null}
 
           {loading ? (
-            <Card style={styles.stateCard}>
-              <ActivityIndicator size="small" color={colors.primary} />
-            </Card>
+            <CenteredPageLoader />
           ) : error ? (
             <Card style={styles.stateCard}>
               <PopupError error={error} />
@@ -1840,9 +1843,7 @@ function WorkShiftsSection({ branchId }: { branchId?: string }) {
     >
       {/* Ca làm việc — compact horizontal monochrome strip */}
       {loading ? (
-        <View style={styles.shiftStripLoading}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </View>
+        <CenteredPageLoader />
       ) : !shifts.length ? (
         <View style={styles.stateCard}>
           <IgenHrEmptyState message="Chưa có ca làm việc nào. Giờ chung của công ty vẫn đang áp dụng." />
@@ -2348,9 +2349,7 @@ function WorkHolidaysSection({ branchId }: { branchId?: string }) {
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 92 }]} showsVerticalScrollIndicator={false}>
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : !days.length ? (
         <View style={styles.stateCard}>
           <IgenHrEmptyState message={`Chưa có ngày nghỉ lễ năm ${year}.`} />
@@ -2711,9 +2710,7 @@ function EmployeeWorkHoursSection({ branchId }: { branchId?: string }) {
       />
 
       {loading ? (
-        <Card style={styles.stateCard}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </Card>
+        <CenteredPageLoader />
       ) : !filtered.length ? (
         <View style={styles.stateCard}>
           <IgenHrEmptyState message="Không có nhân viên nào." />
