@@ -311,6 +311,27 @@ function JoinHelpIcon({ size = 18, color = '#1E7CE8' }: { size?: number; color?:
   );
 }
 
+function GoalFlagIcon({ size = 13, color = colors.primary }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M5.5 20.5V4.5"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <Path
+        d="M5.5 5.2H16.8C17.6 5.2 18.1 6.1 17.6 6.8L15.4 9.7L17.6 12.6C18.1 13.3 17.6 14.2 16.8 14.2H5.5V5.2Z"
+        fill={color}
+        fillOpacity={0.14}
+        stroke={color}
+        strokeWidth="1.85"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 function OnTimeIcon({ size = 12, color = '#15803D' }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -1483,7 +1504,7 @@ export function KanbanTasksPanel({
           <View style={styles.taskFooterRight}>
             {task.salesKpiTarget && task.salesKpiTarget > 0 ? (
               <View style={styles.salesKpiInlineWrap}>
-                <Target size={12} color={colors.primary} />
+                <GoalFlagIcon size={13} color={colors.primary} />
                 <Text numberOfLines={1} style={styles.salesKpiInlineText}>
                   {formatCompactMoney(task.salesKpiTarget)}
                 </Text>
