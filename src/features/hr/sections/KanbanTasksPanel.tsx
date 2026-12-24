@@ -390,7 +390,7 @@ function SosAlertIcon({ size = 14, color = '#B42318' }: { size?: number; color?:
   );
 }
 
-type DatePickerTarget = 'taskDue' | 'taskStart' | 'taskEnd' | 'projectStart' | 'projectDue';
+type DatePickerTarget = 'taskDue' | 'taskStart' | 'taskEnd' | 'projectStart' | 'projectDue' | 'projectCompleted';
 type ActiveDatePicker = { target: DatePickerTarget; value: Date };
 
 function calculateTaskDeadlineKpi(task: HrKanbanTask) {
@@ -580,6 +580,7 @@ export function KanbanTasksPanel({
   const [projPriority, setProjPriority] = useState('medium');
   const [projStartAt, setProjStartAt] = useState('');
   const [projDueAt, setProjDueAt] = useState('');
+  const [projCompletedAt, setProjCompletedAt] = useState('');
   const [savingProj, setSavingProj] = useState(false);
   const [activeDatePicker, setActiveDatePicker] = useState<ActiveDatePicker | null>(null);
 
@@ -655,6 +656,10 @@ export function KanbanTasksPanel({
       setProjDueAt(getVietnamDateKey(date));
       return;
     }
+    if (target === 'projectCompleted') {
+      setProjCompletedAt(getVietnamDateKey(date));
+      return;
+    }
     const value = getVietnamLocalDateTime(date);
     if (target === 'taskDue') setTaskDueDate(value);
     else if (target === 'taskEnd') setTaskEndTime(value);
@@ -671,8 +676,10 @@ export function KanbanTasksPanel({
             ? taskEndTime
             : target === 'projectStart'
               ? projStartAt
-              : projDueAt;
-      const initialValue = target === 'projectStart' || target === 'projectDue'
+              : target === 'projectCompleted'
+                ? projCompletedAt
+                : projDueAt;
+      const initialValue = target === 'projectStart' || target === 'projectDue' || target === 'projectCompleted'
         ? parseVietnamDateKey(currentValue) || new Date()
         : parseVietnamTaskInstant(currentValue) || new Date();
 
@@ -688,7 +695,7 @@ export function KanbanTasksPanel({
         timeZoneName: 'Asia/Bangkok',
         onChange: (event, selectedDate) => {
           if (event.type !== 'set' || !selectedDate) return;
-          if (target === 'projectStart' || target === 'projectDue') {
+          if (target === 'projectStart' || target === 'projectDue' || target === 'projectCompleted') {
             applyPickedDate(target, selectedDate);
             return;
           }
@@ -708,7 +715,7 @@ export function KanbanTasksPanel({
           });
         },
       });
-    }, [applyPickedDate, projDueAt, projStartAt, taskDueDate, taskEndTime, taskStartTime],
+    }, [applyPickedDate, projCompletedAt, projDueAt, projStartAt, taskDueDate, taskEndTime, taskStartTime],
   );
 
   const filteredTasks = useMemo(() => {
@@ -1159,6 +1166,7 @@ export function KanbanTasksPanel({
     setProjPriority('medium');
     setProjStartAt('');
     setProjDueAt('');
+    setProjCompletedAt('');
     setProjectModalOpen(true);
   }, []);
 
@@ -1169,6 +1177,7 @@ export function KanbanTasksPanel({
     setProjPriority(project.priority || 'medium');
     setProjStartAt(project.startAt ? String(project.startAt).slice(0, 10) : '');
     setProjDueAt(project.dueAt ? String(project.dueAt).slice(0, 10) : '');
+    setProjCompletedAt(project.completedAt ? String(project.completedAt).slice(0, 10) : '');
     setProjectModalOpen(true);
   }, []);
 
@@ -1194,6 +1203,7 @@ export function KanbanTasksPanel({
             priority: projPriority,
             startAt: startTrim || null,
             dueAt: dueTrim || null,
+            completedAt: projCompletedAt.trim() || null,
           },
           branchId,
         );
@@ -1217,7 +1227,7 @@ export function KanbanTasksPanel({
     } finally {
       setSavingProj(false);
     }
-  }, [branchId, companyCode, editingProject, projDueAt, projName, projPriority, projStartAt, projStatus, savingProj, user?._id, user?.companyCode, user?.id]);
+  }, [branchId, companyCode, editingProject, projCompletedAt, projDueAt, projName, projPriority, projStartAt, projStatus, savingProj, user?._id, user?.companyCode, user?.id]);
 
   const onDeleteProject = useCallback(
     (project: HrKanbanProject) => {
@@ -2160,7 +2170,7 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
-          <HrFormCustomRow label="Hạn hoàn thành" last>
+          <HrFormCustomRow label="Hạn hoàn thành" last={!editingProject}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
@@ -2178,6 +2188,26 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
+          {editingProject ? (
+            <HrFormCustomRow label="Thời gian hoàn thành" last>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                  onPress={() => openDatePicker('projectCompleted')}
+                >
+                  <Text numberOfLines={1} style={{ color: projCompletedAt ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: projCompletedAt ? '500' : '400', flex: 1 }}>
+                    {projCompletedAt ? formatProjectDate(projCompletedAt) : 'Chọn ngày'}
+                  </Text>
+                  <CalendarDays size={16} color="#9CA3AF" />
+                </Pressable>
+                {projCompletedAt ? (
+                  <Pressable onPress={() => setProjCompletedAt('')} hitSlop={8} accessibilityLabel="Xóa thời gian hoàn thành">
+                    <X size={16} color="#9CA3AF" />
+                  </Pressable>
+                ) : null}
+              </View>
+            </HrFormCustomRow>
+          ) : null}
           {editingProject && canManageTasks ? (
             <Pressable
               onPress={() => onDeleteProject(editingProject)}
@@ -2207,7 +2237,7 @@ export function KanbanTasksPanel({
               </Text>
               <DateTimePicker
                 value={activeDatePicker.value}
-                mode={activeDatePicker.target === 'projectStart' || activeDatePicker.target === 'projectDue' ? 'date' : 'datetime'}
+                mode={activeDatePicker.target === 'projectStart' || activeDatePicker.target === 'projectDue' || activeDatePicker.target === 'projectCompleted' ? 'date' : 'datetime'}
                 display="spinner"
                 locale="vi-VN"
                 is24Hour
