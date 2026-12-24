@@ -102,7 +102,10 @@ function formatViDate(val?: string): string {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : raw;
 }
 
-function formatDurationDays(start?: string, end?: string): string | null {
+function formatDurationDays(start?: string, end?: string, chargeableDays?: number, isLeave?: boolean): string | null {
+  if (isLeave && typeof chargeableDays === 'number' && Number.isFinite(chargeableDays)) {
+    return chargeableDays > 0 ? `${chargeableDays} ngày phép` : 'Không trừ phép';
+  }
   if (!start || !end) return null;
   const s = start.slice(0, 10);
   const e = end.slice(0, 10);
@@ -691,7 +694,8 @@ export function HrLeavesPanel({
             const st = app.status || 'pending';
             const isRejected = st === 'rejected';
 
-            const durationLabel = formatDurationDays(app.startDate, app.endDate);
+            const isLeaveApp = !app.requestKind || app.requestKind === 'leave';
+            const durationLabel = formatDurationDays(app.startDate, app.endDate, app.chargeableDays, isLeaveApp);
             const applicant = app.employeeName || app.applicantName || 'Nhân viên';
             const kindLabel = getKindLabel(app.requestKind);
             const typeLabel = getTypeLabel(app.type || app.leaveType || app.templateName);
@@ -1156,11 +1160,19 @@ export function HrLeavesPanel({
               <Text style={styles.detailLabel}>Thời gian</Text>
               <Text style={styles.detailValue}>
                 {formatViDate(detailApp.startDate)} → {formatViDate(detailApp.endDate)}
-                {formatDurationDays(detailApp.startDate, detailApp.endDate)
-                  ? ` (${formatDurationDays(detailApp.startDate, detailApp.endDate)})`
+                {formatDurationDays(detailApp.startDate, detailApp.endDate, detailApp.chargeableDays, !detailApp.requestKind || detailApp.requestKind === 'leave')
+                  ? ` (${formatDurationDays(detailApp.startDate, detailApp.endDate, detailApp.chargeableDays, !detailApp.requestKind || detailApp.requestKind === 'leave')})`
                   : ''}
               </Text>
             </View>
+            {(!detailApp.requestKind || detailApp.requestKind === 'leave') && typeof detailApp.chargeableDays === 'number' ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Số ngày trừ phép</Text>
+                <Text style={styles.detailValue}>
+                  {detailApp.chargeableDays > 0 ? `${detailApp.chargeableDays} ngày` : 'Không trừ phép'}
+                </Text>
+              </View>
+            ) : null}
             {detailApp.reason ? (
               <View style={styles.detailBlock}>
                 <Text style={styles.detailLabel}>Lý do / Nội dung</Text>
