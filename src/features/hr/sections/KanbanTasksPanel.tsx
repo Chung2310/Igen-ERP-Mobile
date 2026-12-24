@@ -390,7 +390,7 @@ function SosAlertIcon({ size = 14, color = '#B42318' }: { size?: number; color?:
   );
 }
 
-type DatePickerTarget = 'taskDue' | 'taskStart' | 'projectDue';
+type DatePickerTarget = 'taskDue' | 'taskStart' | 'projectStart' | 'projectDue';
 type ActiveDatePicker = { target: DatePickerTarget; value: Date };
 
 function calculateTaskDeadlineKpi(task: HrKanbanTask) {
@@ -575,7 +575,9 @@ export function KanbanTasksPanel({
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<HrKanbanProject | null>(null);
   const [projName, setProjName] = useState('');
+  const [projStatus, setProjStatus] = useState('not_started');
   const [projPriority, setProjPriority] = useState('medium');
+  const [projStartAt, setProjStartAt] = useState('');
   const [projDueAt, setProjDueAt] = useState('');
   const [savingProj, setSavingProj] = useState(false);
   const [activeDatePicker, setActiveDatePicker] = useState<ActiveDatePicker | null>(null);
@@ -644,6 +646,10 @@ export function KanbanTasksPanel({
   }, []);
 
   const applyPickedDate = useCallback((target: DatePickerTarget, date: Date) => {
+    if (target === 'projectStart') {
+      setProjStartAt(getVietnamDateKey(date));
+      return;
+    }
     if (target === 'projectDue') {
       setProjDueAt(getVietnamDateKey(date));
       return;
@@ -659,8 +665,10 @@ export function KanbanTasksPanel({
         ? taskDueDate
         : target === 'taskStart'
           ? taskStartTime
-          : projDueAt;
-      const initialValue = target === 'projectDue'
+          : target === 'projectStart'
+            ? projStartAt
+            : projDueAt;
+      const initialValue = target === 'projectStart' || target === 'projectDue'
         ? parseVietnamDateKey(currentValue) || new Date()
         : parseVietnamTaskInstant(currentValue) || new Date();
 
@@ -676,7 +684,7 @@ export function KanbanTasksPanel({
         timeZoneName: 'Asia/Bangkok',
         onChange: (event, selectedDate) => {
           if (event.type !== 'set' || !selectedDate) return;
-          if (target === 'projectDue') {
+          if (target === 'projectStart' || target === 'projectDue') {
             applyPickedDate(target, selectedDate);
             return;
           }
@@ -696,7 +704,7 @@ export function KanbanTasksPanel({
           });
         },
       });
-    }, [applyPickedDate, projDueAt, taskDueDate, taskStartTime],
+    }, [applyPickedDate, projDueAt, projStartAt, taskDueDate, taskStartTime],
   );
 
   const filteredTasks = useMemo(() => {
@@ -1140,7 +1148,9 @@ export function KanbanTasksPanel({
   const openCreateProject = useCallback(() => {
     setEditingProject(null);
     setProjName('');
+    setProjStatus('not_started');
     setProjPriority('medium');
+    setProjStartAt('');
     setProjDueAt('');
     setProjectModalOpen(true);
   }, []);
@@ -1148,8 +1158,10 @@ export function KanbanTasksPanel({
   const openEditProject = useCallback((project: HrKanbanProject) => {
     setEditingProject(project);
     setProjName(project.name || '');
+    setProjStatus(project.status || 'not_started');
     setProjPriority(project.priority || 'medium');
-    setProjDueAt(project.dueAt ? project.dueAt.slice(0, 10) : '');
+    setProjStartAt(project.startAt ? String(project.startAt).slice(0, 10) : '');
+    setProjDueAt(project.dueAt ? String(project.dueAt).slice(0, 10) : '');
     setProjectModalOpen(true);
   }, []);
 
@@ -1158,19 +1170,23 @@ export function KanbanTasksPanel({
       if (!projName.trim()) Alert.alert('Thiếu tên dự án', 'Hãy nhập tên dự án.');
       return;
     }
+    const startTrim = projStartAt.trim();
+    const dueTrim = projDueAt.trim();
+    if (startTrim && dueTrim && Date.parse(dueTrim) < Date.parse(startTrim)) {
+      Alert.alert('Thời gian chưa hợp lệ', 'Hạn hoàn thành không được trước ngày bắt đầu.');
+      return;
+    }
     setSavingProj(true);
     try {
       if (editingProject) {
-        const rawStart = editingProject.startAt ? String(editingProject.startAt).trim() : '';
-        const parsedStart = rawStart ? Date.parse(rawStart) : NaN;
-        const safeStartAt = !Number.isNaN(parsedStart) ? new Date(parsedStart).toISOString() : null;
         const updated = await updateKanbanProject(
           editingProject.id,
           {
             name: projName.trim(),
+            status: projStatus,
             priority: projPriority,
-            startAt: safeStartAt,
-            dueAt: projDueAt.trim() || null,
+            startAt: startTrim || null,
+            dueAt: dueTrim || null,
           },
           branchId,
         );
@@ -1181,8 +1197,10 @@ export function KanbanTasksPanel({
           companyCode: companyCode || user?.companyCode || 'SYSTEM',
           branchId,
           creatorUid: user?._id || user?.id,
+          status: projStatus,
           priority: projPriority,
-          dueAt: projDueAt.trim() || undefined,
+          startAt: startTrim || undefined,
+          dueAt: dueTrim || undefined,
         });
         setProjects((prev) => [created, ...prev]);
       }
@@ -1192,7 +1210,7 @@ export function KanbanTasksPanel({
     } finally {
       setSavingProj(false);
     }
-  }, [branchId, companyCode, editingProject, projDueAt, projName, projPriority, savingProj, user?._id, user?.companyCode, user?.id]);
+  }, [branchId, companyCode, editingProject, projDueAt, projName, projPriority, projStartAt, projStatus, savingProj, user?._id, user?.companyCode, user?.id]);
 
   const onDeleteProject = useCallback(
     (project: HrKanbanProject) => {
@@ -2073,17 +2091,49 @@ export function KanbanTasksPanel({
             placeholder="VD: Triển khai ERP Q4"
           />
           <HrFormSelectRow
+            label="Trạng thái"
+            sheetTitle="Chọn trạng thái dự án"
+            value={projStatus}
+            options={[
+              { value: 'not_started', label: 'Chưa bắt đầu' },
+              { value: 'in_progress', label: 'Đang thực hiện' },
+              { value: 'paused', label: 'Tạm dừng' },
+              { value: 'completed', label: 'Hoàn thành' },
+              { value: 'cancelled', label: 'Đã hủy' },
+            ]}
+            onSelect={(val) => setProjStatus(val)}
+          />
+          <HrFormSelectRow
             label="Độ ưu tiên"
             sheetTitle="Chọn độ ưu tiên"
             value={projPriority}
             options={[
+              { value: 'urgent', label: 'Khẩn cấp' },
               { value: 'high', label: 'Cao' },
               { value: 'medium', label: 'Trung bình' },
               { value: 'low', label: 'Thấp' },
             ]}
             onSelect={(val) => setProjPriority(val as typeof projPriority)}
           />
-          <HrFormCustomRow label="Hạn hoàn thành" last>
+          <HrFormCustomRow label="Ngày bắt đầu">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
+                onPress={() => openDatePicker('projectStart')}
+              >
+                <Text numberOfLines={1} style={{ color: projStartAt ? '#111827' : '#9CA3AF', fontSize: 15, fontWeight: projStartAt ? '500' : '400', flex: 1 }}>
+                  {projStartAt ? formatProjectDate(projStartAt) : 'Chọn ngày'}
+                </Text>
+                <CalendarDays size={16} color="#9CA3AF" />
+              </Pressable>
+              {projStartAt ? (
+                <Pressable onPress={() => setProjStartAt('')} hitSlop={8} accessibilityLabel="Xóa ngày bắt đầu">
+                  <X size={16} color="#9CA3AF" />
+                </Pressable>
+              ) : null}
+            </View>
+          </HrFormCustomRow>
+          <HrFormCustomRow label="Hạn hoàn thành" last={!editingProject}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
@@ -2101,6 +2151,39 @@ export function KanbanTasksPanel({
               ) : null}
             </View>
           </HrFormCustomRow>
+          {editingProject ? (() => {
+            const doneDateStr = editingProject.completedAt ? String(editingProject.completedAt).slice(0, 10) : '';
+            const todayKey = getTodayKey();
+            let deadlineLabel = 'Chưa đặt hạn hoàn thành';
+            let deadlineColor = '#64748B';
+            if (doneDateStr && projDueAt) {
+              if (doneDateStr <= projDueAt) {
+                deadlineLabel = `Hoàn thành đúng hạn (${formatProjectDate(doneDateStr)})`;
+                deadlineColor = '#16885A';
+              } else {
+                deadlineLabel = `Hoàn thành trễ hạn (${formatProjectDate(doneDateStr)})`;
+                deadlineColor = '#DC2626';
+              }
+            } else if (doneDateStr) {
+              deadlineLabel = `Đã hoàn thành ngày ${formatProjectDate(doneDateStr)}`;
+              deadlineColor = '#16885A';
+            } else if (projDueAt) {
+              if (todayKey > projDueAt) {
+                deadlineLabel = 'Đã quá hạn hoàn thành';
+                deadlineColor = '#DC2626';
+              } else {
+                deadlineLabel = 'Đang trong hạn';
+                deadlineColor = '#2563EB';
+              }
+            }
+            return (
+              <HrFormCustomRow label="Đánh giá tiến độ" last>
+                <Text style={{ color: deadlineColor, fontSize: 14.5, fontWeight: '500', paddingVertical: 2 }}>
+                  {deadlineLabel}
+                </Text>
+              </HrFormCustomRow>
+            );
+          })() : null}
 
           {editingProject && canManageTasks ? (
             <Pressable
@@ -2131,7 +2214,7 @@ export function KanbanTasksPanel({
               </Text>
               <DateTimePicker
                 value={activeDatePicker.value}
-                mode={activeDatePicker.target === 'projectDue' ? 'date' : 'datetime'}
+                mode={activeDatePicker.target === 'projectStart' || activeDatePicker.target === 'projectDue' ? 'date' : 'datetime'}
                 display="spinner"
                 locale="vi-VN"
                 is24Hour

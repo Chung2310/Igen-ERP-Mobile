@@ -189,6 +189,7 @@ export type HrKanbanProject = {
   priority?: string;
   startAt?: string | null;
   dueAt?: string | null;
+  completedAt?: string | null;
   createdAt?: string;
 };
 
@@ -457,6 +458,7 @@ export type HrTrainingLesson = {
   content?: string;
   fileName?: string;
   uploadToken?: string;
+  attachments?: { url: string; fileName: string; uploadToken?: string }[];
 };
 
 export type HrTrainingQuiz = {
