@@ -12,7 +12,7 @@ import {
 import { BranchAppIcon } from '@/components/OverviewTabIcons';
 import { PASTEL_BACKDROP_TOP_COLOR } from '@/components/PastelBackdrop';
 import { StudentTabIcon } from '@/components/StudentTabIcons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,7 +28,7 @@ import { listHrEmployees } from '@/features/hr/hrApi';
 import type { HrEmployee } from '@/features/hr/types';
 import { listWorkerCompanies } from '@/features/workerManagementApi';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
-import { saveCsv } from '@/features/quotation/fileExport';
+import { saveCsv, saveExport } from '@/features/quotation/fileExport';
 import { BatchAssignmentsModal, BatchAttendanceHistoryModal, BatchDetailModal } from '@/features/BatchExtraModals';
 import { StudentDataTransfer } from '@/features/StudentDataTransfer';
 import { listStudentPartners, type StudentPartner } from '@/features/studentPartnersApi';
@@ -284,6 +284,8 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
   const [registerQrOpen, setRegisterQrOpen] = useState(false);
   const [registerQrUrl, setRegisterQrUrl] = useState('');
   const [registerQrLoading, setRegisterQrLoading] = useState(false);
+  const [registerQrDownloading, setRegisterQrDownloading] = useState(false);
+  const registerQrRef = useRef<{ toDataURL?: (cb: (data: string) => void) => void } | null>(null);
   const [qualityDetail, setQualityDetail] = useState<QualityRow | null>(null);
   const [qualityDetailData, setQualityDetailData] = useState<StudentQualityDetail | null>(null);
   const [qualityDetailLoading, setQualityDetailLoading] = useState(false);
@@ -903,6 +905,40 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       Alert.alert('Không tạo được mã QR đăng ký', cause instanceof Error ? cause.message : 'IGen-ERP từ chối thao tác.');
     } finally {
       setRegisterQrLoading(false);
+    }
+  }
+
+  async function downloadRegisterQrImage() {
+    const svg = registerQrRef.current;
+    if (!svg?.toDataURL || !registerQrUrl) {
+      Alert.alert('Chưa có mã QR', 'Vui lòng chờ mã QR được tạo xong rồi thử lại.');
+      return;
+    }
+    setRegisterQrDownloading(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        try {
+          svg.toDataURL!((data: string) => {
+            const cleaned = String(data || "").replace(/^data:image\/png;base64,/, "").replace(/\s+/g, "");
+            if (!cleaned) reject(new Error("Không xuất được ảnh mã QR."));
+            else resolve(cleaned);
+          });
+        } catch (err) {
+          reject(err);
+        }
+      });
+      const binary = globalThis.atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      const filename = `qr_dang_ky_hoc_vien_${new Date().toISOString().slice(0, 10)}.png`;
+      const saved = await saveExport(bytes, filename, 'image/png');
+      if (saved) {
+        Alert.alert('Tải ảnh QR thành công', `Đã lưu ảnh ${filename}.`);
+      }
+    } catch (cause) {
+      Alert.alert('Tải ảnh QR thất bại', cause instanceof Error ? cause.message : 'Không thể lưu ảnh mã QR. Vui lòng thử lại.');
+    } finally {
+      setRegisterQrDownloading(false);
     }
   }
 
@@ -1961,12 +1997,43 @@ export function StudentManagementScreen(_props: FeatureScreenProps) {
       }
     >
       <View style={{ gap: 16 }}>
-        <Text style={styles.helperText}>Học viên quét mã để tự điền hồ sơ, bản ghi sẽ về thẳng danh sách của bạn.</Text>
-        <View style={[styles.qrPanel, { paddingVertical: 24 }]}>
+        <View style={[styles.qrPanel, { paddingVertical: 24, gap: 18 }]}>
           {registerQrLoading ? (
             <CenteredPageLoader />
           ) : registerQrUrl ? (
-            <QRCode value={registerQrUrl} size={268} backgroundColor={colors.white} color={colors.ink} />
+            <>
+              <QRCode
+                value={registerQrUrl}
+                size={268}
+                backgroundColor={colors.white}
+                color={colors.ink}
+                quietZone={16}
+                getRef={(ref) => { registerQrRef.current = ref; }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tải ảnh mã QR"
+                disabled={registerQrDownloading}
+                onPress={() => void downloadRegisterQrImage()}
+                style={({ pressed }) => [{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 24,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "#EFF6FF",
+                  borderWidth: 1,
+                  borderColor: "#BFDBFE",
+                  opacity: registerQrDownloading ? 0.6 : pressed ? 0.8 : 1,
+                }]}
+              >
+                {registerQrDownloading ? (
+                  <BrandLoader size={20} />
+                ) : (
+                  <Download size={20} strokeWidth={2} color={colors.primary} />
+                )}
+              </Pressable>
+            </>
           ) : null}
         </View>
       </View>
