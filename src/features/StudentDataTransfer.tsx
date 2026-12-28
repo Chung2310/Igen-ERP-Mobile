@@ -3,7 +3,7 @@ import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from '@/core/files/documentPicker';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { Download, FileUp, MoreHorizontal, QrCode, X } from 'lucide-react-native';
 import { bulkCreateStudents, previewBulkStudents, type BulkStudentInput, type StudentManagementScope, type StudentRecord, type BatchRecord } from '@/features/studentManagementApi';
@@ -163,11 +163,21 @@ export function StudentDataTransfer({
   const [open, setOpen] = useState(false); const [rows, setRows] = useState<ImportRow[]>([]); const [busy, setBusy] = useState(false); const [result, setResult] = useState<ImportResult | null>(null);
 
   async function exportStudents(data: StudentRecord[], filename: string) {
-    const body = data.map((student) => {
-      const fee = Number(String(student.fee || '').replace(/\D/g, '')) || 0; const paid = Number(student.paidAmount || 0);
-      return [student.fullName, student.phone, student.email, student.birthday, student.idCard, student.address, student.referral, student.registrationDate, student.enrollmentDate, fee, paid, Math.max(0, fee - paid), student.batchCode || batches.find((batch) => (batch.learnerIds || []).includes(student.id))?.code || ''];
-    });
-    await saveExport(makeXlsx([headers, ...body]), filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    setBusy(true);
+    try {
+      const body = data.map((student) => {
+        const fee = Number(String(student.fee || '').replace(/\D/g, '')) || 0; const paid = Number(student.paidAmount || 0);
+        return [student.fullName, student.phone, student.email, student.birthday, student.idCard, student.address, student.referral, student.registrationDate, student.enrollmentDate, fee, paid, Math.max(0, fee - paid), student.batchCode || batches.find((batch) => (batch.learnerIds || []).includes(student.id))?.code || ''];
+      });
+      const saved = await saveExport(makeXlsx([headers, ...body]), filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (saved) {
+        Alert.alert('Xuất Excel thành công', `Đã lưu tệp ${filename} (${data.length} học viên).`);
+      }
+    } catch (cause) {
+      Alert.alert('Xuất Excel thất bại', cause instanceof Error ? cause.message : 'Không thể xuất tệp Excel. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function chooseImport() {
@@ -194,7 +204,7 @@ export function StudentDataTransfer({
         }
       }
       setRows(parsed); setOpen(true);
-    } catch (cause) { Alert.alert('Không đọc được file nhập', cause instanceof Error ? cause.message : 'Chọn lại file CSV/XLSX rồi thử lại.'); }
+    } catch (cause) { Alert.alert('Nhập Excel thất bại', cause instanceof Error ? cause.message : 'Không đọc được tệp CSV/XLSX. Vui lòng thử lại.'); }
     finally { setBusy(false); }
   }
 
@@ -205,7 +215,18 @@ export function StudentDataTransfer({
     try {
       const response = await bulkCreateStudents(valid.map((row) => row.input), scope);
       setResult(response); onImported();
-    } catch (cause) { Alert.alert('Không nhập được danh sách học viên', cause instanceof Error ? cause.message : 'IGen-ERP từ chối thao tác.'); }
+      const imported = Number(response.importedCount || 0);
+      const updated = Number(response.updatedFeeCount || 0);
+      const skipped = Number(response.skippedCount || 0);
+      const errorCount = response.errors?.length || 0;
+      if (imported === 0 && updated === 0) {
+        Alert.alert('Nhập Excel thất bại', `Không có học viên nào được thêm (bỏ qua: ${skipped}, lỗi: ${errorCount}).`);
+      } else {
+        const details = [imported ? `Đã thêm ${imported} học viên` : '', updated ? `Cập nhật học phí ${updated} học viên` : ''].filter(Boolean).join(', ');
+        const extra = skipped || errorCount ? ` (bỏ qua: ${skipped}, lỗi: ${errorCount})` : '';
+        Alert.alert('Nhập Excel thành công', `${details}${extra}.`);
+      }
+    } catch (cause) { Alert.alert('Nhập Excel thất bại', cause instanceof Error ? cause.message : 'Không thể nhập danh sách học viên.'); }
     finally { setBusy(false); }
   }
 
@@ -225,9 +246,10 @@ export function StudentDataTransfer({
         <Pressable style={[styles.sheetModal, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]} onPress={() => {}}>
           <View style={styles.sheetHandle} />
           <Pressable
+            disabled={busy}
             onPress={() => {
               setSheetOpen(false);
-              void exportStudents(students, `danh_sach_hoc_vien_${new Date().toISOString().slice(0, 10)}.xlsx`);
+              setTimeout(() => { void exportStudents(students, `danh_sach_hoc_vien_${new Date().toISOString().slice(0, 10)}.xlsx`); }, 120);
             }}
             style={({ pressed }) => [styles.toolSheetRow, pressed && styles.toolSheetRowPressed]}
           >
