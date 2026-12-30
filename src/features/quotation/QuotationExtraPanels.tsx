@@ -1,3 +1,5 @@
+import { watchExport, transientFailure, type ExportState } from './exportMonitor';
+import type { ExportReceipt } from './quotationApi';
 import { FILE_UPLOAD_COLOR, fileUploadStyles } from '@/theme/fileUpload';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
 import { CenteredPageLoader } from '@/components/BrandLoader';
@@ -107,53 +109,93 @@ function messageAlert(title: string, cause: unknown) { showAppAlert({ title, mes
 
 function EmptyState({ text }: { text: string }) { return <IgenQuotationEmptyState message={text} />; }
 
-type GeneratedFileOptions = { scope: QuotationScope; sourceId: string; kind: 'budget' | 'contract' | 'acceptance' | 'settlement' | 'estimate' | 'estimate_draft'; updatedAt?: string; canGenerate: boolean; blocked?: boolean; onGenerate: () => Promise<unknown>; enabled?: boolean };
+type GeneratedFileOptions = {
+  scope: QuotationScope;
+  sourceId: string;
+  kind: 'customer_quote' | 'budget' | 'contract' | 'acceptance' | 'settlement' | 'estimate' | 'estimate_draft';
+  updatedAt?: string;
+  canGenerate: boolean;
+  blocked?: boolean;
+  onGenerate: (signal: AbortSignal) => Promise<ExportReceipt>;
+};
 
-export function useGeneratedFileActions({ scope, sourceId, kind, updatedAt, canGenerate, blocked = false, onGenerate, enabled = true }: GeneratedFileOptions) {
-  const [file, setFile] = useState<{ id: string; filename: string; mimeType?: string; createdAt?: string } | null>(null);
-  const [status, setStatus] = useState<'queued' | 'running' | 'completed' | 'failed' | ''>('');
-  const [error, setError] = useState('');
+export function useGeneratedFileActions({ scope, sourceId, kind, updatedAt, canGenerate, blocked = false, onGenerate }: GeneratedFileOptions) {
+  const [state, setState] = useState<ExportState>({ status: 'checking' });
   const [busy, setBusy] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const outdated = Boolean(file && updatedAt && (!file.createdAt || new Date(file.createdAt).getTime() < new Date(updatedAt).getTime()));
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function poll() {
-      try {
-        const result = await getLatestGeneratedFile(scope, sourceId, kind);
-        if (!active) return;
-        setFile(result.file); setStatus(result.job?.status ?? ''); setError(result.job?.error ?? '');
-        if (result.job?.status === 'queued' || result.job?.status === 'running') timer = setTimeout(() => { void poll(); }, 2000);
-      } catch (cause) { if (active) setError(messageOf(cause)); }
-    }
-    setFile(null); setStatus(''); setError(''); void poll();
-    return () => { active = false; if (timer) clearTimeout(timer); };
-  }, [enabled, kind, scope, sourceId, refreshKey]);
-
-  const generating = status === 'queued' || status === 'running';
+  const [error, setError] = useState('');
+  const current = useRef<AbortController | null>(null);
+  const locked = useRef(false);
+  const { status, file } = state;
+  const outdated = Boolean(file && updatedAt && (!file.createdAt || Date.parse(file.createdAt) < Date.parse(updatedAt)));
+  const generating = status === 'queued' || status === 'running' || status === 'checking';
   const downloadDisabled = busy || blocked;
-  const generateDisabled = busy || blocked || generating;
-  const generateLabel = blocked ? 'Lưu thay đổi trước' : outdated ? 'Tạo file mới' : file ? 'Tạo lại file' : status === 'failed' ? 'Thử lại' : 'Tạo file';
+  const generateDisabled = busy || blocked || generating || status === 'paused';
+  const generateLabel = blocked ? 'Lưu thay đổi trước' : generating ? 'Đang xử lý…' : outdated ? 'Tạo file mới' : file ? 'Tạo lại file' : status === 'failed' ? 'Thử lại' : 'Tạo file';
+
+  function track(controller: AbortController, expectedId?: string, uncertain = false, previousId?: string) {
+    setState({ status: 'checking', jobId: expectedId });
+    return watchExport({
+      signal: controller.signal, expectedId, uncertain, previousId,
+      latest: signal => getLatestGeneratedFile(scope, sourceId, kind, signal),
+      publish: setState,
+    });
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    current.current = controller;
+    locked.current = false;
+    setError('');
+    setBusy(false);
+    void track(controller);
+    return () => { controller.abort(); current.current = null; };
+  }, [kind, scope, sourceId, updatedAt]);
+
+  function refresh() {
+    const controller = current.current;
+    if (!controller || locked.current || generating) return;
+    locked.current = true;
+    setError('');
+    void track(controller).finally(() => { if (!controller.signal.aborted) locked.current = false; });
+  }
 
   async function generate() {
-    if (!enabled || !canGenerate || generateDisabled) return;
-    setBusy(true); setError('');
-    try { await onGenerate(); setRefreshKey((value) => value + 1); }
-    catch (cause) { setError(messageOf(cause)); }
-    finally { setBusy(false); }
+    const controller = current.current;
+    if (!controller || locked.current || !canGenerate || generateDisabled) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await onGenerate(controller.signal);
+      if (!controller.signal.aborted) await track(controller, result.jobId);
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      // A lost response does not mean that the server rejected the request.
+      if (transientFailure(cause)) await track(controller, undefined, true, state.jobId);
+      else setError(messageOf(cause));
+    } finally {
+      if (!controller.signal.aborted) { locked.current = false; setBusy(false); }
+    }
   }
 
   async function download() {
-    if (!enabled || !file || outdated || downloadDisabled) return;
-    setBusy(true); setError('');
-    try { const content = await downloadGeneratedFile(scope, file.id); await saveExport(content, file.filename, file.mimeType); }
-    catch (cause) { setError(messageOf(cause)); }
-    finally { setBusy(false); }
+    const controller = current.current;
+    if (!controller || locked.current || !file || outdated || downloadDisabled) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const content = await downloadGeneratedFile(scope, file.id, controller.signal);
+      if (!controller.signal.aborted) await saveExport(content, file.filename, file.mimeType);
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(messageOf(cause));
+    } finally {
+      if (!controller.signal.aborted) { locked.current = false; setBusy(false); }
+    }
   }
 
-  return { file, status, error, busy, blocked, outdated, generating, canGenerate, canDownload: Boolean(file && !outdated), downloadDisabled, generateDisabled, generateLabel, generate, download };
+  return { file, status, message: state.message, error, busy, blocked, outdated, generating, canGenerate,
+    canDownload: Boolean(file && !outdated), downloadDisabled, generateDisabled, generateLabel, generate, download, refresh };
 }
 
 export function GeneratedFileActions(props: GeneratedFileOptions & { label: string }) {
@@ -166,11 +208,18 @@ export function GeneratedFilePanel({ actions, label, showActions = true }: { act
 
   return <View style={styles.generatedFilePanel}>
     <View style={styles.warningHeading}><Files size={14} color={colors.primary} /><Text style={styles.rowTitle}>{label}</Text></View>
-    <Text style={styles.mutedText}>{blocked ? 'Lưu thay đổi và tính lại dự toán trước khi tải hoặc tạo file.' : outdated ? 'Dữ liệu đã thay đổi sau lần xuất file gần nhất.' : file ? `Đã lưu: ${file.filename}` : status === 'queued' || status === 'running' ? 'ERP đang tạo file...' : status === 'failed' ? 'Lần tạo file gần nhất chưa thành công.' : 'Chưa có file đã lưu.'}</Text>
+    <Text style={styles.mutedText}>{actions.message || (
+      status === 'checking' ? 'Đang kiểm tra tiến độ…' : status === 'queued' ? 'ERP đã nhận yêu cầu, đang chờ tạo file…'
+        : status === 'running' ? 'ERP đang tạo file…' : blocked ? 'Lưu thay đổi và tính lại dự toán trước khi tải hoặc tạo file.'
+        : outdated ? 'Dữ liệu đã thay đổi sau lần xuất file gần nhất.' : file ? `Đã lưu: ${file.filename}` : 'Chưa có file đã lưu.'
+    )}</Text>
+    {(status === 'paused' || (status === 'empty' && actions.message)) && <Pressable onPress={actions.refresh} style={styles.secondaryButton}>
+      <RefreshCw size={14} color={colors.primary} /><Text style={styles.secondaryText}>Kiểm tra lại trạng thái</Text>
+    </Pressable>}
     {!!error && <PopupError error={error} title="Không xuất được tệp" />}
     {showActions && <View style={styles.actionRow}>
       {canDownload && <Pressable disabled={downloadDisabled} onPress={() => { void download(); }} style={[styles.secondaryButton, downloadDisabled && styles.disabled]}><Files size={14} color={colors.primary} /><Text style={styles.secondaryText}>Tải / chia sẻ</Text></Pressable>}
-      {canGenerate && <Pressable disabled={generateDisabled} onPress={() => { void generate(); }} style={[styles.secondaryButton, generateDisabled && styles.disabled]}>{busy || generating ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{generateLabel}</Text></Pressable>}
+      {canGenerate && status !== 'paused' && <Pressable disabled={generateDisabled} onPress={() => { void generate(); }} style={[styles.secondaryButton, generateDisabled && styles.disabled]}>{busy || generating ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={14} color={colors.primary} />}<Text style={styles.secondaryText}>{generateLabel}</Text></Pressable>}
     </View>}
   </View>;
 }
@@ -285,7 +334,7 @@ export function BudgetPlannerPanel({ scope, canManage, canManageCatalog, canUseA
         {!!selected.result.assumptions.length && <View style={styles.subSection}><Text style={styles.sectionTitle}>Xác nhận giả định</Text>{selected.result.assumptions.map((item, index) => <View key={`${index}-${item}`} style={styles.questionCard}><TextInput value={assumptionEdits[index] ?? item} onChangeText={(value) => setAssumptionEdits((current) => ({ ...current, [index]: value }))} style={styles.input} multiline placeholder="Giả định" placeholderTextColor={colors.muted} /><Pressable disabled={!canManage || Boolean(busy) || !(assumptionEdits[index] ?? item).trim() || (selected.result.assumptionConfirmations?.[index] === true && (assumptionEdits[index] ?? item) === item)} onPress={() => { void saveChange(`assumption-${index}`, { action: 'assumption', index, text: (assumptionEdits[index] ?? item).trim() }); }} style={[styles.secondaryButton, (!canManage || !(assumptionEdits[index] ?? item).trim()) && styles.disabled]}><Check size={14} color={colors.primary} /><Text style={styles.secondaryText}>{selected.result.assumptionConfirmations?.[index] ? 'Đã xác nhận' : 'Xác nhận giả định'}</Text></Pressable></View>)}</View>}
         <View style={styles.actionRow}><Pressable disabled={!canManage || !canUseAi || Boolean(busy)} onPress={() => { void saveChange('recalculate', { action: 'recalculate' }); }} style={[styles.secondaryButton, (!canManage || !canUseAi || Boolean(busy)) && styles.disabled]}><RefreshCw size={14} color={colors.primary} /><Text style={styles.secondaryText}>Tính lại bằng AI</Text></Pressable></View>
         <Text style={styles.fieldLabel}>Mẫu xuất</Text><View style={styles.choiceList}><Pressable onPress={() => setExportTemplateId('none')} style={[styles.choiceRow, exportTemplateId === 'none' && styles.choiceSelected]}><Text style={styles.rowTitle}>Mẫu mặc định (Excel)</Text>{exportTemplateId === 'none' && <Check size={13} color={colors.primary} />}</Pressable>{exportTemplates.map((item) => <Pressable key={item.id} onPress={() => setExportTemplateId(item.id)} style={[styles.choiceRow, exportTemplateId === item.id && styles.choiceSelected]}><Text style={styles.rowTitle}>{item.name || item.originalFilename}</Text>{exportTemplateId === item.id && <Check size={13} color={colors.primary} />}</Pressable>)}</View>
-        <GeneratedFileActions key={`budget-${selected.id}`} scope={scope} sourceId={selected.id} kind="budget" updatedAt={selected.updatedAt} label="File phương án ngân sách" canGenerate={canUseAi} onGenerate={() => queueBudgetExport(scope, selected.id, exportTemplateId)} />
+        <GeneratedFileActions key={`budget-${selected.id}`} scope={scope} sourceId={selected.id} kind="budget" updatedAt={selected.updatedAt} label="File phương án ngân sách" canGenerate={canUseAi} onGenerate={signal => queueBudgetExport(scope, selected.id, exportTemplateId, signal)} />
       </Card>}
 
       <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Lịch sử phương án ({plans.length})</Text><Text style={styles.mutedText}>Trong ngân sách: {stats.inBudget} · Vượt ngân sách: {stats.overBudget} · Tổng: {money(stats.totalBudget)}</Text></View><Pressable onPress={() => { void refresh(); }} hitSlop={8}><RefreshCw size={16} color={colors.primary} /></Pressable></View>
@@ -1348,7 +1397,7 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
     setBusy(true); setError('');
     try {
       const contract = await createContract(scope, { ...form, quoteId: quote._id, templateId: templateId || undefined, depositAmount: Number(form.depositAmount || 0) });
-      try { await queueContractFile(scope, contract._id); } catch (cause) { showAppAlert({ title: 'Đã lưu hợp đồng', message: `Hợp đồng đã được lưu; chưa xếp được file: ${messageOf(cause)}`, tone: 'info' }); }
+      try { await queueContractFile(scope, contract._id); } catch (cause) { showAppAlert({ title: 'Đã lưu hợp đồng', message: `Hợp đồng đã được lưu. ${messageOf(cause)}`, tone: 'info' }); }
       setCreating(false); await refresh(); setSelected(await getContract(scope, contract._id));
     } catch (cause) { setError(messageOf(cause)); }
     finally { setBusy(false); }
@@ -1373,7 +1422,8 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
         try {
           const saved = await updateContract(scope, contract, contractPayload(form));
           const updated = await signContract(scope, saved, form.signedDate || today());
-          try { await queueContractFile(scope, updated._id); } catch {}
+          try { await queueContractFile(scope, updated._id); }
+          catch (cause) { showAppAlert({ title: 'Đã ký hợp đồng', message: messageOf(cause), tone: 'info' }); }
           await refresh();
           setSelected(updated);
         } catch (cause) {
@@ -1389,7 +1439,7 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
     setBusy(true); setError('');
     try {
       const record = await createAcceptanceRecord(scope, { ...form, contractId: contract._id, templateId: templateId || undefined, settlementAmount: Number(form.settlementAmount), amountPaid: Number(form.amountPaid), paymentDueDays: form.paymentDueDays ? Number(form.paymentDueDays) : null, lines: form.lines.map((line) => ({ ...line, acceptedQuantity: Number(line.acceptedQuantity) })) });
-      try { await queueAcceptanceFile(scope, record._id); } catch (cause) { showAppAlert({ title: 'Đã lưu nghiệm thu', message: `Biên bản đã được lưu; chưa xếp được file: ${messageOf(cause)}`, tone: 'info' }); }
+      try { await queueAcceptanceFile(scope, record._id); } catch (cause) { showAppAlert({ title: 'Đã lưu nghiệm thu', message: `Biên bản đã được lưu. ${messageOf(cause)}`, tone: 'info' }); }
       setRecordFormOpen(false); setSelected(null); setAcceptanceContractToCreate(null); await refresh(); await openAcceptanceRecord(record._id);
     } catch (cause) { setError(messageOf(cause)); }
     finally { setBusy(false); }
@@ -1417,9 +1467,10 @@ export function ContractWorkflowPanel({ scope, view, initialQuote, onInitialQuot
         try {
           const saved = await updateAcceptanceRecord(scope, record, acceptancePayload(form));
           const completed = await completeAcceptanceRecord(scope, saved);
-          setSelectedRecord(completed);
           setRecords((items) => items.map((item) => item._id === completed._id ? completed : item));
-          try { await queueAcceptanceFile(scope, completed._id); } catch {}
+          try { await queueAcceptanceFile(scope, completed._id); }
+          catch (cause) { showAppAlert({ title: 'Đã hoàn tất nghiệm thu', message: messageOf(cause), tone: 'info' }); }
+          setSelectedRecord(completed);
         } catch (cause) {
           setError(messageOf(cause));
         } finally {
@@ -1573,7 +1624,7 @@ function ContractDetailSheet({ scope, contract, canManage, canManageAcceptance, 
     <View style={styles.subSection}><Text style={styles.sectionTitle}>Điều khoản</Text>{fields.map(([key, label, multiline]) => editable ? (key === 'signedDate' ? <DateTimeField key={key} label={label} mode="date" value={form[key] ?? ''} onChange={(value) => set(key, value)} /> : <Field key={key} label={label} value={form[key] ?? ''} onChangeText={(value) => set(key, value)} multiline={multiline} keyboardType={key === 'depositAmount' ? 'decimal-pad' : undefined} />) : <InfoRow key={key} label={label.replace(' *', '')} value={key === 'depositAmount' ? money(contract.depositAmount ?? 0, contract.currency) : key === 'signedDate' ? date(form[key]) : form[key] ?? ''} />)}</View>
     {!!contract.template && <InfoRow label="Mẫu sử dụng" value={contract.template.name || contract.template.originalFilename} />}
     {!!error && <ErrorCard error={error} />}
-    {canUseAi && <GeneratedFileActions scope={scope} sourceId={contract._id} kind="contract" updatedAt={contract.updatedAt} label="File hợp đồng" canGenerate onGenerate={() => queueContractFile(scope, contract._id)} />}
+    {canUseAi && <GeneratedFileActions scope={scope} sourceId={contract._id} kind="contract" updatedAt={contract.updatedAt} label="File hợp đồng" blocked={busy} canGenerate onGenerate={signal => queueContractFile(scope, contract._id, signal)} />}
     <View style={styles.actionRow}>{contract.status === 'signed' && canManageAcceptance && <Pressable disabled={busy} onPress={onCreateAcceptance} style={styles.secondaryButton}><BadgeCheck size={14} color={colors.primary} /><Text style={styles.secondaryText}>Tạo nghiệm thu</Text></Pressable>}{editable && <Pressable disabled={busy} onPress={() => { void onSave(form, contract); }} style={[styles.secondaryButton, busy && styles.disabled]}><Check size={14} color={colors.primary} /><Text style={styles.secondaryText}>Lưu nội dung</Text></Pressable>}</View>
     {editable && <Pressable disabled={busy} onPress={() => onSign(form, contract)} style={[styles.primaryButton, busy && styles.disabled]}><BadgeCheck size={15} color={colors.white} /><Text style={styles.primaryText}>Xác nhận đã ký</Text></Pressable>}
   </View></FullScreenFormModal>;
@@ -1623,7 +1674,7 @@ function AcceptanceDetailSheet({ scope, record, contract, canManage, canUseAi, b
     })}</View>
     {!!record.template && <InfoRow label="Mẫu sử dụng" value={record.template.name || record.template.originalFilename} />}
     {!!error && <ErrorCard error={error} />}
-    {canUseAi && <GeneratedFileActions scope={scope} sourceId={record._id} kind="acceptance" updatedAt={record.updatedAt} label="File biên bản nghiệm thu" canGenerate onGenerate={() => queueAcceptanceFile(scope, record._id)} />}
+    {canUseAi && <GeneratedFileActions scope={scope} sourceId={record._id} kind="acceptance" updatedAt={record.updatedAt} label="File biên bản nghiệm thu" blocked={busy} canGenerate onGenerate={signal => queueAcceptanceFile(scope, record._id, signal)} />}
     <View style={styles.actionRow}>{editable && <Pressable disabled={busy} onPress={() => { void onSave(form, record); }} style={[styles.secondaryButton, busy && styles.disabled]}><Check size={14} color={colors.primary} /><Text style={styles.secondaryText}>Lưu bản nháp</Text></Pressable>}</View>
     {editable && <Pressable disabled={busy || !form.lines.some((line) => Number(line.acceptedQuantity) > 0)} onPress={() => onComplete(form, record)} style={[styles.primaryButton, busy && styles.disabled]}><BadgeCheck size={15} color={colors.white} /><Text style={styles.primaryText}>Hoàn tất nghiệm thu</Text></Pressable>}
   </View></FullScreenFormModal>;

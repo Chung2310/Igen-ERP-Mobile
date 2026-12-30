@@ -6,6 +6,7 @@ import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAu
 import { File, Paths } from 'expo-file-system';
 import { apiRequest } from '@/core/network/apiClient';
 import { withAppLockSuspended } from '@/core/auth/appLockSuspension';
+import { boundedRequest, EXPORT_WAIT_MS, ExportTimeout } from '@/features/quotation/exportMonitor';
 import { saveAndShareExport } from '@/features/quotation/fileExport';
 import { ErpTurnForms } from './sections/ErpTurnForms';
 import { ConversationDetails } from './sections/ConversationDetails';
@@ -221,6 +222,13 @@ function GradientBorderPill({
   );
 }
 
+const QUOTATION_SUGGESTIONS = [
+  { text: 'Tạo báo giá cho khách hàng', Icon: FileText, iconColor: '#2463EB' },
+  { text: 'Lập dự toán từ bảng giá', Icon: ClipboardCheck, iconColor: '#059669' },
+  { text: 'Tìm báo giá cần duyệt', Icon: FileText, iconColor: '#4F46E5' },
+  { text: 'Nhân bản một báo giá', Icon: FileText, iconColor: '#0284C7' },
+];
+
 const ACTION_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon; iconColor: string }> = [
   { text: 'Tạo phiếu nhập hàng', Icon: PackagePlus, iconColor: '#2463EB' },
   { text: 'Lập phiếu kiểm kê kho', Icon: ClipboardCheck, iconColor: '#4F46E5' },
@@ -414,21 +422,27 @@ function formatDateLabel(iso?: string): string {
 export function ErpAssistantScreen({
   embedded = false,
   chatOnly = false,
+  quotationBranchId,
   onClose,
 }: {
   embedded?: boolean;
   chatOnly?: boolean;
+  quotationBranchId?: string;
   onClose?: () => void;
 } = {}) {
   const insets = useSafeAreaInsets();
   const {
     user,
-    activeBranchId: branchId,
+    activeBranchId,
     setActiveBranchId: setBranchId,
   } = useAuth();
 
+  const quotationOnly = Boolean(quotationBranchId);
+  const branchId = quotationBranchId || activeBranchId;
+
   // Resolve active branchId (important for admin users whose /auth/me has no branchId)
   useEffect(() => {
+    if (quotationOnly) return;
     const canSwitchBranch = user?.role === 'admin' || user?.role === 'superadmin' || !user?.branchId;
     if (!canSwitchBranch && user?.branchId) {
       if (branchId !== user.branchId) setBranchId(user.branchId);
@@ -445,16 +459,16 @@ export function ErpAssistantScreen({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [branchId, setBranchId, user?.branchId, user?.companyCode, user?.role]);
+  }, [quotationOnly, branchId, setBranchId, user?.branchId, user?.companyCode, user?.role]);
 
-  const [activeTab, setActiveTab] = useState<AssistantModuleTab>('chat');
+  const [activeTab, setActiveTab] = useState<AssistantModuleTab>(quotationOnly ? 'erp' : 'chat');
   const [hubVisible, setHubVisible] = useState(false);
   const [studioInitialTool, setStudioInitialTool] = useState<StudioTool['id'] | 'history' | null>(null);
   const [studioSubpageOpen, setStudioSubpageOpen] = useState(false);
   const [agentInChat, setAgentInChat] = useState(false);
   const [activeProject, setActiveProject] = useState<AssistantProject | null>(null);
   const [conversationId, setConversationId] = useState<string>(() => generateUuidV4());
-  const [mode, setMode] = useState<AssistantMode>('qa');
+  const [mode, setMode] = useState<AssistantMode>(quotationOnly ? 'work' : 'qa');
   const [messages, setMessages] = useState<AssistantChatMessage[]>([]);
   const [lastReply, setLastReply] = useState<AssistantReply | null>(null);
   const [attachments, setAttachments] = useState<DocumentPicker.DocumentPickerAsset[]>([]);
@@ -477,7 +491,7 @@ export function ErpAssistantScreen({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
   const [historySearchOpen, setHistorySearchOpen] = useState(false);
-  const [historyMode, setHistoryMode] = useState<AssistantMode>('qa');
+  const [historyMode, setHistoryMode] = useState<AssistantMode>(quotationOnly ? 'work' : 'qa');
   const [conversations, setConversations] = useState<AssistantConversationSummary[]>([]);
   const [historyActionItem, setHistoryActionItem] = useState<AssistantConversationSummary | null>(null);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
@@ -759,13 +773,22 @@ export function ErpAssistantScreen({
             mode,
             ...(activeProject ? { projectId: activeProject.id } : {}),
             ...payload,
+            ...(quotationOnly && { mode: 'work', moduleContext: 'quotation' }),
         };
-        const scope = { branchId, signal: controller.signal };
-        let reply = await sendAssistantTurn(turn, scope);
+        const deadline = Date.now() + EXPORT_WAIT_MS;
+        const send = () => {
+          if (!quotationOnly) return sendAssistantTurn(turn, { branchId, signal: controller.signal });
+          const remaining = deadline - Date.now();
+          const message = 'Trợ lý chưa phản hồi. Hãy kiểm tra lịch sử và chứng từ trước khi yêu cầu tạo lại file.';
+          if (remaining <= 0) throw new ExportTimeout(message);
+          return boundedRequest(signal => sendAssistantTurn(turn, { branchId, signal }),
+            Math.min(120_000, remaining), message, controller.signal);
+        };
+        let reply = await send();
         while (reply.status === 'processing' && !controller.signal.aborted) {
           await new Promise(resolve => setTimeout(resolve, 1500));
           if (controller.signal.aborted) return;
-          reply = await sendAssistantTurn(turn, scope);
+          reply = await send();
         }
 
         if (controller.signal.aborted) return;
@@ -791,6 +814,10 @@ export function ErpAssistantScreen({
         }
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (quotationOnly && err instanceof ExportTimeout) {
+          setLastReply(null);
+          setConfirmPassword('');
+        }
         const msg =
           err instanceof Error ? err.message : 'Không thể kết nối Trợ lý ERP. Vui lòng thử lại.';
         setErrorBanner(msg);
@@ -801,7 +828,7 @@ export function ErpAssistantScreen({
         }
       }
     },
-    [activeProject, assistantSettings?.chatModel, branchId, conversationId, deepResearch, mode, scrollToBottom, sending],
+    [quotationOnly, activeProject, assistantSettings?.chatModel, branchId, conversationId, deepResearch, mode, scrollToBottom, sending],
   );
 
   const onSendText = useCallback(
@@ -847,6 +874,7 @@ export function ErpAssistantScreen({
         name: asset.fileName || `image-${Date.now()}-${idx + 1}.jpg`,
         mimeType: asset.mimeType || 'image/jpeg',
         size: asset.fileSize ?? undefined,
+        lastModified: Date.now(),
       }));
       setAttachments(mapped);
     } catch (err) {
@@ -874,6 +902,7 @@ export function ErpAssistantScreen({
         name: asset.fileName || `camera-${Date.now()}.jpg`,
         mimeType: asset.mimeType || 'image/jpeg',
         size: asset.fileSize ?? undefined,
+        lastModified: Date.now(),
       }]);
     } catch (err) {
       Alert.alert('Không chụp được ảnh', err instanceof Error ? err.message : 'Vui lòng thử lại.');
@@ -1105,7 +1134,7 @@ export function ErpAssistantScreen({
               <MenuLinesIcon size={20} color={colors.ink} />
             </Pressable>
 
-            {isChatSurface ? (
+            {quotationOnly ? <Text style={styles.headerSectionTitle}>Trợ lý báo giá</Text> : isChatSurface ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Chọn chế độ trò chuyện"
@@ -1245,7 +1274,7 @@ export function ErpAssistantScreen({
             <IgenSparkleMark size={40} />
             <View style={styles.welcomeGreetingCol}>
               <Text style={styles.welcomeSubGreeting}>
-                {activeTab === 'erp' ? 'Trợ lý thao tác ERP' : getTimeOfDayGreeting()}
+                {quotationOnly ? 'Trợ lý báo giá' : activeTab === 'erp' ? 'Trợ lý thao tác ERP' : getTimeOfDayGreeting()}
               </Text>
               <Text numberOfLines={1} style={styles.welcomeUserName}>
                 {greetingName || 'iGen AI'}
@@ -1256,7 +1285,7 @@ export function ErpAssistantScreen({
           {assistantSettings?.showSuggestions !== false ? (
             <View style={styles.quickActionPillList}>
               {activeTab === 'erp'
-                ? ACTION_SUGGESTIONS.map(({ text, Icon, iconColor }, idx) => (
+                ? (quotationOnly ? QUOTATION_SUGGESTIONS : ACTION_SUGGESTIONS).map(({ text, Icon, iconColor }, idx) => (
                     <GradientBorderPill
                       key={text}
                       id={`erp-${idx}`}
@@ -1344,7 +1373,12 @@ export function ErpAssistantScreen({
                       {item.files.map((file) => (
                         <Pressable accessibilityRole="button" key={file.id} style={styles.metaRow} onPress={async () => {
                           try {
-                            const blob = await apiRequest<Blob>(`/chatbot/assistant/conversations/${encodeURIComponent(file.conversationId)}/files/${encodeURIComponent(file.id)}`, { responseType: 'blob', headers: branchId ? { 'x-branch-id': branchId } : undefined });
+                            const load = (signal?: AbortSignal) => apiRequest<Blob>(
+                              `/chatbot/assistant/conversations/${encodeURIComponent(file.conversationId)}/files/${encodeURIComponent(file.id)}`,
+                              { responseType: 'blob', signal, headers: branchId ? { 'x-branch-id': branchId } : undefined });
+                            const blob = quotationOnly
+                              ? await boundedRequest(load, 120_000, 'Tải file quá thời gian chờ. Hãy tải lại từ tin nhắn này.')
+                              : await load();
                             if (blob.type && file.mimeType && blob.type.split(';')[0] !== file.mimeType.split(';')[0]) throw new Error('Máy chủ trả về tệp sai định dạng.');
                             await saveAndShareExport(blob, file.fileName, file.mimeType);
                           } catch (err) { Alert.alert('Không tải được tệp', err instanceof Error ? err.message : 'Vui lòng thử lại.'); }
@@ -1479,7 +1513,7 @@ export function ErpAssistantScreen({
                     ? 'Đang ghi âm giọng nói...'
                     : transcribingVoice
                       ? 'Đang chuyển giọng nói thành văn bản...'
-                      : 'Hỏi tôi bất cứ điều gì'
+                      : quotationOnly ? 'Nhập yêu cầu báo giá hoặc dự toán...' : 'Hỏi tôi bất cứ điều gì'
                 }
                 placeholderTextColor={recordingVoice ? '#DC2626' : '#94A3B8'}
                 multiline
@@ -1625,7 +1659,7 @@ export function ErpAssistantScreen({
                         ? 'AI đang trả lời...'
                         : voiceModeActive
                           ? 'Nói hoặc hỏi trợ lý...'
-                          : activeTab === 'erp'
+                          : quotationOnly ? 'Nhập yêu cầu báo giá hoặc dự toán...' : activeTab === 'erp'
                             ? 'Yêu cầu thao tác ERP...'
                             : 'Hỏi tôi bất cứ điều gì'
               }
@@ -1974,7 +2008,7 @@ export function ErpAssistantScreen({
                 </View>
               </View>
 
-              <CenteringChipBar
+              {!quotationOnly && <CenteringChipBar
                 items={[
                   { key: 'qa', label: 'Trò chuyện' },
                   { key: 'work', label: 'Thao tác' },
@@ -1982,7 +2016,7 @@ export function ErpAssistantScreen({
                 activeKey={historyMode}
                 onSelect={onSelectHistoryCategory}
                 style={{ marginBottom: 8 }}
-              />
+              />}
 
               {/* Clean minimalist conversation list */}
               {historyLoading ? (

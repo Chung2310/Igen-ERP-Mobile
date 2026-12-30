@@ -2,6 +2,7 @@ export type QuoteKind = 'estimate' | 'customer';
 export type QuoteStatus = 'draft' | 'needs_info' | 'pending_review' | 'approved' | 'rejected';
 
 export type QuoteLine = {
+  attributes?: Record<string, string>;
   source?: 'catalog' | 'supplemental';
   supplementalFor?: string;
   catalogItemId: string;

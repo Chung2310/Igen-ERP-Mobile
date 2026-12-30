@@ -121,6 +121,7 @@ export type AssistantConversationState = {
 };
 
 export type AssistantTurnInput = {
+  moduleContext?: 'quotation';
   workflowSelection?: { id: string; value: string };
   formValues?: { id: string; values: Record<string, AssistantValue>; referenceSelections?: Record<string, string[]>; skipReferenceKeys?: string[] };
   skipReferenceKeys?: string[];

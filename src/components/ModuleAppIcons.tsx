@@ -20,6 +20,7 @@ const MODULE_PALETTES: Record<string, IconPalette> = {
   'worker-management': { from: '#86DA1C', to: '#4BB60B', accent: '#5DC210' },
   'student-management': { from: '#1EC5B5', to: '#0A968D', accent: '#11A79B' },
   resources: { from: '#FFD22A', to: '#F4A307', accent: '#F7B010' },
+  'social-marketing': { from: '#559BFF', to: '#3153DF', accent: '#3868EB' },
   quotes: { from: '#22CA7E', to: '#0DA361', accent: '#14B06B' },
   inventory: { from: '#3E7EFF', to: '#1E54E8', accent: '#2860EE' },
   'retail-sales': { from: '#FF9E2C', to: '#EB6209', accent: '#F27814' },
@@ -170,6 +171,14 @@ function renderGlyph(slug: string, accent: string) {
         </>
       );
 
+    case 'social-marketing':
+      return (
+        <>
+          <Path d="M12 23H22L38 15V39L22 31H12Z M16 32H22L25 41H19Z" fill="#FFFFFF" />
+          <Path d="M41 22Q46 27 41 32M22 24V30" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
+          <Path d="M22 24V30" stroke={accent} strokeWidth={2} />
+        </>
+      );
     case 'quotes':
       return (
         <>

@@ -1,3 +1,5 @@
+import { boundedRequest, EXPORT_REQUEST_MS } from './exportMonitor';
+import type { copyChanges } from './quoteProducts';
 import { apiRequest } from '@/core/network/apiClient';
 import type {
   CatalogItem,
@@ -27,7 +29,7 @@ function scopedPath(path: string, scope: QuotationScope) {
 
 function scopedOptions(
   scope: QuotationScope,
-  options: { method?: string; body?: unknown; headers?: Record<string, string>; responseType?: 'json' | 'blob' } = {},
+  options: { signal?: AbortSignal; method?: string; body?: unknown; headers?: Record<string, string>; responseType?: 'json' | 'blob' } = {},
 ) {
   return {
     ...options,
@@ -130,11 +132,17 @@ export async function loadQuoteTemplates(scope: QuotationScope, category: 'quote
 }
 
 export async function loadCatalog(scope: QuotationScope) {
-  const result = await apiRequest<{ items: CatalogItem[] }>(
-    scopedPath('/quotation/catalog?status=active&page=1&pageSize=1000', scope),
-    scopedOptions(scope),
-  );
-  return result.items;
+  const items: CatalogItem[] = [];
+  let page: number | null = 1;
+  while (page) {
+    const result: { items: CatalogItem[]; nextPage: number | null } = await apiRequest(
+      scopedPath(`/quotation/catalog?status=active&page=${page}&pageSize=1000`, scope),
+      scopedOptions(scope),
+    );
+    items.push(...result.items);
+    page = result.nextPage;
+  }
+  return items;
 }
 
 export async function createQuoteRequest(
@@ -179,31 +187,34 @@ export async function createEstimate(
   scope: QuotationScope,
   input: {
     requestId: string;
-    items: Array<{ catalogItemId: string; quantity: number; unit: string; attributes: Record<string, string>; catalogUpdatedAt: string }>;
+    items: Array<{ catalogItemId: string; quantity: number; unit: string; attributes: Record<string, string>; catalogUpdatedAt: string; note?: string }>;
     idempotencyKey: string;
     customerName: string;
     customerEmail: string;
     customerPhone: string;
   },
 ) {
-  const result = await apiRequest<{ quote: Quote }>(
-    scopedPath('/quotation/quotes', scope),
-    scopedOptions(scope, { method: 'POST', body: input }),
-  );
-  return result.quote;
+  return saveEstimate(scope, '/quotation/quotes', input);
+}
+
+export type ExportReceipt = { jobId: string; status: GeneratedExportJob['status'] };
+
+async function enqueueFile(scope: QuotationScope, path: string, parent?: AbortSignal, post = false) {
+  const receipt = await boundedRequest(signal => apiRequest<ExportReceipt>(scopedPath(path, scope),
+    scopedOptions(scope, { signal, ...(post && { method: 'POST', body: {} }) })),
+    EXPORT_REQUEST_MS, 'ERP chưa xác nhận yêu cầu tạo file sau 30 giây. Hãy kiểm tra tiến độ trước khi tạo lại.', parent);
+  if (!receipt?.jobId) throw new Error('ERP chưa trả về mã tác vụ tạo file.');
+  return receipt;
 }
 
 export async function queueDraftEstimateExport(scope: QuotationScope, quoteId: string) {
   return queueEstimateExport(scope, quoteId, true);
 }
 
-export async function queueEstimateExport(scope: QuotationScope, quoteId: string, draft: boolean) {
+export async function queueEstimateExport(scope: QuotationScope, quoteId: string, draft: boolean, signal?: AbortSignal) {
   const query = new URLSearchParams({ background: '1' });
   if (draft) query.set('draft', '1');
-  return apiRequest<{ jobId: string; status: string }>(
-    scopedPath(`/quotation/quotes/${encodeURIComponent(quoteId)}/export?${query}`, scope),
-    scopedOptions(scope),
-  );
+  return enqueueFile(scope, `/quotation/quotes/${encodeURIComponent(quoteId)}/export?${query}`, signal);
 }
 
 export async function createCustomerQuote(
@@ -219,10 +230,10 @@ export async function createCustomerQuote(
     items: Array<{ catalogItemId: string; quantity: number; unit: string; catalogUpdatedAt: string }>;
   },
 ) {
-  const result = await apiRequest<{ quote: Quote }>(
+  const result = await boundedRequest(signal => apiRequest<{ quote: Quote }>(
     scopedPath('/quotation/customer-quotes', scope),
-    scopedOptions(scope, { method: 'POST', body: input }),
-  );
+    scopedOptions(scope, { method: 'POST', body: input, signal }),
+  ), 60_000, 'ERP chưa phản hồi. Hãy kiểm tra danh sách báo giá trước khi tạo lại.');
   return result.quote;
 }
 
@@ -238,19 +249,16 @@ export async function createEstimateFromCustomerQuote(scope: QuotationScope, inp
   sourceRequirements: string;
   idempotencyKey: string;
 }) {
-  const result = await apiRequest<{ quote: Quote }>(scopedPath('/quotation/quotes/from-customer', scope), scopedOptions(scope, {
-    method: 'POST', body: input,
-  }));
-  return result.quote;
+  return saveEstimate(scope, '/quotation/quotes/from-customer', input);
 }
 
 export type GeneratedFileRef = { id: string; filename: string; mimeType?: string; createdAt?: string };
 export type GeneratedExportJob = { id: string; status: 'queued' | 'running' | 'completed' | 'failed'; error?: string; filename?: string; fileId?: string; createdAt?: string; updatedAt?: string };
 
-export async function getLatestGeneratedFile(scope: QuotationScope, sourceId: string, kind: string) {
+export async function getLatestGeneratedFile(scope: QuotationScope, sourceId: string, kind: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ sourceId, kind });
   return apiRequest<{ file: GeneratedFileRef | null; job: GeneratedExportJob | null }>(
-    scopedPath(`/quotation/generated-export-files/latest?${query}`, scope), scopedOptions(scope),
+    scopedPath(`/quotation/generated-export-files/latest?${query}`, scope), scopedOptions(scope, { signal }),
   );
 }
 
@@ -258,14 +266,15 @@ export async function getGeneratedExportJob(scope: QuotationScope, jobId: string
   return apiRequest<{ job: GeneratedExportJob }>(scopedPath(`/quotation/export-jobs/${encodeURIComponent(jobId)}`, scope), scopedOptions(scope));
 }
 
-export async function retryCustomerQuoteExport(scope: QuotationScope, quoteId: string) {
-  return apiRequest<{ jobId: string; status: GeneratedExportJob['status'] }>(
-    scopedPath(`/quotation/quotes/${encodeURIComponent(quoteId)}/export/retry`, scope), scopedOptions(scope, { method: 'POST', body: {} }),
-  );
+export async function retryCustomerQuoteExport(scope: QuotationScope, quoteId: string, signal?: AbortSignal) {
+  return enqueueFile(scope, `/quotation/quotes/${encodeURIComponent(quoteId)}/export/retry`, signal, true);
 }
 
-export async function downloadGeneratedFile(scope: QuotationScope, fileId: string) {
-  return apiRequest<Blob>(scopedPath(`/quotation/files/${encodeURIComponent(fileId)}/download`, scope), scopedOptions(scope, { responseType: 'blob' }));
+export async function downloadGeneratedFile(scope: QuotationScope, fileId: string, parent?: AbortSignal) {
+  return boundedRequest(signal => apiRequest<Blob>(
+    scopedPath(`/quotation/files/${encodeURIComponent(fileId)}/download?current=1`, scope),
+    scopedOptions(scope, { responseType: 'blob', signal })),
+    120_000, 'Tải file quá thời gian chờ. Hãy tải lại file đã lưu, không cần tạo lại.', parent);
 }
 
 export async function downloadQuotationTemplate(scope: QuotationScope, id: string) {
@@ -434,9 +443,9 @@ export async function updateBudgetPlan(scope: QuotationScope, id: string, change
   return apiRequest<SavedBudgetPlan>(scopedPath(`/quotation/budget-plans/${encodeURIComponent(id)}`, scope), scopedOptions(scope, { method: 'PATCH', body: change }));
 }
 
-export async function queueBudgetExport(scope: QuotationScope, id: string, templateId = 'none') {
+export async function queueBudgetExport(scope: QuotationScope, id: string, templateId = 'none', signal?: AbortSignal) {
   const query = new URLSearchParams({ background: '1', templateId });
-  return apiRequest<{ jobId: string; status: string }>(scopedPath(`/quotation/budget-plans/${encodeURIComponent(id)}/export?${query}`, scope), scopedOptions(scope));
+  return enqueueFile(scope, `/quotation/budget-plans/${encodeURIComponent(id)}/export?${query}`, signal);
 }
 
 export async function listContracts(scope: QuotationScope) {
@@ -473,8 +482,8 @@ export async function signContract(scope: QuotationScope, contract: QuotationCon
   return result.contract;
 }
 
-export async function queueContractFile(scope: QuotationScope, id: string) {
-  return apiRequest<{ jobId: string; status: string }>(scopedPath(`/quotation/contracts/${encodeURIComponent(id)}/file?background=1`, scope), scopedOptions(scope));
+export async function queueContractFile(scope: QuotationScope, id: string, signal?: AbortSignal) {
+  return enqueueFile(scope, `/quotation/contracts/${encodeURIComponent(id)}/file?background=1`, signal);
 }
 
 export async function listAcceptanceRecords(scope: QuotationScope) {
@@ -501,12 +510,12 @@ export async function getAcceptanceRecord(scope: QuotationScope, id: string) {
   return apiRequest<{ record: AcceptanceRecord; contract: QuotationContract }>(scopedPath(`/quotation/acceptance-records/${encodeURIComponent(id)}`, scope), scopedOptions(scope));
 }
 
-export async function queueAcceptanceFile(scope: QuotationScope, id: string) {
-  return apiRequest<{ jobId: string; status: string }>(scopedPath(`/quotation/acceptance-records/${encodeURIComponent(id)}/file?background=1`, scope), scopedOptions(scope));
+export async function queueAcceptanceFile(scope: QuotationScope, id: string, signal?: AbortSignal) {
+  return enqueueFile(scope, `/quotation/acceptance-records/${encodeURIComponent(id)}/file?background=1`, signal);
 }
 
-export async function queueSettlementFile(scope: QuotationScope, id: string) {
-  return apiRequest<{ jobId: string; status: string }>(scopedPath(`/quotation/acceptance-records/${encodeURIComponent(id)}/settlement/file?background=1`, scope), scopedOptions(scope));
+export async function queueSettlementFile(scope: QuotationScope, id: string, signal?: AbortSignal) {
+  return enqueueFile(scope, `/quotation/acceptance-records/${encodeURIComponent(id)}/settlement/file?background=1`, signal);
 }
 
 export async function loadDocumentTemplates(scope: QuotationScope, category: 'contract' | 'acceptance' | 'settlement') {
@@ -521,4 +530,55 @@ export async function loadDocumentTemplates(scope: QuotationScope, category: 'co
 export async function loadPriceLists(scope: QuotationScope) {
   const result = await apiRequest<{ files: Array<{ _id: string; originalFilename: string; bytes: number; updatedAt?: string; productCount?: number; skippedRows?: number }> }>(scopedPath('/quotation/price-list', scope), scopedOptions(scope));
   return result.files;
+}
+
+export type CloneReview = {
+  version: string;
+  canReadPrices: boolean;
+  templateMissing: boolean;
+  changes: { index: number; name: string; oldPrice: number; price: number | null; currency: string }[];
+};
+
+export async function reviewClone(scope: QuotationScope, quote: Quote) {
+  const data = await apiRequest<{ quote: Quote; cloneReview: CloneReview }>(
+    scopedPath(`/quotation/quotes/${encodeURIComponent(quote._id)}?clonePreview=1`, scope), scopedOptions(scope),
+  );
+  if (!data.cloneReview || data.quote.updatedAt !== quote.updatedAt) {
+    throw new Error('Chứng từ đã thay đổi. Hãy tải lại trước khi nhân bản.');
+  }
+  return data.cloneReview;
+}
+
+export type Recipient = { customerName: string; customerPhone: string; customerEmail: string };
+
+export function cloneQuote(scope: QuotationScope, quote: Quote, body: Recipient & ReturnType<typeof copyChanges> & {
+  priceVersion: string; idempotencyKey: string; templateId?: string;
+  shippingFee?: number; useCurrentPrices: boolean; copyNotes: boolean;
+}) {
+  const path = quote.kind === 'customer' ? 'customer-quotes' : 'quotes';
+  return boundedRequest(signal => apiRequest<{ quote: Quote; exportWarning?: string }>(
+    scopedPath(`/quotation/${path}/${encodeURIComponent(quote._id)}/clone`, scope),
+    scopedOptions(scope, { method: 'POST', body, signal, headers: { 'If-Unmodified-Since': quote.updatedAt } }),
+  ), 60_000, 'ERP chưa phản hồi. Hãy kiểm tra danh sách chứng từ trước khi nhân bản lại.');
+}
+
+export function returnToDraft(scope: QuotationScope, quote: Quote) {
+  return apiRequest<{ quote: Quote }>(
+    scopedPath(`/quotation/quotes/${encodeURIComponent(quote._id)}/return-to-draft`, scope),
+    scopedOptions(scope, { method: 'POST', body: {}, headers: { 'If-Unmodified-Since': quote.updatedAt } }),
+  );
+}
+
+export async function createDirectEstimate(scope: QuotationScope, body: Recipient & {
+  templateId: string; idempotencyKey: string;
+  items: { catalogItemId: string; quantity: number; unit: string; catalogUpdatedAt: string; note?: string }[];
+}) {
+  return saveEstimate(scope, '/quotation/quotes/direct', body);
+}
+
+async function saveEstimate(scope: QuotationScope, path: string, body: { idempotencyKey: string }) {
+  const result = await boundedRequest(signal => apiRequest<{ quote: Quote }>(
+    scopedPath(path, scope), scopedOptions(scope, { method: 'POST', body, signal })),
+    120_000, 'ERP chưa phản hồi. Hãy kiểm tra danh sách dự toán trước khi tạo lại.');
+  return result.quote;
 }
