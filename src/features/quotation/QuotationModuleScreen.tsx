@@ -73,6 +73,8 @@ import { showAppAlert, showHrConfirm } from '@/features/hr/components/HrConfirmM
 import { useAuth } from '@/core/auth/AuthProvider';
 import { fetchCompanyBranches, type ErpBranch } from '@/features/overview/overviewApi';
 import {
+  createDirectEstimate,
+  returnToDraft,
   analyzeQuoteRequest,
   approveQuote,
   createCustomerQuote,
@@ -81,8 +83,6 @@ import {
   createEstimate,
   createQuoteRequest,
   deleteQuote,
-  downloadGeneratedFile,
-  getLatestGeneratedFile,
   getQuote,
   listQuotes,
   loadCatalog,
@@ -107,10 +107,12 @@ import type {
   QuoteTemplate,
   QuotationScope,
 } from '@/features/quotation/types';
-import { saveExport } from '@/features/quotation/fileExport';
 import { DateTimeField } from '@/features/quotation/DateTimeField';
 import { BudgetPlannerPanel, CatalogPanel, ContractWorkflowPanel, GeneratedFilePanel, QuoteTemplatePanel, useGeneratedFileActions } from '@/features/quotation/QuotationExtraPanels';
 import { colors } from '@/theme/colors';
+
+import { ErpAssistantScreen } from '@/features/assistant/ErpAssistantScreen';
+import { CloneForm, DraftForm, ProductPicker, type EditorTarget, type ProductRow } from './QuoteForms';
 
 const emptyStats: QuoteListStats = {
   total: 0,
@@ -205,9 +207,10 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Không thể hoàn tất thao tác với ERP.';
 }
 
-type QuotationSection = 'budget' | 'customerQuotes' | 'estimates' | 'contracts' | 'acceptance' | 'templates' | 'catalog';
+type QuotationSection = 'assistant' | 'budget' | 'customerQuotes' | 'estimates' | 'contracts' | 'acceptance' | 'templates' | 'catalog';
 
 const QUOTATION_ICON_PALETTE: Record<QuotationSection, { from: string; to: string; accent: string }> = {
+  assistant: { from: '#6366F1', to: '#4338CA', accent: '#4338CA' },
   budget: { from: '#24B96E', to: '#128E52', accent: '#128E52' },
   customerQuotes: { from: '#2E8AF6', to: '#1D5FE0', accent: '#1D5FE0' },
   estimates: { from: '#4C7CF8', to: '#2852D6', accent: '#2852D6' },
@@ -218,6 +221,7 @@ const QUOTATION_ICON_PALETTE: Record<QuotationSection, { from: string; to: strin
 };
 
 function QuotationTabIcon({ id, size = 34 }: { id: QuotationSection; size?: number }) {
+  if (id === 'assistant') return <Sparkles size={size} color={QUOTATION_ICON_PALETTE.assistant.accent} />;
   const palette = QUOTATION_ICON_PALETTE[id];
   const gradId = `qtTab_${id}`;
   return (
@@ -314,6 +318,7 @@ export function QuotationModuleScreen() {
   const allNavigation: Array<{ key: QuotationSection; label: string; subtitle: string; permission: string }> = [
     { key: 'estimates', label: 'Dự toán', subtitle: 'Lập dự toán AI, duyệt & xuất mẫu', permission: 'quotation:read' },
     { key: 'customerQuotes', label: 'Báo giá khách', subtitle: 'Tạo báo giá gửi khách & chuyển dự toán', permission: 'quotation:read' },
+    { key: 'assistant', label: 'Trợ lý báo giá', subtitle: 'Tra cứu, tạo và sửa chứng từ', permission: 'quotation:read' },
     { key: 'contracts', label: 'Hợp đồng', subtitle: 'Tạo, ký & xuất file hợp đồng', permission: 'quotation-contract:read' },
     { key: 'acceptance', label: 'Nghiệm thu', subtitle: 'Biên bản nghiệm thu & quyết toán', permission: 'quotation-acceptance:read' },
     { key: 'templates', label: 'Mẫu tài liệu', subtitle: 'Quản lý mẫu báo giá, dự toán, hợp đồng', permission: 'quotation-template:read' },
@@ -342,7 +347,7 @@ export function QuotationModuleScreen() {
     : 'Chọn chi nhánh';
   const scope = useMemo<QuotationScope>(() => ({ companyCode: user?.companyCode, branchId: activeBranchId }), [activeBranchId, user?.companyCode]);
   const sectionTitles: Record<QuotationSection, string> = {
-    budget: 'Ngân sách', customerQuotes: 'Báo giá khách', estimates: 'Dự toán', contracts: 'Hợp đồng', acceptance: 'Nghiệm thu', templates: 'Mẫu tài liệu', catalog: 'Bảng giá',
+    assistant: 'Trợ lý báo giá', budget: 'Ngân sách', customerQuotes: 'Báo giá khách', estimates: 'Dự toán', contracts: 'Hợp đồng', acceptance: 'Nghiệm thu', templates: 'Mẫu tài liệu', catalog: 'Bảng giá',
   };
   const sheetBottomPad = Math.max(insets.bottom, 16) + 12;
 
@@ -405,8 +410,11 @@ export function QuotationModuleScreen() {
       />
     ) : null}
     <Animated.View style={[styles.moduleContent, sectionTransition.animatedStyle]}>
-      {activeSection === 'estimates' && <QuoteWorkspaceScreen kind="estimate" scope={scope} onCreateContract={(quote) => { setQuoteForContract(quote); handleSectionChange('contracts'); }} />}
-      {activeSection === 'customerQuotes' && <QuoteWorkspaceScreen kind="customer" scope={scope} onEstimateCreated={() => handleSectionChange('estimates')} />}
+      {activeSection === 'assistant' && (scope.branchId
+        ? <ErpAssistantScreen key={scope.branchId} embedded chatOnly quotationBranchId={scope.branchId} />
+        : <Text style={styles.emptyCopy}>Chọn chi nhánh để sử dụng trợ lý báo giá.</Text>)}
+      {activeSection === 'estimates' && <QuoteWorkspaceScreen key={scope.branchId} kind="estimate" scope={scope} onCreateContract={(quote) => { setQuoteForContract(quote); handleSectionChange('contracts'); }} />}
+      {activeSection === 'customerQuotes' && <QuoteWorkspaceScreen key={scope.branchId} kind="customer" scope={scope} onEstimateCreated={() => handleSectionChange('estimates')} />}
       {activeSection === 'budget' && <BudgetPlannerPanel scope={scope} canManage={hasPermission(permissions, 'quotation:manage')} canManageCatalog={hasPermission(permissions, 'quotation-price-book:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
       {activeSection === 'contracts' && <ContractWorkflowPanel scope={scope} view="contracts" initialQuote={quoteForContract} onInitialQuoteHandled={() => setQuoteForContract(null)} canReadContracts={hasPermission(permissions, 'quotation-contract:read')} canReadAcceptances={hasPermission(permissions, 'quotation-acceptance:read')} canReadTemplates={hasPermission(permissions, 'quotation-template:read')} canManage={hasPermission(permissions, 'quotation-contract:manage')} canManageAcceptance={hasPermission(permissions, 'quotation-acceptance:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
       {activeSection === 'acceptance' && <ContractWorkflowPanel scope={scope} view="acceptances" canReadContracts={hasPermission(permissions, 'quotation-contract:read')} canReadAcceptances={hasPermission(permissions, 'quotation-acceptance:read')} canReadTemplates={hasPermission(permissions, 'quotation-template:read')} canManage={hasPermission(permissions, 'quotation-acceptance:manage')} canManageAcceptance={hasPermission(permissions, 'quotation-acceptance:manage')} canUseAi={hasPermission(permissions, 'quotation-ai:manage')} />}
@@ -451,7 +459,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
   const canUseAi = hasPermission(permissions, 'quotation-ai:manage');
   const canManageContract = hasPermission(permissions, 'quotation-contract:manage');
   const canCreate = canManage
-    && hasPermission(permissions, 'quotation-ai:manage')
+    && (kind === 'estimate' || canUseAi)
     && hasPermission(permissions, 'quotation-template:read')
     && hasPermission(permissions, 'quotation-price-book:read');
   const canSelectErpCustomers = Boolean(user?.enabledModules?.includes('customer') && hasPermission(permissions, 'customer:read'));
@@ -470,6 +478,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [cloneSource, setCloneSource] = useState<Quote | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailQuote, setDetailQuote] = useState<Quote | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -529,15 +538,24 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
     setReloadKey((value) => value + 1);
   }
 
+  function openCopy(copy: Quote, warning?: string) {
+    setCloneSource(null);
+    setDetailQuote(copy);
+    setSelectedId(copy._id);
+    refresh();
+    if (warning) showAppAlert({ title: 'Đã nhân bản', message: warning, tone: 'info' });
+  }
+
   function loadMoreQuotes() {
     if (loading || loadingMore || page >= totalPages) return;
     setPage((value) => value + 1);
   }
 
-  async function runQuoteAction(action: 'submit' | 'approve' | 'reject' | 'delete', reason?: string, changes?: Record<string, unknown>) {
+  async function runQuoteAction(action: 'return' | 'submit' | 'approve' | 'reject' | 'delete', reason?: string, changes?: Record<string, unknown>) {
     if (!detailQuote) return;
     setActionBusy(true);
     try {
+      if (action === 'return') await returnToDraft(scope, detailQuote);
       if (action === 'submit') await submitQuoteForReview(scope, detailQuote);
       if (action === 'approve') {
         const target = changes ? await updateQuote(scope, detailQuote, changes) : detailQuote;
@@ -656,7 +674,8 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
           ) : quotes.length > 0 ? (
             <View style={styles.listFlat}>
               {quotes.map((quote) => (
-                <QuoteRow key={quote._id} quote={quote} onPress={() => setSelectedId(quote._id)} />
+                <QuoteRow key={quote._id} quote={quote} onPress={() => setSelectedId(quote._id)}
+                  onClone={canManage && (quote.lines?.length || quote.missingProducts?.length) ? () => setCloneSource(quote) : undefined} />
               ))}
             </View>
           ) : scopeReady && !error ? (
@@ -677,6 +696,7 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
       ) : null}
 
       <NewQuoteSheet
+        canUseAi={canUseAi}
         visible={creating}
         kind={kind}
         scope={scope}
@@ -689,9 +709,14 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
         }}
       />
 
+      {cloneSource && <CloneForm scope={scope} quote={cloneSource} onCreated={openCopy} onClose={() => setCloneSource(null)} />}
       <FullScreenFormModal visible={Boolean(selectedId)} title={kind === 'customer' ? 'Chi tiết báo giá' : 'Chi tiết dự toán'} onClose={() => setSelectedId(null)} scrollable={false}>
         <View style={{ flex: 1 }}>
           {detailLoading || !detailQuote ? <BrandLoader size={42} style={styles.loading} /> : <QuoteDetail
+            key={detailQuote._id + detailQuote.updatedAt}
+            canReadCatalog={hasPermission(permissions, 'quotation-price-book:read')}
+            onReturn={() => void runQuoteAction('return')}
+            onCloned={openCopy}
             quote={detailQuote}
             scope={scope}
             canManage={canManage}
@@ -718,22 +743,28 @@ function QuoteWorkspaceScreen({ kind, scope, onEstimateCreated, onCreateContract
   );
 }
 
-function QuoteRow({ quote, onPress }: { quote: Quote; onPress: () => void }) {
+function QuoteRow({ quote, onPress, onClone }: { quote: Quote; onPress: () => void; onClone?: () => void }) {
   const stColor = statusTextColor(quote.status);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.cleanRow, pressed && styles.cleanRowPressed]}>
-      <View style={styles.cleanRowBody}>
+    <View style={styles.cleanRow}>
+      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.cleanRowBody, pressed && styles.cleanRowPressed]}>
         <View style={styles.cleanRowTopLine}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={styles.cleanTitleLine}>
             <Text style={styles.quoteRowTitle}>{quote.customerName || 'Khách hàng chưa xác định'}</Text>
           </Text>
         </View>
-        <Text numberOfLines={1} style={styles.cleanSubMeta}>
-          {formatDate(quote.createdAt)} · {quote.lines?.length ?? 0} hạng mục · <Text style={styles.cleanRowMoney}>{formatMoney(quote.total, quote.currency)}</Text>
+        <Text style={styles.cleanSubMeta}>
+          {quote.quoteNumber} · {formatDate(quote.createdAt)} · {(quote.lines?.length ?? 0) + (quote.missingProducts?.length ?? 0)} hạng mục
+          {quote.kind !== 'customer' && <Text style={styles.cleanRowMoney}> · {formatMoney(quote.total, quote.currency)}</Text>}
         </Text>
         <Text style={[styles.cleanStatusText, { color: stColor }]}>{statusLabel(quote.status)}</Text>
-      </View>
-    </Pressable>
+      </Pressable>
+      {onClone && <Pressable accessibilityRole="button" accessibilityLabel={'Nhân bản ' + quote.quoteNumber}
+        onPress={onClone} style={styles.cloneButton}>
+        <Files size={16} color={colors.primary} />
+        <Text style={styles.flatAddLinkText}>Nhân bản</Text>
+      </Pressable>}
+    </View>
   );
 }
 
@@ -743,6 +774,7 @@ function QuoteDetail({
   canManage,
   canApprove,
   canManageContract,
+  canReadCatalog, onReturn, onCloned,
   canUseAi,
   busy,
   onCreateEstimate,
@@ -759,6 +791,9 @@ function QuoteDetail({
   canManage: boolean;
   canApprove: boolean;
   canManageContract: boolean;
+  canReadCatalog: boolean;
+  onReturn: () => void;
+  onCloned: (copy: Quote, warning?: string) => void;
   canUseAi: boolean;
   busy: boolean;
   onCreateEstimate: () => void;
@@ -785,18 +820,18 @@ function QuoteDetail({
   const [completionDate, setCompletionDate] = useState(quote.completionDate ?? '');
   const [additionalInformation, setAdditionalInformation] = useState<Record<string, string>>(quote.additionalInformation ?? {});
   const [revisionRequirements, setRevisionRequirements] = useState(quote.revisionRequirements ?? '');
-  const [savedExport, setSavedExport] = useState<{ id: string; filename: string; mimeType?: string; createdAt?: string } | null>(null);
-  const [exportJobStatus, setExportJobStatus] = useState<'queued' | 'running' | 'completed' | 'failed' | ''>('');
-  const [exportError, setExportError] = useState('');
-  const [exportBusy, setExportBusy] = useState(false);
-  const [exportRefresh, setExportRefresh] = useState(0);
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const badge = statusColor(quote.status);
   const canApproveThis = canApprove && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || (quote.kind === 'customer' && quote.status === 'rejected'));
-  const editable = canManage && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || quote.status === 'rejected');
+  const [cloning, setCloning] = useState(false);
+  const [editor, setEditor] = useState<EditorTarget | null>(null);
+  const customerDraft = canManage && quote.kind === 'customer' && quote.status === 'draft';
+  const canEditProducts = customerDraft || (canManage && quote.kind !== 'customer' && ['draft', 'needs_info'].includes(quote.status));
+  const canClone = canManage && !!(quote.lines.length || quote.missingProducts?.length);
+  const canReturn = canApprove && quote.status === 'approved';
+  const editable = quote.kind !== 'customer' && canManage && (quote.status === 'draft' || quote.status === 'needs_info' || quote.status === 'pending_review' || quote.status === 'rejected');
   const hasUnpricedSupplemental = supplementalProducts.some((item) => item.priceUnavailable || !item.unitPrice.trim());
-  const customerExportOutdated = Boolean(savedExport && (!savedExport.createdAt || new Date(savedExport.createdAt).getTime() < new Date(quote.updatedAt).getTime()));
   const hasIncompleteSupplementalProduct = supplementalProducts.some((item) => {
     const hasContent = Boolean(item.name.trim() || item.description.trim() || item.unit.trim() || item.quantity.trim() || item.unitPrice.trim());
     if (!hasContent) return false;
@@ -909,10 +944,10 @@ function QuoteDetail({
       return;
     }
     try {
-      const changes = hasUnsavedChanges ? quoteEditPayload(false) : undefined;
+      const changes = editable && hasUnsavedChanges ? quoteEditPayload(false) : undefined;
       showHrConfirm({
         title: 'Duyệt báo giá?',
-        message: `${quote.quoteNumber} · ${quote.customerName}\nTổng tạm tính: ${formatMoney(liveTotal, quote.currency)}${changes ? '\nCác thay đổi sẽ được lưu trước khi duyệt.' : ''}`,
+        message: quote.kind === 'customer' ? `${quote.quoteNumber} · ${quote.customerName}` : `${quote.quoteNumber} · ${quote.customerName}\nTổng tạm tính: ${formatMoney(liveTotal, quote.currency)}${changes ? '\nCác thay đổi sẽ được lưu trước khi duyệt.' : ''}`,
         confirmLabel: 'Duyệt báo giá',
         destructive: false,
         tone: 'success',
@@ -926,45 +961,6 @@ function QuoteDetail({
     setSupplementalProducts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...changes } : item));
   }
 
-  useEffect(() => {
-    if (quote.kind !== 'customer') return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function poll() {
-      try {
-        const result = await getLatestGeneratedFile(scope, quote._id, 'customer_quote');
-        if (!active) return;
-        setSavedExport(result.file);
-        setExportJobStatus(result.job?.status ?? '');
-        setExportError(result.job?.error ?? '');
-        if (result.job?.status === 'queued' || result.job?.status === 'running') timer = setTimeout(() => { void poll(); }, 2000);
-      } catch (cause) {
-        if (active) setExportError(errorMessage(cause));
-      }
-    }
-    setSavedExport(null); setExportJobStatus(''); setExportError('');
-    void poll();
-    return () => { active = false; if (timer) clearTimeout(timer); };
-  }, [quote._id, quote.updatedAt, quote.kind, scope, exportRefresh]);
-
-  async function createOrRetryExport() {
-    setExportBusy(true); setExportError('');
-    try {
-      const result = await retryCustomerQuoteExport(scope, quote._id);
-      setExportJobStatus(result.status); setSavedExport(null); setExportRefresh((value) => value + 1);
-    } catch (cause) { setExportError(errorMessage(cause)); }
-    finally { setExportBusy(false); }
-  }
-
-  async function downloadExport() {
-    if (!savedExport || customerExportOutdated) return;
-    setExportBusy(true); setExportError('');
-    try {
-      const blob = await downloadGeneratedFile(scope, savedExport.id);
-      await saveExport(blob, savedExport.filename, savedExport.mimeType);
-    } catch (cause) { setExportError(errorMessage(cause)); }
-    finally { setExportBusy(false); }
-  }
   const extraSupplementals = supplementalProducts
     .map((item, supplementalIndex) => ({ item, supplementalIndex }))
     .filter(
@@ -974,19 +970,50 @@ function QuoteDetail({
         ),
     );
 
-  const estimateFile = useGeneratedFileActions({
+  const documentFile = useGeneratedFileActions({
     scope,
     sourceId: quote._id,
-    kind: quote.status === 'approved' ? 'estimate' : 'estimate_draft',
+    kind: quote.kind === 'customer' ? 'customer_quote' : quote.status === 'approved' ? 'estimate' : 'estimate_draft',
     updatedAt: quote.updatedAt,
     canGenerate: canUseAi,
-    blocked: hasUnsavedChanges || needsAiRecalculation,
-    enabled: quote.kind !== 'customer',
-    onGenerate: () => queueEstimateExport(scope, quote._id, quote.status !== 'approved'),
+    blocked: quote.kind !== 'customer' && (hasUnsavedChanges || needsAiRecalculation),
+    onGenerate: signal => quote.kind === 'customer'
+      ? retryCustomerQuoteExport(scope, quote._id, signal)
+      : queueEstimateExport(scope, quote._id, quote.status !== 'approved', signal),
   });
 
+  function saveProducts(changes: Record<string, unknown>) {
+    try { onSave(customerDraft ? changes : { ...quoteEditPayload(), ...changes }); }
+    catch (cause) { showAppAlert({ title: 'Chưa thể lưu', message: errorMessage(cause), tone: 'danger' }); }
+  }
+
+  function productActions(index: number, missingName?: string) {
+    if (!canEditProducts || (missingName !== undefined && !customerDraft)) return null;
+    const line = quote.lines[index];
+    const canRemove = quote.lines.length + (quote.missingProducts?.length ?? 0) > 1;
+    return <View style={{ flexDirection: 'row', gap: 20, paddingVertical: 8 }}>
+      {missingName === undefined && <Pressable disabled={busy} hitSlop={6} onPress={() => setEditor(index)}>
+        <Text style={styles.flatAddLinkText}>Sửa</Text>
+      </Pressable>}
+      {customerDraft && !canRemove && <Text style={[styles.cleanSubMeta, { flex: 1 }]}>Báo giá cần ít nhất một sản phẩm.</Text>}
+      {canRemove && <Pressable disabled={busy} hitSlop={6} onPress={() => showHrConfirm({
+        title: 'Xóa sản phẩm khỏi chứng từ?', message: missingName ?? [line.name, line.sku].filter(Boolean).join(' · '), confirmLabel: 'Xóa sản phẩm',
+        destructive: true, tone: 'danger', onConfirm: () => {
+          if (customerDraft) {
+            const remove = missingName === undefined ? { index, catalogItemId: line.catalogItemId } : { index, missingName };
+            saveProducts({ customerProduct: { remove } });
+          } else {
+            saveProducts({ editProducts: true, items: quote.lines.filter(l => l !== line && l.source !== 'supplemental')
+              .map(l => ({ catalogItemId: l.catalogItemId, quantity: Number(quantities[l.catalogItemId] ?? l.quantity) })) });
+          }
+        },
+      })}><Text style={{ color: '#B42318' }}>Xóa</Text></Pressable>}
+    </View>;
+  }
+
   const hasAnyAction = Boolean(
-    (quote.kind !== 'customer' && (estimateFile.canDownload || canUseAi)) ||
+    canClone || canReturn ||
+    (quote.kind !== 'customer' && (documentFile.canDownload || (canUseAi && documentFile.status !== 'paused'))) ||
     editable ||
       (quote.kind === 'customer' && canManage && canUseAi) ||
       (quote.status === 'approved' && quote.kind !== 'customer' && canManageContract) ||
@@ -1013,6 +1040,8 @@ function QuoteDetail({
       {quote.sourceQuote ? <InfoLine label="Từ báo giá khách" value={quote.sourceQuote.quoteNumber} /> : null}
     </View>
 
+    {customerDraft && <Pressable disabled={busy} onPress={() => setEditor('recipient')}><Text style={styles.flatAddLinkText}>Sửa thông tin khách hàng</Text></Pressable>}
+    {!!quote.sourceRequirements && <><HrFormSectionTitle title="Yêu cầu và ngân sách" /><Text style={styles.lineMeta}>{quote.sourceRequirements}</Text></>}
     {editable ? (
       <View style={styles.flatSectionBlock}>
         <HrFormSectionTitle title="Thông tin có thể chỉnh sửa" />
@@ -1124,7 +1153,7 @@ function QuoteDetail({
     ) : null}
 
     <View style={styles.flatSectionHeaderRow}>
-      <Text style={styles.flatSectionHeading}>Hạng mục ({(quote.lines?.length ?? 0) + extraSupplementals.length})</Text>
+      <Text style={styles.flatSectionHeading}>Hạng mục ({(quote.lines?.length ?? 0) + (quote.kind === 'customer' ? quote.missingProducts?.length ?? 0 : extraSupplementals.length)})</Text>
       {editable ? (
         <Pressable
           onPress={() => setSupplementalProducts((current) => [...current, { id: `new-${Date.now()}`, name: '', description: '', unit: '', quantity: '1', unitPrice: '' }])}
@@ -1137,6 +1166,9 @@ function QuoteDetail({
       ) : null}
     </View>
 
+    {canEditProducts && canReadCatalog && <Pressable disabled={busy} onPress={() => setEditor('add')} style={styles.flatAddLink}>
+      <Plus size={15} color={colors.primary} /><Text style={styles.flatAddLinkText}>Thêm từ bảng giá</Text>
+    </Pressable>}
     <View style={styles.flatLinesWrap}>
       {quote.lines?.length || extraSupplementals.length ? (
         <>
@@ -1169,9 +1201,12 @@ function QuoteDetail({
               <View key={`${line.catalogItemId}-${index}`} style={[styles.lineRow, index > 0 && styles.lineBorder]}>
                 <View style={styles.lineCopy}>
                   <Text style={styles.lineName}>{line.name}</Text>
-                  <Text style={styles.lineMeta}>{line.sku} · {quantity} {line.unit} · {formatMoney(line.unitPrice, line.currency)}</Text>
+                  {!!line.description && <Text style={styles.lineMeta}>{line.description}</Text>}
+                  {!!line.attributes?.['Ghi chú'] && <Text style={styles.lineMeta}>{line.attributes['Ghi chú']}</Text>}
+                  {productActions(index)}
+                  <Text style={styles.lineMeta}>{line.sku} · {quote.kind !== 'customer' && quantity + ' '}{line.unit} · {line.priceUnavailable ? 'Chưa có giá' : formatMoney(line.unitPrice, line.currency)}</Text>
                 </View>
-                {editable && line.source !== 'supplemental' ? (
+                {quote.kind === 'customer' ? null : editable && line.source !== 'supplemental' ? (
                   <View style={styles.quantityAmount}>
                     <TextInput
                       value={quantity}
@@ -1212,36 +1247,38 @@ function QuoteDetail({
         </>
       ) : <Text style={styles.emptyLine}>Chưa có dòng hàng trong báo giá.</Text>}
 
-      <View style={styles.totalLine}>
-        <Text style={styles.totalLabel}>Tạm tính</Text>
-        <Text style={styles.totalValue}>{formatMoney(liveSubtotal, quote.currency)}</Text>
-      </View>
-      {(quote.taxAmount > 0 || Number(taxRate) > 0) ? (
+      {quote.kind !== 'customer' && <>
         <View style={styles.totalLine}>
-          <Text style={styles.totalLabel}>Thuế</Text>
-          <Text style={styles.totalValue}>{formatMoney(liveTax, quote.currency)}</Text>
+          <Text style={styles.totalLabel}>Tạm tính</Text>
+          <Text style={styles.totalValue}>{formatMoney(liveSubtotal, quote.currency)}</Text>
         </View>
-      ) : null}
-      {(liveShipping > 0 || shippingMode === 'paid') ? (
-        <View style={styles.totalLine}>
-          <Text style={styles.totalLabel}>Vận chuyển</Text>
-          <Text style={styles.totalValue}>{formatMoney(liveShipping, quote.currency)}</Text>
+        {(quote.taxAmount > 0 || Number(taxRate) > 0) ? (
+          <View style={styles.totalLine}>
+            <Text style={styles.totalLabel}>Thuế</Text>
+            <Text style={styles.totalValue}>{formatMoney(liveTax, quote.currency)}</Text>
+          </View>
+        ) : null}
+        {(liveShipping > 0 || shippingMode === 'paid') ? (
+          <View style={styles.totalLine}>
+            <Text style={styles.totalLabel}>Vận chuyển</Text>
+            <Text style={styles.totalValue}>{formatMoney(liveShipping, quote.currency)}</Text>
+          </View>
+        ) : null}
+        <View style={styles.grandTotal}>
+          <Text style={styles.grandTotalLabel}>Tổng cộng tạm tính</Text>
+          <Text style={styles.grandTotalValue}>{formatMoney(liveTotal, quote.currency)}</Text>
         </View>
-      ) : null}
-      <View style={styles.grandTotal}>
-        <Text style={styles.grandTotalLabel}>Tổng cộng tạm tính</Text>
-        <Text style={styles.grandTotalValue}>{formatMoney(liveTotal, quote.currency)}</Text>
-      </View>
+      </>}
     </View>
 
     {!!quote.missingProducts?.length && (
       <View style={styles.flatNoticeWarn}>
         <Text style={styles.warningTitle}>Sản phẩm chưa có trong bảng giá</Text>
-        {quote.missingProducts.map((item) => <Text key={item} style={styles.warningItem}>• {item}</Text>)}
+        {quote.missingProducts.map((item, index) => <View key={index}><Text style={styles.warningItem}>• {item}</Text>{productActions(index, item)}</View>)}
       </View>
     )}
 
-    {!!(hasUnresolvedInformation || hasIncompleteSupplementalProduct) && (
+    {quote.kind !== 'customer' && !!(hasUnresolvedInformation || hasIncompleteSupplementalProduct) && (
       <View style={styles.flatNoticeWarn}>
         <View style={styles.warningHeading}>
           <CircleAlert size={15} color="#B45309" />
@@ -1273,51 +1310,9 @@ function QuoteDetail({
       </View>
     )}
 
-    {quote.kind === 'customer' ? (
-      <View style={styles.flatSectionBlock}>
-        <HrFormSectionTitle title="File báo giá theo mẫu" />
-        <Text style={styles.flatBodyMuted}>
-          {hasUnsavedChanges
-            ? 'Lưu thay đổi trước khi tạo hoặc tải file báo giá.'
-            : customerExportOutdated
-              ? 'Báo giá đã thay đổi sau lần xuất file gần nhất. Hãy tạo lại file trước khi gửi khách.'
-              : savedExport
-                ? `Đã lưu: ${savedExport.filename}`
-                : exportJobStatus === 'queued' || exportJobStatus === 'running'
-                  ? 'ERP đang điền mẫu và tạo file...'
-                  : exportJobStatus === 'failed'
-                    ? 'Lần tạo file gần nhất chưa thành công.'
-                    : 'Chưa có file báo giá đã lưu.'}
-        </Text>
-        {!!exportError && <PopupError error={exportError} title="Không xuất được tệp" />}
-        <View style={styles.flatFileActions}>
-          {savedExport && !customerExportOutdated ? (
-            <Pressable
-              disabled={exportBusy || hasUnsavedChanges}
-              onPress={() => { void downloadExport(); }}
-              style={({ pressed }) => [styles.flatFileActionBtn, (exportBusy || hasUnsavedChanges) && styles.disabled, pressed && { opacity: 0.65 }]}
-            >
-              {exportBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Files size={15} color={colors.primary} />}
-              <Text style={styles.flatFileActionText}>Tải / chia sẻ file</Text>
-            </Pressable>
-          ) : null}
-          {canUseAi ? (
-            <Pressable
-              disabled={exportBusy || hasUnsavedChanges || exportJobStatus === 'queued' || exportJobStatus === 'running'}
-              onPress={() => { void createOrRetryExport(); }}
-              style={({ pressed }) => [styles.flatFileActionBtn, (exportBusy || hasUnsavedChanges || exportJobStatus === 'queued' || exportJobStatus === 'running') && styles.disabled, pressed && { opacity: 0.65 }]}
-            >
-              {exportBusy || exportJobStatus === 'queued' || exportJobStatus === 'running' ? <ActivityIndicator size="small" color={colors.primary} /> : <RefreshCw size={15} color={colors.primary} />}
-              <Text style={styles.flatFileActionText}>
-                {hasUnsavedChanges ? 'Lưu thay đổi trước' : customerExportOutdated ? 'Tạo file mới' : savedExport ? 'Tạo lại file' : exportJobStatus === 'failed' ? 'Thử lại tạo file' : 'Tạo file báo giá'}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
-    ) : (
-      <GeneratedFilePanel actions={estimateFile} label="File dự toán theo mẫu" showActions={false} />
-    )}
+    <GeneratedFilePanel actions={documentFile}
+      label={quote.kind === 'customer' ? 'File báo giá theo mẫu' : 'File dự toán theo mẫu'}
+      showActions={quote.kind === 'customer'} />
 
     {rejectOpen ? (
       <View style={styles.flatSectionBlock}>
@@ -1350,6 +1345,8 @@ function QuoteDetail({
     />
   ) : null}
 
+  {cloning && <CloneForm scope={scope} quote={quote} onCreated={onCloned} onClose={() => setCloning(false)} />}
+  {editor !== null && <DraftForm target={editor} quantities={quantities} quote={quote} scope={scope} busy={busy} onClose={() => setEditor(null)} onSave={saveProducts} />}
   {actionSheetOpen ? (
     <Pressable style={styles.inlineSheetBackdrop} onPress={() => setActionSheetOpen(false)}>
       <Pressable
@@ -1358,27 +1355,39 @@ function QuoteDetail({
       >
         <View style={styles.bottomSheetHandle} />
 
-        {quote.kind !== 'customer' && estimateFile.canDownload ? (
+        {canClone && <Pressable disabled={busy} style={styles.actionSheetRow} onPress={() => {
+          setActionSheetOpen(false);
+          if (editable && hasUnsavedChanges) return showHrConfirm({
+            title: 'Nhân bản dự toán đã lưu?', message: 'Các thay đổi chưa lưu sẽ không có trong bản sao. Khi mở bản sao, các thay đổi này sẽ bị mất.',
+            confirmLabel: 'Dùng bản đã lưu', onConfirm: () => setCloning(true),
+          });
+          setCloning(true);
+        }}><Files size={18} color={colors.ink} /><Text style={styles.actionSheetRowText}>Nhân bản</Text></Pressable>}
+        {canReturn && <Pressable disabled={busy} style={styles.actionSheetRow} onPress={() => {
+          setActionSheetOpen(false);
+          showHrConfirm({ title: 'Chuyển về nháp?', message: quote.quoteNumber + ' sẽ cần được duyệt lại.', confirmLabel: 'Chuyển về nháp', onConfirm: onReturn });
+        }}><RefreshCw size={18} color={colors.ink} /><Text style={styles.actionSheetRowText}>Chuyển về nháp</Text></Pressable>}
+        {quote.kind !== 'customer' && documentFile.canDownload ? (
           <Pressable
             accessibilityRole="button"
-            disabled={estimateFile.downloadDisabled}
-            onPress={() => { setActionSheetOpen(false); void estimateFile.download(); }}
-            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, estimateFile.downloadDisabled && styles.disabled]}
+            disabled={documentFile.downloadDisabled}
+            onPress={() => { setActionSheetOpen(false); void documentFile.download(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, documentFile.downloadDisabled && styles.disabled]}
           >
             <Files size={18} strokeWidth={1.6} color={colors.ink} />
             <Text style={styles.actionSheetRowText}>Tải / chia sẻ</Text>
           </Pressable>
         ) : null}
 
-        {quote.kind !== 'customer' && canUseAi ? (
+        {quote.kind !== 'customer' && canUseAi && documentFile.status !== 'paused' ? (
           <Pressable
             accessibilityRole="button"
-            disabled={estimateFile.generateDisabled}
-            onPress={() => { setActionSheetOpen(false); void estimateFile.generate(); }}
-            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, estimateFile.generateDisabled && styles.disabled]}
+            disabled={documentFile.generateDisabled}
+            onPress={() => { setActionSheetOpen(false); void documentFile.generate(); }}
+            style={({ pressed }) => [styles.actionSheetRow, pressed && styles.actionSheetRowPressed, documentFile.generateDisabled && styles.disabled]}
           >
-            {estimateFile.busy || estimateFile.generating ? <ActivityIndicator size="small" color={colors.ink} /> : <RefreshCw size={18} strokeWidth={1.6} color={colors.ink} />}
-            <Text style={styles.actionSheetRowText}>{estimateFile.generateLabel}</Text>
+            {documentFile.busy || documentFile.generating ? <ActivityIndicator size="small" color={colors.ink} /> : <RefreshCw size={18} strokeWidth={1.6} color={colors.ink} />}
+            <Text style={styles.actionSheetRowText}>{documentFile.generateLabel}</Text>
           </Pressable>
         ) : null}
 
@@ -1478,7 +1487,7 @@ function QuoteDetail({
 function EstimateFromCustomerQuoteSheet({ scope, quote, onClose, onCreated }: { scope: QuotationScope; quote: Quote; onClose: () => void; onCreated: () => void }) {
   const [templates, setTemplates] = useState<QuoteTemplate[]>([]);
   const [templateId, setTemplateId] = useState('');
-  const [requirements, setRequirements] = useState('');
+  const [requirements, setRequirements] = useState(quote.sourceRequirements ?? '');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -1501,7 +1510,7 @@ function EstimateFromCustomerQuoteSheet({ scope, quote, onClose, onCreated }: { 
       const estimate = await createEstimateFromCustomerQuote(scope, { sourceQuoteId: quote._id, templateId, sourceRequirements: requirements.trim(), idempotencyKey });
       let exportWarning = '';
       try { await queueDraftEstimateExport(scope, estimate._id); } catch (cause) { exportWarning = errorMessage(cause); }
-      if (exportWarning) showAppAlert({ title: 'Đã tạo dự toán', message: `Dự toán đã được lưu. Chưa xếp được file dự thảo: ${exportWarning}`, tone: 'info' });
+      if (exportWarning) showAppAlert({ title: 'Đã tạo dự toán', message: `Dự toán đã được lưu. ${exportWarning}`, tone: 'info' });
       else showAppAlert({ title: 'Đã tạo dự toán', message: `${estimate.quoteNumber} đã được tạo từ ${quote.quoteNumber}.`, tone: 'success' });
       onCreated();
     } catch (cause) { setError(errorMessage(cause)); }
@@ -1527,7 +1536,7 @@ function ActionButton({ icon: Icon, label, onPress, busy, primary, destructive }
   return <Pressable disabled={busy} onPress={onPress} style={[styles.actionButton, primary && styles.actionPrimary, destructive && styles.actionDestructive, busy && styles.buttonDisabled]}><Icon size={15} color={primary ? colors.white : destructive ? '#B54745' : colors.ink} /><Text style={[styles.actionText, primary && styles.actionTextPrimary, destructive && styles.actionTextDestructive]}>{label}</Text></Pressable>;
 }
 
-function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, onCreated }: { visible: boolean; kind: QuoteKind; scope: QuotationScope; canSelectErpCustomers: boolean; onClose: () => void; onCreated: () => void }) {
+function NewQuoteSheet({ visible, kind, scope, canUseAi, canSelectErpCustomers, onClose, onCreated }: { visible: boolean; canUseAi: boolean; kind: QuoteKind; scope: QuotationScope; canSelectErpCustomers: boolean; onClose: () => void; onCreated: () => void }) {
   const [templates, setTemplates] = useState<QuoteTemplate[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [templateId, setTemplateId] = useState('');
@@ -1543,6 +1552,10 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [selectedCatalogIds, setSelectedCatalogIds] = useState<string[]>([]);
+  const [manualEstimate, setManualEstimate] = useState(true);
+  const [rows, setRows] = useState<ProductRow[]>([]);
+  const [extras, setExtras] = useState<ProductRow[]>([]);
+  const [suggestedQuantities, setSuggestedQuantities] = useState<Record<string, number>>({});
   const [customerMode, setCustomerMode] = useState<'manual' | 'ai'>('manual');
   const [aiSuggested, setAiSuggested] = useState(false);
   const [aiSuggestedIds, setAiSuggestedIds] = useState<string[]>([]);
@@ -1562,6 +1575,12 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
       setError('');
       setSearch('');
       setSelectedCatalogIds([]);
+      setManualEstimate(true);
+      setRows([]);
+      setExtras([]);
+      setSuggestedQuantities({});
+      setRequestKey(makeIdempotencyKey());
+      setQuoteKey(makeIdempotencyKey());
       setCustomerMode('manual');
       setAiSuggested(false);
       setAiSuggestedIds([]);
@@ -1583,7 +1602,10 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
     }
     let active = true;
     setTemplateLoading(true);
-    setCatalogLoading(kind === 'customer');
+    setCatalog([]);
+    setTemplates([]);
+    setTemplateId('');
+    setCatalogLoading(true);
     void loadQuoteTemplates(scope, kind === 'estimate' ? 'estimate' : 'quote')
       .then((result) => {
         if (!active) return;
@@ -1592,12 +1614,10 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
       })
       .catch((cause) => { if (active) setError(errorMessage(cause)); })
       .finally(() => { if (active) setTemplateLoading(false); });
-    if (kind === 'customer') {
-      void loadCatalog(scope)
-        .then((items) => { if (active) setCatalog(items); })
-        .catch((cause) => { if (active) setError(errorMessage(cause)); })
-        .finally(() => { if (active) setCatalogLoading(false); });
-    }
+    void loadCatalog(scope)
+      .then((items) => { if (active) setCatalog(items); })
+      .catch((cause) => { if (active) setError(errorMessage(cause)); })
+      .finally(() => { if (active) setCatalogLoading(false); });
     return () => { active = false; };
   }, [kind, scope, visible]);
 
@@ -1613,6 +1633,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
 
   function invalidateAnalysis() {
     setAnalysis(null);
+    setExtras([]);
     setRequestId('');
     setCandidates([]);
     setSelectedAnalysisItems([]);
@@ -1680,7 +1701,12 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
   }
 
   async function saveEstimate() {
-    if (!requestId || !analysis) return;
+    if (!manualEstimate && (!requestId || !analysis)) return;
+    const added = manualEstimate ? rows : extras;
+    if ((manualEstimate && !rows.length) || added.some(row => !(Number(row.quantity) > 0 && Number(row.quantity) <= 1e6))) {
+      setError('Chọn sản phẩm và nhập số lượng lớn hơn 0, tối đa 1.000.000.');
+      return;
+    }
     if (!customerName.trim()) {
       setError('Nhập tên khách hàng trước khi tạo dự toán.');
       return;
@@ -1688,7 +1714,18 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
     setBusy(true);
     setError('');
     try {
-      const quote = await createEstimate(scope, {
+      const additions = added.map(({ item, quantity, note }) => ({
+        catalogItemId: item._id, quantity: Number(quantity), unit: item.unit,
+        catalogUpdatedAt: item.updatedAt || item.createdAt || '', note: note.trim(), attributes: {},
+      }));
+      const quote = manualEstimate ? await createDirectEstimate(scope, {
+        templateId,
+        customerName: customerName.trim(),
+        customerEmail: customerEmail.trim(),
+        customerPhone: customerPhone.trim(),
+        idempotencyKey: quoteKey,
+        items: additions,
+      }) : await createEstimate(scope, {
         requestId,
         customerName: customerName.trim(),
         customerEmail: customerEmail.trim(),
@@ -1703,7 +1740,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
             attributes: line.attributes,
             catalogUpdatedAt: item?.updatedAt || item?.createdAt || '',
           };
-        }),
+        }).concat(additions),
       });
       let exportWarning = '';
       try {
@@ -1712,7 +1749,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
         exportWarning = errorMessage(cause);
       }
       onCreated();
-      if (exportWarning) showAppAlert({ title: 'Đã lưu dự toán', message: `Dự toán đã được lưu. Chưa tạo được file dự thảo: ${exportWarning}`, tone: 'info' });
+      if (exportWarning) showAppAlert({ title: 'Đã lưu dự toán', message: `Dự toán đã được lưu. ${exportWarning}`, tone: 'info' });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -1725,7 +1762,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
       setError('Nhập tên khách hàng và chọn mẫu báo giá.');
       return;
     }
-    const selected = catalog.filter((item) => selectedCatalogIds.includes(item._id));
+    const selected = selectedCatalogIds.map(id => catalog.find(item => item._id === id)).filter((item): item is CatalogItem => !!item);
     if (!selected.length && !missingProducts.length) {
       setError('Chọn sản phẩm hoặc dùng AI để đề xuất hạng mục.');
       return;
@@ -1743,7 +1780,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
         missingProducts,
         items: selected.map((item) => ({
           catalogItemId: item._id,
-          quantity: 1,
+          quantity: suggestedQuantities[item._id] || 1,
           unit: item.unit,
           catalogUpdatedAt: item.updatedAt || item.createdAt || '',
         })),
@@ -1765,6 +1802,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
         .map((item) => item.catalogItemId)
         .filter((id) => catalog.some((item) => item._id === id));
       setSelectedCatalogIds(matchedIds);
+      setSuggestedQuantities(Object.fromEntries(result.items.map(item => [item.catalogItemId, item.quantity || 1])));
       setAiSuggestedIds(matchedIds);
       setAiSuggested(true);
       setManualPickerOpen(false);
@@ -1804,18 +1842,26 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
 
   function toggleCatalogItem(item: CatalogItem) {
     const selected = selectedCatalogIds.includes(item._id);
+    if (selected) {
+      setSuggestedQuantities(current => {
+        const next = { ...current };
+        delete next[item._id];
+        return next;
+      });
+      setAiSuggestedIds(ids => ids.filter(id => id !== item._id));
+    }
     setSelectedCatalogIds((ids) => selected ? ids.filter((id) => id !== item._id) : [...ids, item._id]);
   }
 
   const visibleCandidates = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
-    return candidates.filter((item) => !query || `${item.sku} ${item.name} ${item.description ?? ''}`.toLocaleLowerCase('vi').includes(query)).slice(0, 100);
-  }, [candidates, search]);
+    return candidates.filter(item => !extras.some(row => row.item._id === item._id)).filter((item) => !query || `${item.sku} ${item.name} ${item.description ?? ''}`.toLocaleLowerCase('vi').includes(query)).slice(0, 100);
+  }, [candidates, extras, search]);
 
   const canSaveFromHeader =
     !templateLoading &&
     templates.length > 0 &&
-    (kind === 'estimate' ? Boolean(analysis) : !catalogLoading);
+    (kind === 'estimate' && !manualEstimate ? Boolean(analysis) : !catalogLoading);
 
   return (
     <FullScreenFormModal
@@ -1880,6 +1926,13 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
             />
 
             {kind === 'estimate' ? <>
+              {canUseAi && <View style={styles.customerModeTabs}>
+                {[true, false].map(manual => <Pressable key={String(manual)} disabled={busy}
+                  onPress={() => setManualEstimate(manual)} style={[styles.customerModeTab, manualEstimate === manual && styles.customerModeTabActive]}>
+                  <Text style={[styles.customerModeText, manualEstimate === manual && styles.customerModeTextActive]}>{manual ? 'Chọn sản phẩm' : 'AI phân tích'}</Text>
+                </Pressable>)}
+              </View>}
+              {manualEstimate ? catalogLoading ? <ActivityIndicator /> : <ProductPicker catalog={catalog} rows={rows} setRows={setRows} /> : <>
               <HrFormSectionTitle title="Yêu cầu khách hàng" style={{ marginTop: 18 }} />
               <HrFormInputRow
                 label="Mô tả yêu cầu"
@@ -1903,7 +1956,12 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
                   const chosen = selectedAnalysisItems.find((line) => line.catalogItemId === item._id);
                   return <Pressable key={item._id} onPress={() => toggleAnalysisItem(item)} style={styles.catalogRow}><View style={[styles.checkbox, chosen && styles.checkboxActive]}>{chosen && <Check size={13} color={colors.white} />}</View><View style={styles.catalogCopy}><Text style={styles.catalogName}>{item.name}</Text><Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text></View>{chosen ? <TextInput value={String(chosen.quantity)} onChangeText={(value) => changeQuantity(item._id, value)} keyboardType="decimal-pad" onPressIn={(event) => event.stopPropagation()} style={styles.quantityInput} /> : <ChevronRight size={15} color={colors.muted} />}</Pressable>;
                 })}
+                <HrFormSectionTitle title="Bổ sung từ bảng giá" />
+                <ProductPicker catalog={catalog} rows={extras} setRows={setExtras}
+                  exclude={selectedAnalysisItems.map(line => line.catalogItemId)}
+                  currency={candidates.find(item => selectedAnalysisItems.some(line => line.catalogItemId === item._id))?.currency} />
                 {!visibleCandidates.length && <Text style={styles.emptyCopy}>Không có sản phẩm khớp. Bạn vẫn có thể lưu yêu cầu để bổ sung sau.</Text>}
+              </>}
               </>}
             </> : <>
               {customerMode === 'manual' && (
@@ -1926,10 +1984,10 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
               {customerMode === 'ai' ? <>
                 <View style={styles.aiSuggestionCard}>
                   <HrFormInputRow
-                    label="Mô tả sản phẩm khách cần"
+                    label="Yêu cầu báo giá và ngân sách (nếu có)"
                     value={requirements}
                     onChangeText={setRequirements}
-                    placeholder="Ví dụ: lát nền phòng khách bằng gạch porcelain, gồm vật tư và nhân công..."
+                    placeholder="Ví dụ: Lắp camera cho nhà 3 tầng, ngân sách tối đa 20 triệu đồng."
                     multiline
                     maxLength={3000}
                     last
@@ -1962,7 +2020,7 @@ function NewQuoteSheet({ visible, kind, scope, canSelectErpCustomers, onClose, o
                           <Text numberOfLines={2} style={styles.catalogName}>{item.name}</Text>
                           {isFromAi && <View style={styles.aiTag}><Sparkles size={10} color={colors.primary} /><Text style={styles.aiTagText}>AI</Text></View>}
                         </View>
-                        <Text style={styles.catalogMeta}>{item.sku} · {item.unit} · {formatMoney(item.price, item.currency)}</Text>
+                        <Text style={styles.catalogMeta}>{item.sku} · {suggestedQuantities[item._id] || 1} {item.unit} · {formatMoney(item.price, item.currency)}</Text>
                       </View>
                       <Pressable onPress={() => toggleCatalogItem(item)} style={styles.removeProductButton} accessibilityLabel={`Bỏ ${item.name}`}>
                         <X size={15} color="#B54745" />
@@ -2105,6 +2163,7 @@ const styles = StyleSheet.create({
   listFlat: { marginHorizontal: -14, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EEF2F7' },
   cleanRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F7', paddingHorizontal: 16, paddingVertical: 13 },
   cleanRowPressed: { backgroundColor: '#F8FAFC' },
+  cloneButton: { alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
   cleanRowBody: { flex: 1, minWidth: 0, gap: 3 },
   cleanRowTopLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cleanTitleLine: { fontSize: 14.5 },

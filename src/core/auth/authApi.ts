@@ -16,6 +16,7 @@ export type ErpUser = {
   businessType?: string;
   photoURL?: string;
   enabledModules?: string[];
+  canUseAdvancedMarketing?: boolean;
   permissions?: string[];
 };
 

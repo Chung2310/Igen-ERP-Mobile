@@ -28,7 +28,10 @@ class TestFormData {
   append(key, value) { this.entries.push([key, value]); }
 }
 
-async function runTurn({ mode = 'qa', deepResearch = false, payload = { text: 'Nghiên cứu thị trường' }, processing = false } = {}) {
+const monitor = {};
+new Function('exports', transpile(read('src/features/quotation/exportMonitor.ts')))(monitor);
+
+async function runTurn({ hang = false, endless = false, mode = 'qa', quotationOnly = false, deepResearch = false, payload = { text: 'Nghiên cứu thị trường' }, processing = false } = {}) {
   const requests = [];
   const errors = [];
   const apiExports = {};
@@ -39,6 +42,8 @@ async function runTurn({ mode = 'qa', deepResearch = false, payload = { text: 'N
       if (name === '@/core/network/apiClient') return {
         apiRequest: async (url, options) => {
           requests.push({ url, options });
+          if (hang) return new Promise(() => {});
+          if (endless) return { data: { status: 'processing' } };
           return { data: processing && requests.length === 1 ? { status: 'processing' } : { status: 'completed', reply: 'Kết quả' } };
         },
       };
@@ -47,19 +52,22 @@ async function runTurn({ mode = 'qa', deepResearch = false, payload = { text: 'N
   });
   const noop = () => {};
   const callbackExports = {};
+  let sending;
   vm.runInNewContext(transpile(`export const execute = ${executeCallback};`), {
-    exports: callbackExports, mode, deepResearch, sending: false,
+    exports: callbackExports, ...monitor, Date, Error, mode, quotationOnly, deepResearch, sending: false,
     activeTurnAbortRef: { current: null }, AbortController,
-    setSending: noop, setErrorBanner: (value) => { if (value) errors.push(value); },
+    setSending: value => { sending = value; }, setErrorBanner: (value) => { if (value) errors.push(value); },
     setDraft: noop, Keyboard: { dismiss: noop }, setMessages: noop,
     scrollToBottom: noop, conversationId: 'conversation-1', generateUuidV4: () => 'request-1',
     assistantSettings: { chatModel: 'test-model' }, activeProject: { id: 'project-1' }, branchId: 'branch-1',
     sendAssistantTurn: apiExports.sendAssistantTurn,
-    setTimeout: (fn) => fn(), setLastReply: noop, setSelectedRefs: noop, setConfirmPassword: noop,
+    setTimeout: endless ? setTimeout : (fn) => fn(), setLastReply: noop, setSelectedRefs: noop, setConfirmPassword: noop,
     voiceModeRef: { current: false }, voiceMutedRef: { current: false },
   });
   await callbackExports.execute(payload, payload.text);
-  assert.equal(errors.length, 0, errors.join('\n'));
+  assert.equal(sending, false);
+  if (hang || endless) assert.match(errors[0], /kiểm tra lịch sử/);
+  else assert.equal(errors.length, 0, errors.join('\n'));
   return requests;
 }
 
@@ -102,4 +110,34 @@ test('polling preserves the request identity and deep research flags', async () 
   assert.equal(requests.length, 2);
   assert.equal(requests[0].options.body.requestId, requests[1].options.body.requestId);
   assert.equal(requests[1].options.body.deepResearch, true);
+});
+
+test('quotation assistant retains module context across polling and confirmation', async () => {
+  const turns = await runTurn({ mode: 'work', quotationOnly: true, processing: true });
+  const [decision] = await runTurn({ mode: 'work', quotationOnly: true, payload: { decision: { id: '1', confirmed: true } } });
+  for (const request of [...turns, decision]) {
+    assert.equal(request.options.body.mode, 'work');
+    assert.equal(request.options.body.moduleContext, 'quotation');
+    assert.equal(request.options.headers['x-branch-id'], 'branch-1');
+  }
+  const [general] = await runTurn({ mode: 'work' });
+  assert.equal(general.options.body.moduleContext, undefined);
+});
+
+test('quotation assistant releases the send button if file creation stops responding', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const pending = runTurn({ mode: 'work', quotationOnly: true, hang: true });
+  t.mock.timers.tick(120000);
+  const requests = await pending;
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].options.signal.aborted, true);
+});
+
+test('quotation assistant stops processing at the deadline without sending a new turn', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const pending = runTurn({ mode: 'work', quotationOnly: true, endless: true });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(900000);
+  const requests = await pending;
+  assert.equal(requests.length, 1);
 });

@@ -7,6 +7,7 @@ import { HrModuleScreen } from '@/features/hr/HrModuleScreen';
 import { KnowledgeScreen } from '@/features/knowledge/KnowledgeScreen';
 import { EmbeddedOverviewScreen } from '@/features/overview/OverviewHubScreen';
 import { ResourcesScreen } from '@/features/ResourcesScreen';
+import { MarketingScreen } from '@/features/marketing/MarketingScreen';
 import { QuotationModuleScreen } from '@/features/quotation/QuotationModuleScreen';
 import { InventoryModuleScreen } from '@/features/inventory/InventoryModuleScreen';
 import { AccountManagementScreen } from '@/features/AccountsScreen';
@@ -31,6 +32,7 @@ const featureScreens: Partial<Record<string, ComponentType<FeatureScreenProps>>>
   assistant: EmbeddedErpAssistantScreen,
   hr: HrModuleScreen,
   resources: ResourcesScreen,
+  'social-marketing': MarketingScreen,
   quotes: QuotationModuleScreen,
   inventory: InventoryModuleScreen,
   users: AccountManagementScreen,
